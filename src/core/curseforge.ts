@@ -179,6 +179,22 @@ export class CurseForge {
     }))
   }
 
+  /** Cherche chaque mod venu de CurseForge pour une autre version du jeu. */
+  async planMove(inst: Instance, mc: string, loader: Loader): Promise<{ plans: Plan[]; off: ContentItem[] }> {
+    const mods = inst.content.filter(c => c.kind === 'mod' && isCurse(c.projectId)), plans: Plan[] = [], off: ContentItem[] = []
+    let next = 0
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (next < mods.length) {
+        const c = mods[next++], list = loader === 'vanilla' ? [] : await this.files(idOf(c.projectId!), 'mod', mc, loader)
+        if (list.some(f => String(f.id) === c.versionId)) continue
+        const f = newest(list), url = f && (await this.sources([f])).get(f.id)
+        if (!f || !url) { off.push(c); continue }
+        plans.push({ update: { kind: c.kind, file: c.file, title: c.title, from: c.versionName ?? '', to: f.displayName, versionId: `${c.projectId}:${f.id}` }, ...this.from(url), hash: { sha1: sha1Of(f) }, size: f.fileLength, item: { ...c, file: fileName(f), versionId: String(f.id), versionName: f.displayName }, needs: [] })
+      }
+    }))
+    return { plans, off }
+  }
+
   async installPack(projectId: string, memoryMb: number, step: (label: string) => Progress, versionId?: string): Promise<Instance> {
     const n = idOf(projectId), m = await this.data<CMod>(`/mods/${n}`)
     const f = versionId ? await this.data<CFile>(`/mods/${n}/files/${encodeURIComponent(versionId)}`) : newest(await this.files(n, 'modpack'))

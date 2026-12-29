@@ -295,6 +295,21 @@ const api: Api = {
       } finally { await rm(side, { recursive: true, force: true, maxRetries: 3 }) }
     }))
   },
+  async changeVersion(id, mc, wanted) {
+    idle(id)
+    const inst = await instances.get(id), loader = (['fabric', 'forge', 'neoforge', 'quilt'] as const).find(l => l === wanted) ?? 'vanilla'
+    if (!(await mojang.versions()).some(v => v.id === mc)) throw new Error(`La version ${mc} de Minecraft n'existe pas`)
+    if (mc === inst.mcVersion && loader === inst.loader) throw new Error("C'est déjà la version de cette instance")
+    return task(`Passage de ${inst.name} en ${mc}`, id, step => lock(`install:${id}`, async () => {
+      step('Recherche des mods')(0, 0)
+      const loaderVersion = loader === 'vanilla' ? undefined : await latestLoader(root, loader, mc)
+      const [a, b] = await Promise.all([modrinth.planMove(inst, mc, loader), curse.planMove(inst, mc, loader)])
+      idle(id)
+      await saves.autoBackup(id, step('Sauvegarde des mondes'))
+      crashes.delete(id)
+      return modrinth.move(id, { mcVersion: mc, loader, loaderVersion }, { plans: [...a.plans, ...b.plans], off: [...a.off, ...b.off] }, step('Téléchargement'))
+    }))
+  },
   async detachPack(id) { await instances.update(id, i => { i.pack = undefined }); push() },
   storage: () => storage(root, instances),
   async clean() {

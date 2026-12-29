@@ -19,7 +19,7 @@ export interface ContentItem {
 /** Mise à jour de contenu que l'on peut annuler. Les anciens fichiers restent dans le dossier « history ». */
 export interface Change { id: string; at: number; items: { old: ContentItem; file: string }[]
   /** Présent si c'est un modpack entier qui a changé de version. */
-  pack?: { title: string; before: Partial<Instance>; added: string[]; removed: string[] }
+  pack?: { title: string; version?: boolean; before: Partial<Instance>; added: string[]; removed: string[] }
 }
 /** Modpack d'où vient une instance. */
 export interface PackMeta { projectId: string; versionId: string; versionName: string; title: string }
@@ -200,6 +200,8 @@ export interface Api {
   /** Version plus récente du modpack de l'instance, s'il y en a une. */
   packUpdate(id: string): Promise<ProjectVersion | null>
   updatePack(id: string, versionId: string): Promise<void>
+  /** Change la version de Minecraft ou le loader. Renvoie les mods qui n'existent pas pour la nouvelle version : ils sont désactivés. */
+  changeVersion(id: string, mcVersion: string, loader: Loader): Promise<string[]>
   /** L'instance ne suit plus son modpack : ses mods se mettent à jour un par un. */
   detachPack(id: string): Promise<void>
   storage(): Promise<Storage>

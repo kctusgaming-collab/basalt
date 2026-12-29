@@ -38,7 +38,8 @@ export const packFiles = (instances: Instances, id: string): Promise<Record_> =>
 /** Remet tout comme avant la mise à jour du modpack. */
 export async function rollback(instances: Instances, inst: Instance, change: Change): Promise<void> {
   const p = change.pack!, dir = instances.gameDir(inst.id), keep = join(instances.path(inst.id), 'history', change.id)
-  for (const rel of p.added) await rm(safeJoin(dir, rel), { force: true })
+  // Un mod posé par le changement a pu être activé ou désactivé depuis.
+  for (const rel of p.added) for (const name of isContent(rel) ? [rel.replace(/\.disabled$/, ''), `${rel.replace(/\.disabled$/, '')}.disabled`] : [rel]) await rm(safeJoin(dir, name), { force: true })
   for (const rel of p.removed) {
     const from = safeJoin(join(keep, 'files'), rel), to = safeJoin(dir, rel)
     if (!(await exists(from))) continue
@@ -123,4 +124,56 @@ export const applyPack = (instances: Instances, id: string, fresh: Instances, fr
   const known = new Map([...content, ...next.content].map(c => [relOf(c), c]))
   Object.assign(inst, { mcVersion: next.mcVersion, loader: next.loader, loaderVersion: next.loaderVersion, content: [...known.values()], pack: next.pack, missing: next.missing })
   await instances.pushHistory(inst, change)
+})
+
+/**
+ * Change la version de Minecraft ou le loader. Les fichiers de `staging` (nommés 0, 1, 2…) remplacent les anciens ;
+ * les mods de `off` n'existent pas pour la nouvelle version et sont désactivés.
+ */
+export const migrate = (instances: Instances, id: string, to: Pick<Instance, 'mcVersion' | 'loader' | 'loaderVersion'>, staging: string, plans: { old: ContentItem; item: ContentItem }[], off: ContentItem[]): Promise<Instance> => instances.update(id, async inst => {
+  const dir = instances.gameDir(id), { mcVersion, loader, loaderVersion, content, pack, missing } = inst
+  const change: Change = { id: randomBytes(6).toString('hex'), at: Date.now(), items: [], pack: { title: `Minecraft ${mcVersion}`, version: true, before: structuredClone({ mcVersion, loader, loaderVersion, content, pack, missing }), added: [], removed: [] } }
+  const { added, removed } = change.pack!, keep = join(instances.path(id), 'history', change.id)
+  const here = (c: ContentItem) => content.find(x => x.kind === c.kind && x.file === c.file)
+  const move = async (c: ContentItem) => {
+    const rel = c.enabled ? relOf(c) : `${relOf(c)}.disabled`, to = safeJoin(join(keep, 'files'), rel)
+    await mkdir(dirname(to), { recursive: true })
+    await rename(safeJoin(dir, rel), to)
+    removed.push(rel)
+    return to
+  }
+  await mkdir(keep, { recursive: true })
+  if (await exists(listing(instances, id))) await cp(listing(instances, id), join(keep, 'pack.json'))
+  try {
+    for (const [i, { old, item }] of plans.entries()) {
+      const c = here(old)
+      if (!c) continue
+      const rel = c.enabled ? relOf(item) : `${relOf(item)}.disabled`
+      await move(c)
+      await rename(join(staging, String(i)), safeJoin(dir, rel))
+      added.push(rel)
+      Object.assign(c, item, { enabled: c.enabled })
+    }
+    for (const o of off) {
+      const c = here(o)
+      if (!c?.enabled) continue
+      const rel = `${relOf(c)}.disabled`
+      await cp(await move(c), safeJoin(dir, rel))
+      added.push(rel)
+      c.enabled = false
+    }
+  } catch (e) {
+    await rollback(instances, inst, change)
+    await rm(keep, { recursive: true, force: true })
+    throw e
+  }
+  // Le modpack ne correspond plus à cette version.
+  Object.assign(inst, to, { loaderVersion: to.loaderVersion, pack: undefined, missing: undefined })
+  await instances.pushHistory(inst, change)
+})
+
+/** Range avec le dernier changement les fichiers ajoutés juste après, pour que l'annulation les retire aussi. */
+export const joinLast = (instances: Instances, id: string, before: Instance) => instances.update(id, inst => {
+  const p = inst.history?.[0]?.pack
+  if (p) p.added.push(...inst.content.filter(c => !before.content.some(b => relOf(b) === relOf(c))).map(relOf))
 })

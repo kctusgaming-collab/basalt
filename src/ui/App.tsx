@@ -1,4 +1,4 @@
-import { Compass, House, LayoutGrid, LifeBuoy, Settings as Gear, UserRound, X } from 'lucide-react'
+import { Compass, House, LayoutGrid, LifeBuoy, Plus, Settings as Gear, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task } from '../shared/types'
@@ -74,6 +74,7 @@ export function App() {
               <Emblem inst={i} size={24} /><span className="clip">{i.name}</span>{state.running.includes(i.id) && <i className="live" title={fr`En cours`} />}
             </button>)}
         </div>
+        <button className="new" onClick={onCreate}><Plus />{fr`Nouvelle instance`}</button>
         {state.update && !state.tasks.some(t => t.status === 'running' && t.title.startsWith(fr`Mise à jour vers`)) && <div className="update" role="status">
           <strong>Basalt {state.update.version}{' '}{fr`est disponible`}</strong>
           <button className="primary" onClick={() => run(api.updateApp)}>{fr`Mettre à jour`}</button>

@@ -6,7 +6,7 @@ import type { ContentItem, ContentKind, ContentUpdate, Instance, Loader, PackMet
 import { FOLDERS, type Instances } from './instances'
 import { download, downloadAll, getJson, type Download, type Progress } from './net'
 import { LOADER_NAMES } from './loaders'
-import { recordPack } from './packs'
+import { joinLast, migrate, recordPack } from './packs'
 import { readZip, safeJoin, writeZip, type ZipEntry } from './zip'
 
 const API = 'https://api.modrinth.com/v2'
@@ -191,6 +191,46 @@ export class Modrinth {
         needs: u.kind === 'mod' ? version.dependencies.flatMap(d => d.dependency_type === 'required' && d.project_id ? [d.project_id] : []) : [],
       }
     }))
+  }
+
+  /** Cherche chaque mod pour une autre version du jeu. `off` : ceux qui n'y existent pas. */
+  async planMove(inst: Instance, mc: string, loader: Loader): Promise<{ plans: Plan[]; off: ContentItem[] }> {
+    const mods = (await this.hashes(inst)).filter(h => h.item.kind === 'mod' && !h.item.projectId?.startsWith('cf:')), plans: Plan[] = [], off: ContentItem[] = []
+    if (loader === 'vanilla' || !mods.length) return { plans, off: mods.map(m => m.item) }
+    const o = { loaders: loadersFor('mod', loader), game_versions: [mc] }, hashes = mods.map(m => m.hash)
+    const [stable, any] = await Promise.all([this.byHash('version_files/update', hashes, { ...o, version_types: ['release'] }), this.byHash('version_files/update', hashes, o)])
+    for (const { item, hash } of mods) {
+      const v = stable[hash] ?? any[hash]
+      if (!v) { off.push(item); continue }
+      const file = primary(v)
+      if (file.hashes.sha512 === hash) continue
+      plans.push({
+        update: { kind: item.kind, file: item.file, title: item.title, from: item.versionName ?? '', to: v.version_number, versionId: v.id }, url: file.url, hash: { sha512: file.hashes.sha512 }, size: file.size,
+        item: { ...item, file: file.filename, projectId: v.project_id, versionId: v.id, versionName: v.version_number, curse: undefined },
+        needs: v.dependencies.flatMap(d => d.dependency_type === 'required' && d.project_id ? [d.project_id] : []),
+      })
+    }
+    return { plans, off }
+  }
+
+  /** Passe l'instance à une autre version. Renvoie les titres des mods désactivés ou introuvables. */
+  async move(instanceId: string, to: Pick<Instance, 'mcVersion' | 'loader' | 'loaderVersion'>, found: { plans: Plan[]; off: ContentItem[] }, progress: Progress): Promise<string[]> {
+    const staging = join(this.root, 'tmp', randomBytes(6).toString('hex')), inst = await this.instances.get(instanceId)
+    const plans = found.plans.map(p => ({ ...p, old: inst.content.find(c => c.kind === p.update.kind && c.file === p.update.file)! })).filter(p => p.old)
+    const failed = found.off.filter(c => c.enabled).map(c => c.title)
+    let now: Instance
+    try {
+      await downloadAll(plans.map((p, i) => ({ url: p.url, ...p.hash, size: p.size, headers: p.headers, path: join(staging, String(i)) })), progress)
+      now = await migrate(this.instances, instanceId, to, staging, plans, found.off)
+    } finally { await rm(staging, { recursive: true, force: true }) }
+    const have = new Set(now.content.map(c => c.projectId))
+    for (const need of new Set(plans.filter(p => p.old.enabled).flatMap(p => p.needs))) {
+      if (have.has(need)) continue
+      // Une dépendance absente n'empêche pas le changement : le joueur en est prévenu.
+      await this.install(instanceId, need, 'mod', progress).catch(async () => { failed.push((await this.project(need).catch(() => null))?.title ?? need) })
+    }
+    await joinLast(this.instances, instanceId, now)
+    return failed
   }
 
   async applyUpdates(instanceId: string, plans: Plan[], progress: Progress): Promise<void> {

@@ -141,7 +141,7 @@ export class Instances {
       const change = inst.history?.[0]
       if (!change) throw new Error('Aucune mise à jour à annuler')
       const keep = join(this.path(id), 'history', change.id)
-      if (change.pack) { await rollback(this, inst, change); titles.push(`${change.pack.title} ${inst.pack?.versionName ?? ''}`.trim()) }
+      if (change.pack) { await rollback(this, inst, change); titles.push(change.pack.version ? change.pack.title : `${change.pack.title} ${inst.pack?.versionName ?? ''}`.trim()) }
       for (const [i, { old, file }] of change.items.entries()) {
         const now = inst.content.find(c => c.kind === old.kind && c.file === file)
         // Supprimé depuis par le joueur : on ne le fait pas revenir.

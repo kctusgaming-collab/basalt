@@ -1,10 +1,10 @@
-import { Archive, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
+import { Archive, ChevronDown, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Backup, ContentItem, ContentKind, ContentUpdate, Instance, LoaderVersion, ProjectVersion, Screenshot, World } from '../shared/types'
 import { fr, lang } from '../shared/i18n'
 import { Emblem, Landscape } from './Columns'
 import { Dialog, Empty, KIND_ONE, loaderName, PlayButton, Tabs, type Shared, type Tab } from './common'
-import { VersionDialog } from './Versions'
+import { MoveDialog, VersionDialog } from './Versions'
 import { ago, api, canQuickPlay, fileSize, gigas, on, playtime } from './lib'
 
 type Props = Shared & { inst: Instance; live: boolean }
@@ -12,11 +12,12 @@ type Props = Shared & { inst: Instance; live: boolean }
 export function InstancePage({ inst, view, ...p }: Shared & { inst: Instance; view: { tab?: Tab; focus?: string } }) {
   const [tab, setTab] = useState<Tab>(view.tab ?? 'content')
   useEffect(() => { if (view.tab) setTab(view.tab) }, [view])
+  const [moving, setMoving] = useState(false)
   const live = p.state.running.includes(inst.id), crash = p.state.crashes[inst.id]
   const props = { ...p, inst, live }
   return <>
     <section className="hero slim"><Landscape wide seed={inst.id} />
-      <div className="hero-text"><Emblem inst={inst} size={76} /><div><h1 className="clip">{inst.name}</h1><p>{inst.mcVersion} · {loaderName(inst)}{inst.loaderVersion && ` ${inst.loaderVersion}`} · {playtime(inst)}</p></div>
+      <div className="hero-text"><Emblem inst={inst} size={76} /><div><h1 className="clip">{inst.name}</h1><p><button className="version" disabled={live} title={fr`Changer de version`} onClick={() => setMoving(true)}>{inst.mcVersion} · {loaderName(inst)}{inst.loaderVersion && ` ${inst.loaderVersion}`}<ChevronDown /></button> · {playtime(inst)}</p></div>
         <div className="actions"><button className="glass icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
     </section>
     {crash && <div className="crash" role="alert"><TriangleAlert /><div><strong>{crash.title}</strong>{crash.details.map(d => <p key={d}>{d}</p>)}
@@ -28,7 +29,8 @@ export function InstancePage({ inst, view, ...p }: Shared & { inst: Instance; vi
     {tab === 'worlds' && <Worlds {...props} />}
     {tab === 'shots' && <Shots {...props} />}
     {tab === 'logs' && <Logs id={inst.id} say={p.say} report={p.report} />}
-    {tab === 'settings' && <Options {...props} />}
+    {tab === 'settings' && <Options key={inst.mcVersion + inst.loader} {...props} />}
+    {moving && <MoveDialog inst={inst} close={() => setMoving(false)} say={p.say} />}
   </>
 }
 
@@ -89,7 +91,7 @@ function Content(p: Props & { focus?: string }) {
       {updates.length ? <button disabled={busy || live} onClick={() => apply(updates)}><Download />{busy ? fr`Mise à jour…` : fr`Tout mettre à jour (${updates.length})`}</button>
         : <button disabled={busy} onClick={check}><RefreshCw className={busy ? 'spin' : ''} />{busy ? fr`Vérification…` : fr`Mises à jour`}</button>}{add}</div>
     {live && <p className="note">{fr`Ferme le jeu pour modifier le contenu.`}</p>}
-    {last && <div className="undo"><span>{last.pack ? fr`${last.pack.title} mis à jour` : last.items.length > 1 ? fr`${last.items.length} éléments mis à jour` : fr`${last.items[0]?.old.title} mis à jour`} {ago(last.at)}</span><button disabled={busy || live} onClick={() => wait(async () => { await undo(inst, say); setUpdates([]) })}><Undo2 />{fr`Annuler`}</button></div>}
+    {last && <div className="undo"><span>{last.pack ? last.pack.version ? fr`Version changée, avant : ${last.pack.title}` : fr`${last.pack.title} mis à jour` : last.items.length > 1 ? fr`${last.items.length} éléments mis à jour` : fr`${last.items[0]?.old.title} mis à jour`} {ago(last.at)}</span><button disabled={busy || live} onClick={() => wait(async () => { await undo(inst, say); setUpdates([]) })}><Undo2 />{fr`Annuler`}</button></div>}
     {choosing && <VersionDialog id={choosing.projectId!} title={choosing.title} kind={choosing.kind} inst={inst} close={() => setChoosing(null)} install={v => wait(async () => {
       const added = await api.installProject(inst.id, choosing.projectId!, choosing.kind, v)
       setUpdates([]); say(added.length ? fr`Version changée : ${added.join(', ')}` : fr`À télécharger sur CurseForge : ouvre ${inst.name} pour voir le lien`)

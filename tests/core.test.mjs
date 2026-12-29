@@ -491,6 +491,36 @@ test('modpack : la nouvelle version respecte ce que le joueur a fait, et s\'annu
   await assert.rejects(core.applyPack(S, id, F, cassé)); assert.deepEqual(await seen(), before); assert.equal((await S.get(id)).pack.versionName, '1.0')
 })
 
+test('changer de version : mods adaptés, désactivés ou ajoutés, puis annulation', async () => {
+  const { createHash } = await import('node:crypto'), sha = s => createHash('sha512').update(s).digest('hex')
+  const root = await temp(), S = new core.Instances(root), M = new core.Modrinth(root, S), { id } = await S.create({ name: 'A', mcVersion: '1.21.1', loader: 'fabric', loaderVersion: '0.16', memoryMb: 1024 }), mods = join(S.gameDir(id), 'mods')
+  await mkdir(mods, { recursive: true })
+  for (const f of ['a-1.jar', 'b-1.jar.disabled', 'c-1.jar', 'moi.jar', 'large.jar']) await writeFile(join(mods, f), f)
+  const v = (p, data, deps = []) => ({ id: `v${p}`, project_id: p, version_number: '2', version_type: 'release', date_published: '2026', game_versions: ['26.1'], loaders: ['fabric'], dependencies: deps.map(d => ({ project_id: d, dependency_type: 'required' })), files: [{ primary: true, url: `https://cdn.modrinth.com/${data}`, filename: data, size: data.length, hashes: { sha512: sha(data) } }] })
+  const next = { [sha('a-1.jar')]: v('A', 'a-2.jar', ['N', 'X']), [sha('b-1.jar.disabled')]: v('B', 'b-2.jar'), [sha('large.jar')]: v('L', 'large.jar') }
+  core.setFetch(async (url, init = {}) => {
+    const u = new URL(url), ok = d => new Response(JSON.stringify(d))
+    if (u.host === 'cdn.modrinth.com') return new Response(u.pathname.slice(1))
+    if (u.pathname.endsWith('/version_files/update')) { const b = JSON.parse(init.body); assert.deepEqual([b.game_versions, b.loaders], [['26.1'], ['fabric']]); return ok(next) }
+    const [, , , p, list] = u.pathname.split('/')
+    return ok(list ? p === 'N' ? [v('N', 'n-1.jar')] : [] : { id: p, title: `Projet ${p}` })
+  })
+  try {
+    const inst = await S.get(id), files = async () => Object.fromEntries(await Promise.all((await (await import('node:fs/promises')).readdir(mods)).sort().map(async f => [f, await readFile(join(mods, f), 'utf8')]))), before = await files()
+    const found = await M.planMove(inst, '26.1', 'fabric')
+    assert.deepEqual(found.off.map(c => c.file).sort(), ['c-1.jar', 'moi.jar'])
+    assert.deepEqual((await M.move(id, { mcVersion: '26.1', loader: 'fabric', loaderVersion: '0.20' }, found, () => {})).sort(), ['Projet X', 'c-1', 'moi'])
+    const now = await S.get(id)
+    assert.deepEqual([now.mcVersion, now.loaderVersion], ['26.1', '0.20'])
+    assert.deepEqual(Object.keys(await files()), ['a-2.jar', 'b-2.jar.disabled', 'c-1.jar.disabled', 'large.jar', 'moi.jar.disabled', 'n-1.jar'])
+    await S.toggle(id, 'mod', 'moi.jar', true); await S.toggle(id, 'mod', 'n-1.jar', false)
+    assert.deepEqual(await S.undo(id), ['Minecraft 1.21.1'])
+    assert.deepEqual(await files(), before)
+    assert.deepEqual([(await S.get(id)).mcVersion, (await S.get(id)).loaderVersion], ['1.21.1', '0.16'])
+    assert.equal((await M.planMove(inst, '1.21.1', 'vanilla')).off.length, 5)
+  } finally { core.setFetch((u, i) => fetch(u, i)) }
+})
+
 test('nettoyage : seuls les fichiers dont aucune instance ne se sert partent', async () => {
   const root = await temp(), S = new core.Instances(root), put = async (p, d = 'x') => { await mkdir(join(root, p, '..'), { recursive: true }); await writeFile(join(root, p), typeof d === 'string' ? d : JSON.stringify(d)) }
   const { id } = await S.create({ name: 'A', mcVersion: '1.21.1', loader: 'forge', loaderVersion: '52.0', memoryMb: 1024 })
