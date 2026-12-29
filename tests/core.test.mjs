@@ -421,7 +421,9 @@ test('CurseForge : modpack, fichiers réservés au site, dépendances et mises �
   let refuse = false
   core.setFetch(async (url, init = {}) => {
     const u = new URL(url), ok = data => new Response(JSON.stringify(data)), body = init.body && JSON.parse(init.body)
-    if (u.host === 'edge.forgecdn.net') return new Response(u.pathname.split('/').pop())
+    // Les fichiers demandent la clé, qui ne doit aller nulle part ailleurs.
+    if (u.host === 'edge.forgecdn.net') return new Response(u.pathname.split('/').pop(), { status: init.headers['x-api-key'] === 'CLE' ? 200 : 401 })
+    if (u.host.endsWith('modrinth.com')) assert.equal(init.headers['x-api-key'], undefined)
     if (u.host === 'cdn.modrinth.com') return new Response('21')
     if (u.host === 'api.modrinth.com') return ok(body?.algorithm === 'sha1' && body.hashes.includes(sha1('21')) ? { [sha1('21')]: { files: [{ url: 'https://cdn.modrinth.com/21', hashes: { sha1: sha1('21') } }] } } : {})
     assert.equal(u.host, 'api.curseforge.com'); assert.equal(init.headers['x-api-key'], 'CLE')

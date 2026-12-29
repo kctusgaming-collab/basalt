@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-const common = { bundle: true, platform: 'node', target: 'node22', logLevel: 'warning' }
+const common = { bundle: true, platform: 'node', target: 'node22', logLevel: 'warning', define: { 'process.env.BASALT_CURSEFORGE_KEY': JSON.stringify(process.env.BASALT_CURSEFORGE_KEY ?? '') } }
 await build({ ...common, entryPoints: ['src/main/main.ts'], outfile: 'dist/main/main.cjs', format: 'cjs', external: ['electron'] })
 await build({ ...common, entryPoints: ['src/main/preload.ts'], outfile: 'dist/main/preload.cjs', format: 'cjs', external: ['electron'] })
 // Le moteur seul, sans Electron : utilisé par les tests.

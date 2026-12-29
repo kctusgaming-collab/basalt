@@ -73,7 +73,7 @@ const primary = (v: MVersion) => {
 const id = (s: string) => encodeURIComponent(s)
 
 /** Mise à jour prête à télécharger, qu'elle vienne de Modrinth ou de CurseForge. */
-export interface Plan { update: ContentUpdate; url: string; hash: { sha512?: string; sha1?: string }; size: number; item: ContentItem; needs: string[] }
+export interface Plan { update: ContentUpdate; url: string; hash: { sha512?: string; sha1?: string }; size: number; headers?: Record<string, string>; item: ContentItem; needs: string[] }
 
 export class Modrinth {
   constructor(private root: string, private instances: Instances) {}
@@ -199,7 +199,7 @@ export class Modrinth {
     const staging = join(this.root, 'tmp', randomBytes(6).toString('hex'))
     try {
       // Rien n'est remplacé avant que tous les fichiers soient téléchargés et vérifiés.
-      await downloadAll(ready.map((p, i) => ({ url: p.url, ...p.hash, size: p.size, path: join(staging, String(i)) })), progress)
+      await downloadAll(ready.map((p, i) => ({ url: p.url, ...p.hash, size: p.size, headers: p.headers, path: join(staging, String(i)) })), progress)
       await this.instances.replace(instanceId, staging, ready)
     } finally { await rm(staging, { recursive: true, force: true }) }
     // Une nouvelle version peut demander une nouvelle dépendance.

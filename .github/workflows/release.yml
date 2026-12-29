@@ -29,6 +29,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist:${{ matrix.target }}
+        env: { BASALT_CURSEFORGE_KEY: '${{ secrets.CURSEFORGE_KEY }}' }
       - name: Vérifier la signature locale
         if: matrix.target == 'mac'
         run: |

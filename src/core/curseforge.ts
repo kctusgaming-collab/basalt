@@ -46,7 +46,7 @@ export async function curseManifest(path: string): Promise<Manifest | null> {
   try { const m = JSON.parse(raw) as Manifest; return m.manifestType === 'minecraftModpack' && m.minecraft?.version && Array.isArray(m.files) ? m : null } catch { return null }
 }
 
-/** Client CurseForge. La clé appartient au joueur : elle n'est jamais dans le code de Basalt. */
+/** Client CurseForge. La clé vient du joueur, ou de la fabrication de Basalt ; elle n'est jamais dans le code. */
 export class CurseForge {
   constructor(private root: string, private instances: Instances, private modrinth: Modrinth, private key: () => string) {}
 
@@ -95,6 +95,12 @@ export class CurseForge {
     }))
   }
 
+  /** Depuis juillet 2026, les fichiers aussi demandent la clé. Elle ne part jamais vers un autre site. */
+  private from(url: string): Pick<Download, 'url' | 'headers'> {
+    const u = new URL(url)
+    return { url, headers: u.protocol === 'https:' && u.hostname.endsWith('.forgecdn.net') ? { 'x-api-key': this.key() } : undefined }
+  }
+
   /** Adresse de chaque fichier. Si l'auteur la refuse à Basalt mais publie le même fichier sur Modrinth, on le prend là-bas. */
   private async sources(files: CFile[]): Promise<Map<number, string>> {
     const out = new Map<number, string>()
@@ -133,7 +139,7 @@ export class CurseForge {
     }
     const list = [...plans.values()], from = await this.sources(list.map(p => p.f))
     const ok = list.filter(p => from.has(p.f.id)), closed = list.filter(p => !from.has(p.f.id))
-    await downloadAll(ok.map(p => ({ url: from.get(p.f.id)!, sha1: sha1Of(p.f), size: p.f.fileLength, path: this.instances.contentPath(instanceId, p.kind, fileName(p.f)) })), progress)
+    await downloadAll(ok.map(p => ({ ...this.from(from.get(p.f.id)!), sha1: sha1Of(p.f), size: p.f.fileLength, path: this.instances.contentPath(instanceId, p.kind, fileName(p.f)) })), progress)
     await this.instances.update(instanceId, async i => {
       for (const { m, f, kind } of ok) {
         for (const old of i.content.filter(c => c.curse === m.id && c.file !== f.fileName)) await this.instances.deleteFile(instanceId, old.kind, old.file)
@@ -168,7 +174,7 @@ export class CurseForge {
       const [m, f] = await Promise.all([this.data<CMod>(`/mods/${idOf(`cf:${mod}`)}`), this.data<CFile>(`/mods/${idOf(`cf:${mod}`)}/files/${encodeURIComponent(file)}`)])
       const url = (await this.sources([f])).get(f.id)
       if (!url) throw new Error(`${m.name} ne peut être téléchargé que sur le site de CurseForge`)
-      return { update: u, url, hash: { sha1: sha1Of(f) }, size: f.fileLength, item: this.item(m, f, u.kind), needs: [] }
+      return { update: u, ...this.from(url), hash: { sha1: sha1Of(f) }, size: f.fileLength, item: this.item(m, f, u.kind), needs: [] }
     }))
   }
 
@@ -180,7 +186,7 @@ export class CurseForge {
     const tmp = join(this.root, 'tmp', `${randomBytes(6).toString('hex')}.zip`)
     step('Téléchargement du modpack')(0, 1)
     try {
-      await download({ url, sha1: sha1Of(f), size: f.fileLength, path: tmp })
+      await download({ ...this.from(url), sha1: sha1Of(f), size: f.fileLength, path: tmp })
       return await this.importPack(tmp, memoryMb, step, m.logo?.url || undefined)
     } finally { await rm(tmp, { force: true }) }
   }
@@ -203,7 +209,7 @@ export class CurseForge {
     const inst = await this.instances.create({ name: man.name || 'Modpack CurseForge', mcVersion: mc, loader: loader.loader, loaderVersion: loader.loaderVersion, memoryMb, icon })
     try {
       const gameDir = this.instances.gameDir(inst.id), ok = found.filter(p => from.has(p.f.id)), closed = found.filter(p => !from.has(p.f.id))
-      await downloadAll(ok.map((p): Download => ({ url: from.get(p.f.id)!, sha1: sha1Of(p.f), size: p.f.fileLength, path: this.instances.contentPath(inst.id, p.kind, fileName(p.f)) })), step('Mods du modpack'))
+      await downloadAll(ok.map((p): Download => ({ ...this.from(from.get(p.f.id)!), sha1: sha1Of(p.f), size: p.f.fileLength, path: this.instances.contentPath(inst.id, p.kind, fileName(p.f)) })), step('Mods du modpack'))
       const prefix = `${(man.overrides || 'overrides').replace(/\/+$/, '')}/`
       await readZip(path, n => n.startsWith(prefix) ? safeJoin(gameDir, n.slice(prefix.length)) : null)
       await this.instances.update(inst.id, i => {

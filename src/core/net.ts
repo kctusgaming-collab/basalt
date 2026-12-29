@@ -56,6 +56,7 @@ export interface Download {
   sha256?: string
   size?: number
   executable?: boolean
+  headers?: Record<string, string>
   onBytes?: (received: number) => void
 }
 
@@ -69,7 +70,7 @@ export async function download(d: Download): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     const tmp = `${d.path}.${randomBytes(4).toString('hex')}.part`
     try {
-      const res = await request(d.url, { signal: AbortSignal.timeout(10 * 60_000), cache: 'no-store' })
+      const res = await request(d.url, { signal: AbortSignal.timeout(10 * 60_000), cache: 'no-store', headers: d.headers })
       if (!res.ok || !res.body) throw new HttpError(res.status, d.url)
       const algo = d.sha512 ? 'sha512' : d.sha256 ? 'sha256' : 'sha1'
       const hash = createHash(algo)

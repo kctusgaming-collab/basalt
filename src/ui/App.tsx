@@ -179,6 +179,7 @@ function CurseKey({ state, run, say }: Pick<Shared, 'state' | 'run' | 'say'>) {
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const save = async (k: string) => { setBusy(true); if (await run(() => api.setCurseforgeKey(k))) { setKey(''); say(k ? 'CurseForge est activé' : 'Clé oubliée') } setBusy(false) }
+  if (state.curseforge === 'basalt') return null
   if (state.curseforge) return <div className="line"><span>CurseForge est activé<small>Ta clé reste chiffrée sur cet ordinateur.</small></span><button disabled={busy} onClick={() => save('')}>Retirer la clé</button></div>
   return <form onSubmit={e => { e.preventDefault(); void save(key) }}><label>Clé CurseForge<div className="pair"><input type="password" value={key} autoComplete="off" spellCheck={false} onChange={e => setKey(e.target.value)} /><button disabled={busy || !key.trim()}>{busy ? 'Vérification…' : 'Activer'}</button></div>
     <small>Elle donne accès aux mods et modpacks de CurseForge. Elle est gratuite : <button type="button" className="link" onClick={() => run(() => api.openExternal('https://console.curseforge.com/'))}>créer ma clé</button></small></label></form>

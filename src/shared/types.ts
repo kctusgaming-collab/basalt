@@ -137,8 +137,8 @@ export interface AppState {
   account: AccountInfo | null
   /** Faux tant que Basalt n'a pas son identifiant Azure. */
   canLogin: boolean
-  /** Vrai quand le joueur a enregistré sa clé CurseForge. */
-  curseforge: boolean
+  /** D'où vient la clé CurseForge ; null s'il n'y en a pas. */
+  curseforge: 'player' | 'basalt' | null
   tasks: Task[]
   /** Nouvelle version de Basalt, si elle existe. */
   update: { version: string; page: string } | null

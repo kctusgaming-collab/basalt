@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { join } from 'node:path'
-import { addToOfficial, auth, CLIENT_ID, crashReport, CurseForge, curseManifest, diagnose, isCurse, officialRuns, refused, findUpdate, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { addToOfficial, auth, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, officialRuns, refused, findUpdate, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
 import type { Api, AppState, Diagnosis, Events, ForeignInstance, Settings, Task } from '../shared/types'
@@ -23,7 +23,7 @@ const saves = new Saves(instances)
 const modrinth = new Modrinth(root, instances)
 const settingsFile = join(root, 'settings.json')
 let curseKey = ''
-const curse = new CurseForge(root, instances, modrinth, () => curseKey)
+const curse = new CurseForge(root, instances, modrinth, () => curseKey || CURSEFORGE_KEY)
 const curseFile = join(root, 'curseforge.bin')
 const accountFile = join(root, 'account.bin')
 
@@ -45,7 +45,7 @@ const tasks = new Map<string, Task>()
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
   instances: await instances.list(), running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
-  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: !!curseKey, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform,
+  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform,
 })
 let pending: NodeJS.Timeout | null = null
 /** Regroupe les mises à jour : au plus une toutes les 100 ms. */
