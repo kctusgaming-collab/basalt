@@ -85,7 +85,7 @@ export function App() {
       </aside>
       <main key={view.page === 'instance' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}` : view.page}>
         {view.page === 'home' && <Home {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
-        {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} />}
+        {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} />}
         {view.page === 'settings' && <SettingsPage {...shared} />}
         {view.page === 'instance' && current && <InstancePage {...shared} inst={current} view={view} />}
         {(view.page === 'library' || (view.page === 'instance' && !current)) && <Library {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}

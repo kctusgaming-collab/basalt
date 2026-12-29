@@ -6,8 +6,9 @@ import { api } from './lib'
 
 export type View =
   | { page: 'home' | 'library' | 'settings' }
-  | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string }
-  | { page: 'instance'; id: string; tab?: Tab }
+  | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string; from?: string }
+  /** focus : projet à retrouver dans la liste du contenu. */
+  | { page: 'instance'; id: string; tab?: Tab; focus?: string }
 export type Tab = 'content' | 'worlds' | 'shots' | 'logs' | 'settings'
 /** Les favorites d'abord ; sinon l'ordre reste celui de la dernière partie. */
 export const byFavorite = (l: Instance[]) => [...l].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite))

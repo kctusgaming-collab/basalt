@@ -2,7 +2,7 @@
 
 Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forge, NeoForge, Quilt, et contenu de [Modrinth](https://modrinth.com) et de [CurseForge](https://www.curseforge.com/minecraft).
 
-- **Contenu :** mods, modpacks, textures et shaders, avec leurs dépendances et leurs mises à jour, que l'on peut annuler
+- **Contenu :** mods, modpacks, textures et shaders, dans la version de ton choix, avec leurs dépendances et leurs mises à jour, que l'on peut annuler
 - **Modpacks :** passage à la version suivante en un clic, en gardant tes mondes, tes réglages et les mods que tu as ajoutés
 - **Mondes :** sauvegarde, restauration, lancement direct (Minecraft 1.20 et plus)
 - **Captures, journal** et explication des plantages courants, avec le mod en cause à désactiver en un clic

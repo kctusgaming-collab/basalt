@@ -1,14 +1,15 @@
-import { Archive, Copy, Download, ExternalLink, FolderOpen, ImagePlus, Layers, LifeBuoy, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
+import { Archive, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Backup, ContentKind, ContentUpdate, Instance, LoaderVersion, ProjectVersion, Screenshot, World } from '../shared/types'
+import type { Backup, ContentItem, ContentKind, ContentUpdate, Instance, LoaderVersion, ProjectVersion, Screenshot, World } from '../shared/types'
 import { fr, lang } from '../shared/i18n'
 import { Emblem, Landscape } from './Columns'
 import { Dialog, Empty, KIND_ONE, loaderName, PlayButton, Tabs, type Shared, type Tab } from './common'
+import { VersionDialog } from './Versions'
 import { ago, api, canQuickPlay, fileSize, gigas, on, playtime } from './lib'
 
 type Props = Shared & { inst: Instance; live: boolean }
 
-export function InstancePage({ inst, view, ...p }: Shared & { inst: Instance; view: { tab?: Tab } }) {
+export function InstancePage({ inst, view, ...p }: Shared & { inst: Instance; view: { tab?: Tab; focus?: string } }) {
   const [tab, setTab] = useState<Tab>(view.tab ?? 'content')
   useEffect(() => { if (view.tab) setTab(view.tab) }, [view])
   const live = p.state.running.includes(inst.id), crash = p.state.crashes[inst.id]
@@ -23,7 +24,7 @@ export function InstancePage({ inst, view, ...p }: Shared & { inst: Instance; vi
       {inst.history?.[0] && <button disabled={live} onClick={() => p.run(async () => { await undo(inst, p.say); await api.dismissCrash(inst.id) })}><Undo2 />{fr`Annuler la dernière mise à jour`}</button>}
       <div className="actions">{tab !== 'logs' && <button className="link" onClick={() => setTab('logs')}>{fr`Voir le journal`}</button>}<button className="link" onClick={() => p.report(inst.id)}>{fr`Signaler le problème`}</button></div></div><button className="icon" aria-label={fr`Fermer`} onClick={() => api.dismissCrash(inst.id)}><X /></button></div>}
     <Tabs value={tab} onChange={setTab} items={[['content', fr`Contenu`], ['worlds', fr`Mondes`], ['shots', fr`Captures`], ['logs', fr`Journal`], ['settings', fr`Réglages`]]} />
-    {tab === 'content' && <Content {...props} />}
+    {tab === 'content' && <Content {...props} focus={view.focus} />}
     {tab === 'worlds' && <Worlds {...props} />}
     {tab === 'shots' && <Shots {...props} />}
     {tab === 'logs' && <Logs id={inst.id} say={p.say} report={p.report} />}
@@ -63,12 +64,19 @@ function MissingFiles({ inst, run }: Props) {
       <button className="icon" aria-label={fr`Ignorer ${m.title}`} title={fr`Ignorer`} onClick={() => run(() => api.ignoreMissing(inst.id, m.file))}><X /></button></li>)}</ul></section>
 }
 
-function Content(p: Props) {
+function Content(p: Props & { focus?: string }) {
   const { inst, go, run, live, say } = p, last = inst.history?.[0]
   const [filter, setFilter] = useState('')
   const [kind, setKind] = useState<ContentKind | ''>('')
   const [updates, setUpdates] = useState<ContentUpdate[]>([])
   const [busy, setBusy] = useState(false)
+  const [choosing, setChoosing] = useState<ContentItem | null>(null)
+  // De retour de la page d'un mod : on retrouve sa ligne.
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    const row = p.focus && list.current?.querySelector<HTMLElement>(`[data-project="${CSS.escape(p.focus)}"]`)
+    if (row) { row.scrollIntoView({ block: 'center' }); row.querySelector('button')?.focus({ preventScroll: true }) }
+  }, [])
   const items = inst.content.filter(c => (!kind || c.kind === kind) && c.title.toLowerCase().includes(filter.toLowerCase()))
   const wait = async (fn: () => Promise<unknown>) => { setBusy(true); await run(fn); setBusy(false) }
   const check = () => wait(async () => { const u = await api.checkUpdates(inst.id); setUpdates(u); if (!u.length) say(fr`Tout est à jour`) })
@@ -82,12 +90,17 @@ function Content(p: Props) {
         : <button disabled={busy} onClick={check}><RefreshCw className={busy ? 'spin' : ''} />{busy ? fr`Vérification…` : fr`Mises à jour`}</button>}{add}</div>
     {live && <p className="note">{fr`Ferme le jeu pour modifier le contenu.`}</p>}
     {last && <div className="undo"><span>{last.pack ? fr`${last.pack.title} mis à jour` : last.items.length > 1 ? fr`${last.items.length} éléments mis à jour` : fr`${last.items[0]?.old.title} mis à jour`} {ago(last.at)}</span><button disabled={busy || live} onClick={() => wait(async () => { await undo(inst, say); setUpdates([]) })}><Undo2 />{fr`Annuler`}</button></div>}
-    <ul className="rows compact">{items.map(c => {
+    {choosing && <VersionDialog id={choosing.projectId!} title={choosing.title} kind={choosing.kind} inst={inst} close={() => setChoosing(null)} install={v => wait(async () => {
+      const added = await api.installProject(inst.id, choosing.projectId!, choosing.kind, v)
+      setUpdates([]); say(added.length ? fr`Version changée : ${added.join(', ')}` : fr`À télécharger sur CurseForge : ouvre ${inst.name} pour voir le lien`)
+    })} />}
+    <ul className="rows compact" ref={list}>{items.map(c => {
       const u = updates.find(u => u.kind === c.kind && u.file === c.file)
-      return <li key={c.kind + c.file} data-off={!c.enabled || undefined}>
-        <button className="row-main" disabled={!c.projectId} onClick={() => go({ page: 'discover', target: inst.id, kind: c.kind, open: c.projectId })}>{c.icon ? <img src={c.icon} alt="" width={40} height={40} /> : <span className="noicon"><Package /></span>}
+      return <li key={c.kind + c.file} data-project={c.projectId} data-off={!c.enabled || undefined}>
+        <button className="row-main" disabled={!c.projectId} onClick={() => go({ page: 'discover', target: inst.id, kind: c.kind, open: c.projectId, from: inst.id })}>{c.icon ? <img src={c.icon} alt="" width={40} height={40} /> : <span className="noicon"><Package /></span>}
           <span className="row-text"><strong className="clip">{c.title}</strong><small className="clip">{KIND_ONE[c.kind]} · {c.versionName ?? c.file}{u && ` → ${u.to}`}</small></span></button>
         {u && <button disabled={busy || live} onClick={() => apply([u])}><Download />{fr`Mettre à jour`}</button>}
+        {c.projectId && <button className="icon" aria-label={fr`Changer la version de ${c.title}`} title={fr`Changer de version`} disabled={live || busy} onClick={() => setChoosing(c)}><History /></button>}
         <input type="checkbox" className="switch" aria-label={fr`Activer ${c.title}`} disabled={live || busy} checked={c.enabled} onChange={e => { const v = e.target.checked; void run(() => api.toggleContent(inst.id, c.kind, c.file, v)) }} />
         <button className="icon" aria-label={fr`Supprimer ${c.title}`} title={fr`Supprimer`} disabled={live || busy} onClick={() => run(() => api.removeContent(inst.id, c.kind, c.file))}><Trash2 /></button></li>
     })}</ul>

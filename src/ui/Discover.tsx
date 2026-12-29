@@ -1,11 +1,12 @@
 import DOMPurify from 'dompurify'
-import { ArrowLeft, Download, ExternalLink, Package, Search } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Download, ExternalLink, Package, Search } from 'lucide-react'
 import { marked } from 'marked'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { Instance, Project, ProjectKind, ProjectVersion, SearchHit, SearchQuery, Source } from '../shared/types'
 import { Empty, loaderName, Tabs, type Shared } from './common'
 import { ago, api, compact } from './lib'
+import { VersionDialog } from './Versions'
 
 const KINDS: [ProjectKind, string][] = [['mod', fr`Mods`], ['modpack', fr`Modpacks`], ['resourcepack', fr`Packs de textures`], ['shader', fr`Shaders`]]
 const CATEGORIES: Record<ProjectKind, [string, string][]> = {
@@ -18,7 +19,7 @@ const labels = Object.fromEntries(Object.values(CATEGORIES).flat())
 
 type Install = (projectId: string, versionId?: string) => Promise<void>
 
-export function Discover({ target, kind: firstKind, open: firstOpen, ...p }: Shared & { target?: string; kind?: ProjectKind; open?: string }) {
+export function Discover({ target, kind: firstKind, open: firstOpen, from, ...p }: Shared & { target?: string; kind?: ProjectKind; open?: string; from?: string }) {
   const { state, run, go, say } = p
   const [kind, setKind] = useState<ProjectKind>(firstKind ?? 'mod')
   const [source, setSource] = useState<Source>(firstOpen?.startsWith('cf:') ? 'curseforge' : 'modrinth')
@@ -54,7 +55,9 @@ export function Discover({ target, kind: firstKind, open: firstOpen, ...p }: Sha
 
   const main = () => root.current?.closest('main')
   const show = (id: string) => { scroll.current = main()?.scrollTop ?? 0; setOpen(id); requestAnimationFrame(() => main()?.scrollTo(0, 0)) }
-  const back = () => { setOpen(undefined); requestAnimationFrame(() => main()?.scrollTo(0, scroll.current)) }
+  // Ouvert depuis une instance, le projet ramène à son contenu, à la même ligne.
+  const origin = open === firstOpen ? state.instances.find(i => i.id === from) : undefined
+  const back = () => { if (origin) return go({ page: 'instance', id: origin.id, tab: 'content', focus: open }); setOpen(undefined); requestAnimationFrame(() => main()?.scrollTo(0, scroll.current)) }
 
   const install: Install = async (projectId, versionId) => {
     setBusy(b => [...b, projectId])
@@ -64,16 +67,19 @@ export function Discover({ target, kind: firstKind, open: firstOpen, ...p }: Sha
     })
     setBusy(b => b.filter(x => x !== projectId))
   }
-  const action = (id: string, main = false) => {
+  const [choosing, setChoosing] = useState<{ id: string; title: string } | null>(null)
+  const action = (id: string, title: string, main = false) => {
+    const choose = () => setChoosing({ id, title })
     if (busy.includes(id)) return <button disabled>{fr`Installation…`}</button>
-    if (kind !== 'modpack' && inst?.content.some(c => c.projectId === id || `cf:${c.curse}` === id)) return <button disabled>{fr`Installé`}</button>
-    return <button className={main ? 'primary' : undefined} disabled={kind !== 'modpack' && !inst} title={kind === 'modpack' || inst ? undefined : fr`Crée d'abord une instance`} onClick={() => install(id)}><Download />{kind === 'modpack' ? fr`Installer` : fr`Ajouter`}</button>
+    if (kind !== 'modpack' && inst?.content.some(c => c.projectId === id || `cf:${c.curse}` === id)) return <button title={fr`Installé`} onClick={choose}>{fr`Changer de version`}</button>
+    return <div className="split"><button className={main ? 'primary' : undefined} disabled={kind !== 'modpack' && !inst} title={kind === 'modpack' || inst ? undefined : fr`Crée d'abord une instance`} onClick={() => install(id)}><Download />{kind === 'modpack' ? fr`Installer` : fr`Ajouter`}</button><button className={main ? 'primary' : undefined} disabled={kind !== 'modpack' && !inst} title={fr`Choisir la version`} aria-label={fr`Choisir la version de ${title}`} onClick={choose}><ChevronDown /></button></div>
   }
   const picker = kind !== 'modpack' && <select aria-label={fr`Installer dans`} title={fr`Installer dans`} value={into} onChange={e => setInto(e.target.value)}>
     {!state.instances.length && <option value="">{fr`Aucune instance`}</option>}{state.instances.map(i => <option key={i.id} value={i.id}>{i.name} ({i.mcVersion} {loaderName(i)})</option>)}</select>
 
   return <div ref={root} className="stack">
-    {open && <ProjectPage key={open} id={open} kind={kind} inst={inst} back={back} run={run} busy={busy.includes(open)} install={install} button={action(open, true)} picker={picker} />}
+    {open && <ProjectPage key={open} id={open} kind={kind} inst={inst} back={back} run={run} busy={busy.includes(open)} install={install} origin={origin} action={title => action(open, title, true)} picker={picker} />}
+    {choosing && <VersionDialog {...choosing} kind={kind} inst={inst} close={() => setChoosing(null)} install={v => install(choosing.id, v)} />}
     <div className="stack" hidden={!!open}>
       <div className="head"><h1>{fr`Découvrir`}</h1><div className="segments two" role="radiogroup" aria-label={fr`Site`}>{(['modrinth', 'curseforge'] as const).map(s => <label key={s}><input type="radio" name="source" checked={source === s} onChange={() => setSource(s)} />{s === 'modrinth' ? 'Modrinth' : 'CurseForge'}</label>)}</div></div>
       <Tabs items={KINDS} value={kind} onChange={k => { setKind(k); setCategory('') }} />
@@ -88,7 +94,7 @@ export function Discover({ target, kind: firstKind, open: firstOpen, ...p }: Sha
           {h.icon_url ? <img src={h.icon_url} alt="" width={64} height={64} loading="lazy" /> : <span className="noicon big"><Package /></span>}
           <span className="row-text"><strong className="clip">{h.title} <em>{fr`par`}{' '}{h.author}</em></strong><span className="desc">{h.description}</span>
             <small className="clip">{[fr`${compact(h.downloads)} téléchargements`, ...h.categories.map(c => labels[c]).filter(Boolean).slice(0, 3)].join(' · ')}</small></span></button>
-        {action(h.project_id)}</li>)}</ul>
+        {action(h.project_id, h.title)}</li>)}</ul>
       {locked ? <Empty title={fr`CurseForge demande une clé`}><p>{fr`Elle est gratuite. Crée-la sur le site de CurseForge, puis colle-la dans les réglages de Basalt.`}</p><button className="primary" onClick={() => go({ page: 'settings' })}>{fr`Ouvrir les réglages`}</button></Empty>
         : status === 'loading' ? <p className="note">{fr`Recherche…`}</p>
         : status !== 'ready' ? <Empty title={fr`${site} ne répond pas`}><p>{status}</p><button onClick={() => load(hits.length)}>{fr`Réessayer`}</button></Empty>
@@ -98,7 +104,7 @@ export function Discover({ target, kind: firstKind, open: firstOpen, ...p }: Sha
   </div>
 }
 
-function ProjectPage({ id, kind, inst, back, run, busy, install, button, picker }: { id: string; kind: ProjectKind; inst?: Instance; back: () => void; run: Shared['run']; busy: boolean; install: Install; button: ReactNode; picker: ReactNode }) {
+function ProjectPage({ id, kind, inst, back, run, busy, install, action, origin, picker }: { id: string; kind: ProjectKind; inst?: Instance; back: () => void; run: Shared['run']; busy: boolean; install: Install; action: (title: string) => ReactNode; origin?: Instance; picker: ReactNode }) {
   const [project, setProject] = useState<Project | null>(null)
   const [versions, setVersions] = useState<ProjectVersion[] | null>(null)
   const [error, setError] = useState('')
@@ -123,14 +129,14 @@ function ProjectPage({ id, kind, inst, back, run, busy, install, button, picker 
     const href = a.getAttribute('href') ?? ''
     if (href.startsWith('https://')) void run(() => api.openExternal(href))
   }
-  const top = <button className="link back" onClick={back}><ArrowLeft />{fr`Retour aux résultats`}</button>
+  const top = <button className="link back" onClick={back}><ArrowLeft />{origin ? fr`Retour à ${origin.name}` : fr`Retour aux résultats`}</button>
   if (error) return <>{top}<Empty title={fr`Ce projet n'a pas pu s'ouvrir`}><p>{error}</p></Empty></>
   if (!project) return <>{top}<p className="note">{fr`Chargement…`}</p></>
   const links = [id.startsWith('cf:') ? [fr`Voir sur CurseForge`, project.page] : [fr`Voir sur Modrinth`, `https://modrinth.com/${kind}/${project.slug}`], [fr`Code source`, project.source_url], [fr`Signaler un bug`, project.issues_url], ['Wiki', project.wiki_url], ['Discord', project.discord_url]].filter((l): l is [string, string] => !!l[1]?.startsWith('https://'))
   return <>{top}
     <div className="project-head">{project.icon_url ? <img src={project.icon_url} alt="" width={96} height={96} /> : <span className="noicon"><Package /></span>}
       <div className="row-text"><h1>{project.title}</h1><p>{project.description}</p><small>{compact(project.downloads)}{' '}{fr`téléchargements ·`}{' '}{compact(project.followers)}{' '}{fr`abonnés · mis à jour`}{' '}{ago(project.updated)}</small></div>
-      <div className="project-get">{button}{picker}</div></div>
+      <div className="project-get">{action(project.title)}{picker}</div></div>
     <Tabs value={tab} onChange={setTab} items={[['about', fr`Présentation`], ...(project.gallery.length ? [['gallery', fr`Galerie (${project.gallery.length})`] as ['gallery', string]] : []), ['versions', fr`Versions`]]} />
     {tab === 'about' && <div className="about"><article className="prose" onClick={follow} dangerouslySetInnerHTML={{ __html: body }} />
       <aside className="facts">{project.license && <p><small>{fr`Licence`}</small>{project.license.name || project.license.id}</p>}
