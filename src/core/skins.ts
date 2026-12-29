@@ -29,9 +29,9 @@ export class Skins {
   }
   private change = (fn: (l: Skin[]) => Skin[]) => lock(`skins:${this.root}`, async () => writeJson(this.index(), fn(await this.list())))
 
-  async add(name: string, png: Buffer, slim: boolean): Promise<Skin> {
+  async add(name: string, png: Buffer, slim: boolean, texture?: string): Promise<Skin> {
     const old = skinHeight(png) === 32
-    const skin: Skin = { id: randomBytes(6).toString('hex'), name: name.trim().slice(0, 40) || 'Skin', slim: slim && !old, old: old || undefined, added: Date.now() }
+    const skin: Skin = { id: randomBytes(6).toString('hex'), name: name.trim().slice(0, 40) || 'Skin', slim: slim && !old, old: old || undefined, added: Date.now(), texture }
     await mkdir(join(this.root, 'skins'), { recursive: true })
     await writeFile(this.path(skin.id), png)
     await this.change(l => [skin, ...l])

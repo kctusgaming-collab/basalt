@@ -624,6 +624,19 @@ test('rapport : aucune donnée personnelle', () => {
   assert.match(out, /Java 21\.0\.7 sodium-0\.6\.13\.jar/)
 })
 
+test('skins de la communauté : bras, têtes seules et adresses', async () => {
+  const blank = (h = 64) => Buffer.alloc(64 * h * 4)
+  const paint = (b, x, y, w, h) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) b.writeUInt32LE((0xff000000 + (i * 7 + j) % 9) >>> 0, (j * 64 + i) * 4); return b }
+  const body = (arm, h) => paint(paint(paint(blank(h), 16, 20, 24, 12), 0, 20, 16, 12), 40, 20, arm === 3 ? 14 : 16, 12)
+  assert.deepEqual(core.readSkin(body(4)), { slim: false, body: true })
+  assert.deepEqual(core.readSkin(body(3)), { slim: true, body: true })
+  assert.deepEqual(core.readSkin(body(4, 32)), { slim: false, body: true })
+  assert.equal(core.readSkin(paint(blank(), 0, 0, 32, 16)).body, false)
+  const c = new core.Community('/tmp/inexistant', () => null)
+  await assert.rejects(c.texture('../../etc/passwd'), /Skin inconnu/)
+  await assert.rejects(c.browse({ query: '', sort: 'recent', after: 'x&size=1' }), /Skin inconnu/)
+})
+
 test('nouveautés : la version publiée a les siennes', async () => {
   const { version } = JSON.parse(await readFile('package.json', 'utf8'))
   assert.match(await readFile('src/ui/News.tsx', 'utf8'), new RegExp(`version: '${version.replaceAll('.', '\\.')}'`))

@@ -28,7 +28,10 @@ export interface OwnVersion { id: string; number: string; file: string; loaders:
 /** Mod du joueur, avec ses versions de la plus récente à la plus ancienne. L'identifiant commence par « own: ». */
 export interface OwnProject { id: string; modId?: string; name: string; description: string; icon?: string; created: number; versions: OwnVersion[] }
 /** Skin de la collection. `old` : ancien format 64 × 32, toujours à bras larges. */
-export interface Skin { id: string; name: string; slim: boolean; old?: boolean; added: number }
+export interface Skin { id: string; name: string; slim: boolean; old?: boolean; added: number; /** Image d'origine, pour un skin de la communauté. */ texture?: string }
+/** Skin trouvé en ligne. `look` est le même pour deux images identiques. */
+export interface CommunitySkin { texture: string; look: string; name?: string; slim: boolean; old?: boolean; player?: boolean }
+export interface CommunityPage { skins: CommunitySkin[]; after?: string }
 /** Place prise sur le disque, en octets. */
 export interface Storage { instances: { id: string; name: string; size: number }[]; shared: number; unused: number }
 /** Fichier que son auteur ne laisse télécharger que sur le site de CurseForge. */
@@ -227,6 +230,10 @@ export interface Api {
   skins(): Promise<Skin[]>
   /** Sans chemins, ouvre le choix de fichiers. Renvoie le nombre de skins ajoutés. */
   addSkins(paths?: string[]): Promise<number>
+  /** Cherche dans la galerie en ligne. `after` : suite d'une page. */
+  browseSkins(o: { query: string; sort: 'popular' | 'recent'; after?: string; /** Cherche aussi un joueur de ce nom. */ players?: boolean }): Promise<CommunityPage>
+  /** Ajoute un skin de la communauté à la collection. */
+  keepSkin(s: { texture: string; name?: string; slim: boolean }): Promise<Skin>
   updateSkin(id: string, p: { name?: string; slim?: boolean }): Promise<void>
   removeSkin(id: string): Promise<void>
   /** Change le skin du compte connecté. */

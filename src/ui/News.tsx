@@ -1,4 +1,4 @@
-import { ChevronsDown, Expand, Image, Mountain, Package, Shirt, Sparkles } from 'lucide-react'
+import { ChevronsDown, Expand, Image, Mountain, Package, Shirt, Sparkles, Users } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.15.0', items: [
+    { icon: <Users />, title: fr`Les skins de la communauté`, text: fr`Parcours des milliers de skins, cherche un style, ou tape le pseudo d'un joueur pour voir le sien. Garde ceux qui te plaisent ou porte-les tout de suite.`, open: [{ page: 'skins' }, fr`Ouvrir Skins`] },
+  ] },
   { version: '0.14.0', items: [
     { icon: <Logo size={24} />, title: fr`Un nouveau logo`, text: fr`Le soleil se lève derrière les colonnes de basalte. Tu le retrouves dans l'icône de l'application et en haut de la fenêtre.` },
     { icon: <ChevronsDown />, title: fr`Gérer sans quitter Panorama`, text: fr`Dans l'interface Panorama, fais défiler vers le bas : les mods, les mondes, les captures et les réglages de l'instance sont sous le décor.` },

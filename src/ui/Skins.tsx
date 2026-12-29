@@ -1,14 +1,15 @@
-import { FolderInput, Shirt, Trash2 } from 'lucide-react'
+import { FolderInput, Shirt, Trash2, Users } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fr } from '../shared/i18n'
-import type { Skin } from '../shared/types'
-import { Dialog, Empty, type Shared } from './common'
+import type { CommunitySkin, Skin } from '../shared/types'
+import { Dialog, Empty, Tabs, type Shared } from './common'
+import { CommunitySkins } from './Community'
 import { api } from './lib'
 
 type Part = [sx: number, sy: number, w: number, h: number, x: number, y: number, flip?: boolean]
 
 /** Morceaux du skin à dessiner, vus de face ou de dos, chacun suivi de sa seconde couche. */
-function parts({ slim, old }: Skin, back: boolean): Part[] {
+function parts({ slim, old }: Pick<Skin, 'slim' | 'old'>, back: boolean): Part[] {
   const a = slim ? 3 : 4, all: Part[] = []
   const put = (sx: number, sy: number, ox: number, oy: number, w: number, h: number, x: number, y: number) => all.push([sx, sy, w, h, x, y], ...(old ? [] : [[ox, oy, w, h, x, y] as Part]))
   const head = back ? 24 : 8
@@ -29,7 +30,7 @@ function parts({ slim, old }: Skin, back: boolean): Part[] {
   return all
 }
 
-function Preview({ skin }: { skin: Skin }) {
+export function SkinPreview({ skin, src }: { skin: Pick<Skin, 'name' | 'slim' | 'old'>; src: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const img = new Image()
@@ -46,23 +47,24 @@ function Preview({ skin }: { skin: Skin }) {
         g.restore()
       }
     }
-    img.src = `basalt://app/skin/${skin.id}`
+    img.src = `basalt://app/${src}`
     return () => { img.onload = null }
-  }, [skin])
+  }, [src, skin.slim, skin.old])
   return <canvas ref={ref} width={300} height={256} role="img" aria-label={fr`${skin.name}, de face et de dos`} />
 }
 
 /** Collection de skins. Avec un compte connecté, le skin change en un clic ; sinon Basalt prépare le fichier. */
 export function SkinsPage({ state, run, say, added }: Shared & { added: number }) {
   const [skins, setSkins] = useState<Skin[] | null>(null)
+  const [tab, setTab] = useState<'mine' | 'community'>('mine')
   const [busy, setBusy] = useState('')
   const [manual, setManual] = useState<Skin | null>(null)
   const load = useCallback(() => run(async () => setSkins(await api.skins())), [run])
   useEffect(() => { void load() }, [load, added])
   const act = (fn: () => Promise<unknown>) => run(async () => { await fn(); await load() })
-  const wear = async (s: Skin) => {
+  const wear = async (s: Skin, key = s.id) => {
     if (!state.account) { setManual(s); return }
-    setBusy(s.id)
+    setBusy(key)
     await run(async () => { await api.wearSkin(s.id); say(fr`Tu portes maintenant ${s.name}. Relance Minecraft pour le voir.`) })
     setBusy('')
   }
@@ -71,11 +73,14 @@ export function SkinsPage({ state, run, say, added }: Shared & { added: number }
     setManual(null); say(fr`${file} est dans Téléchargements`)
   })
   const add = <button className="primary" onClick={() => act(() => api.addSkins())}><FolderInput />{fr`Ajouter un skin`}</button>
+  const keep = (s: CommunitySkin) => act(async () => { const k = await api.keepSkin(s); say(fr`${k.name} est dans ta collection`) })
+  const wearFound = (s: CommunitySkin) => run(async () => { const k = await api.keepSkin(s); await load(); await wear(k, s.texture) })
   if (!skins) return null
-  return <><div className="head"><h1>{fr`Skins`}</h1>{skins.length > 0 && add}</div>
-    {!skins.length ? <Empty title={fr`Aucun skin`}><p>{fr`Ajoute des images de skin au format PNG, ou dépose-les dans cette fenêtre.`}</p>{add}</Empty>
+  return <><div className="head"><h1>{fr`Skins`}</h1>{(skins.length > 0 || tab === 'community') && add}</div>
+    <Tabs value={tab} onChange={setTab} items={[['mine', fr`Ma collection`], ['community', fr`Communauté`]]} />
+    {tab === 'community' ? <CommunitySkins mine={skins} run={run} busy={busy} keep={keep} wear={wearFound} /> : !skins.length ? <Empty title={fr`Aucun skin`}><p>{fr`Ajoute des images de skin au format PNG, ou dépose-les dans cette fenêtre.`}</p><div className="actions">{add}<button onClick={() => setTab('community')}><Users />{fr`Voir ceux de la communauté`}</button></div></Empty>
       : <ul className="skins">{skins.map(s => <li key={s.id}>
-        <Preview skin={s} />
+        <SkinPreview skin={s} src={`skin/${s.id}`} />
         <input aria-label={fr`Nom`} defaultValue={s.name} maxLength={40} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} onBlur={e => { const name = e.target.value.trim(); if (!name) e.target.value = s.name; else if (name !== s.name) void act(() => api.updateSkin(s.id, { name })) }} />
         <select aria-label={fr`Bras`} value={s.slim ? 'slim' : 'classic'} disabled={s.old} onChange={e => { const slim = e.target.value === 'slim'; void act(() => api.updateSkin(s.id, { slim })) }}><option value="classic">{fr`Bras larges (Steve)`}</option><option value="slim">{fr`Bras fins (Alex)`}</option></select>
         <div className="actions"><button className="primary" disabled={!!busy} onClick={() => wear(s)}><Shirt />{busy === s.id ? fr`Changement en cours…` : fr`Porter`}</button>

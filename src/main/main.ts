@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { join, parse } from 'node:path'
-import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Projects, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -22,6 +22,8 @@ const mojang = new Mojang(root)
 const instances = new Instances(root)
 const saves = new Saves(instances)
 const skins = new Skins(root)
+const pixels = (png: Buffer) => { const i = nativeImage.createFromBuffer(png); return i.isEmpty() ? null : i.toBitmap() }
+const community = new Community(root, pixels)
 const projects = new Projects(root, instances, square)
 const modrinth = new Modrinth(root, instances)
 const settingsFile = join(root, 'settings.json')
@@ -336,11 +338,15 @@ const api: Api = {
       paths = r.filePaths
     }
     for (const p of paths) {
-      const png = await readFile(p), image = skinHeight(png) === 64 ? nativeImage.createFromBuffer(png) : null
-      // Bras fins : la colonne juste après le bras droit est vide dans l'image.
-      await skins.add(parse(p).name.replace(/[_-]+/g, ' '), png, !!image && !image.isEmpty() && image.toBitmap()[(20 * 64 + 54) * 4 + 3] === 0)
+      const png = await readFile(p), image = skinHeight(png) === 64 ? pixels(png) : null
+      await skins.add(parse(p).name.replace(/[_-]+/g, ' '), png, !!image && readSkin(image).slim)
     }
     return paths.length
+  },
+  browseSkins: o => community.browse({ query: String(o.query), sort: o.sort === 'recent' ? 'recent' : 'popular', after: o.after, players: o.players === true }),
+  async keepSkin({ texture, name, slim }) {
+    const known = (await skins.list()).find(s => s.texture === texture)
+    return known ?? skins.add(String(name ?? fr`Sans nom`), await community.texture(texture), slim === true, texture)
   },
   updateSkin: (id, p) => skins.update(id, p),
   removeSkin: id => skins.remove(id),
@@ -572,7 +578,8 @@ async function localImage(url: string): Promise<Response> {
   try {
     const [, type, id, file] = new URL(url).pathname.split('/').map(decodeURIComponent)
     const path = type === 'icon' ? join(instances.path(id), 'icon.png') : type === 'skin' ? skins.path(id) : type === 'project' ? projects.iconPath(id) : type === 'shot' && /\.png$/i.test(file) ? instances.child(id, 'screenshots', file) : null
-    if (path) return new Response(new Uint8Array(await readFile(path)), { headers: { 'Content-Type': 'image/png' } })
+    const image = path ? await readFile(path) : type === 'community' ? await community.texture(id) : null
+    if (image) return new Response(new Uint8Array(image), { headers: { 'Content-Type': 'image/png' } })
   } catch { /* introuvable */ }
   return new Response(null, { status: 404 })
 }
