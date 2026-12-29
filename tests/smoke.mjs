@@ -1,5 +1,5 @@
 // Ouvre l'application, crée une instance par loader et vérifie que Minecraft démarre (démo officielle).
-// Usage : node tests/smoke.mjs [chemin de l'application construite]
+// Usage : node tests/smoke.mjs [chemin de l'application construite] [part, « 2/3 » pour le deuxième tiers des jeux]
 import { mkdtemp, mkdir } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -19,9 +19,13 @@ const w = await app.firstWindow()
 // Les boutons sont cherchés par leur nom français, quelle que soit la langue de la machine.
 await w.evaluate(() => window.basalt.saveSettings({ language: 'fr' })).catch(() => {})
 const cases = [['Fabric', '1.21.11'], ['NeoForge', '1.21.1'], ['Forge', '1.20.1'], ['Quilt', '1.21.1'], ...(process.platform === 'linux' ? [] : [['NeoForge', '26.4.1'], ['Forge', '26.4.1']])]
+const [part, parts] = (process.argv[3] ?? '1/1').split('/').map(Number)
+if (!(part >= 1 && part <= parts && parts <= cases.length)) throw new Error('Part invalide, exemple : 2/3')
+const mine = cases.filter((_, n) => n % parts === part - 1)
+console.log(`Jeux essayés : ${mine.map(c => c.join(' ')).join(', ')}`)
 const atlas = /Created: \d+x\d+x\d+ .*atlas/
 const failed = []
-for (const [loader, mc] of cases) {
+for (const [loader, mc] of mine) {
   let ok = false, shown = false
   try {
     await w.getByRole('button', { name: 'Bibliothèque' }).first().click()

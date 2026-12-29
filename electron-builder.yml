@@ -10,7 +10,8 @@ mac:
   category: public.app-category.games
   # Un seul fichier pour les puces Apple et Intel : impossible de se tromper.
   # Le zip sert aux mises à jour faites par Basalt lui-même.
-  target: [{ target: dmg, arch: [universal] }, { target: zip, arch: [universal] }]
+  # `ditto` le crée dans dist:mac : bien plus rapide, et c'est l'outil qui le rouvre.
+  target: [{ target: dmg, arch: [universal] }]
   # Signature locale (« ad hoc »), sans compte développeur Apple. Le mode renforcé
   # exigerait un vrai certificat pour charger Electron.
   identity: '-'
@@ -18,6 +19,8 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: Certains mods de discussion vocale utilisent le micro.
     NSDocumentsFolderUsageDescription: Basalt y cherche les instances de CurseForge que tu peux importer.
+# Ces fichiers annexes servent à un système de mise à jour que Basalt n'utilise pas.
+dmg: { writeUpdateInfo: false }
 win:
   target: [{ target: nsis, arch: [x64] }]
 nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true }
