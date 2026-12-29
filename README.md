@@ -12,7 +12,7 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Rangement :** favoris, groupes, place prise sur le disque et nettoyage des fichiers inutiles
 - **Mes mods :** un projet par mod personnel, avec ses versions lues dans les `.jar`, installé et mis à jour dans les instances
 - **Skins :** collection avec aperçu, galerie de la communauté (MineSkin) et skin de n'importe quel joueur par son pseudo, à porter en un clic avec un compte connecté, ou par le launcher officiel
-- **Quatre interfaces** au choix dans les réglages : Panorama, Atelier, Orgues et Classique
+- **Quatre interfaces** au choix dans les réglages : Panorama, Atelier, Orgues (hexagones à personnaliser d'un clic droit) et Classique
 - **Écran des nouveautés** après chaque mise à jour
 - **Apparence :** thème clair ou sombre, cinq couleurs, icônes personnalisées, en français ou en anglais
 

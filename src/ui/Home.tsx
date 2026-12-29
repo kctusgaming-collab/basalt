@@ -9,7 +9,7 @@ import { ago, api, compact, playtime } from './lib'
 export function InstanceCard({ inst, ...p }: Shared & { inst: Instance }) {
   return <li className="card">
     <button className="card-open" onClick={() => p.go({ page: 'instance', id: inst.id })} aria-label={fr`Ouvrir ${inst.name}`}>
-      <span className="card-art"><Landscape seed={inst.id} />{inst.icon && <Emblem inst={inst} size={48} />}</span>
+      <span className="card-art"><Landscape seed={inst.id} art={inst.art} />{inst.icon && <Emblem inst={inst} size={48} />}</span>
       <span className="card-text"><strong className="clip">{inst.name}</strong><small className="clip">{inst.mcVersion} · {loaderName(inst)}</small></span>
     </button>
     <button className="star" aria-pressed={!!inst.favorite} title={inst.favorite ? fr`Retirer des favoris` : fr`Mettre en favori`} aria-label={`${inst.favorite ? fr`Retirer des favoris` : fr`Mettre en favori`} : ${inst.name}`} onClick={() => p.run(() => api.updateInstance(inst.id, { favorite: !inst.favorite }))}><Star /></button>
@@ -25,7 +25,7 @@ export function Home(p: Shared & { onCreate: () => void; onImport: () => void })
   useEffect(() => { api.search({ kind: 'modpack', query: '', sort: 'downloads', offset: 0 }).then(r => setPacks(r.hits.slice(0, 6)), () => {}) }, [])
   const total = state.instances.reduce((s, i) => s + i.playSeconds, 0)
   return <>
-    <section className="hero"><Landscape wide seed={last?.id ?? 'basalte'} />
+    <section className="hero"><Landscape wide seed={last?.id ?? 'basalte'} art={last?.art} />
       <div className="hero-text">{last
         ? <><div><h1 className="clip">{last.name}</h1><p>{last.mcVersion} · {loaderName(last)} · {last.lastPlayed ? fr`joué ${ago(last.lastPlayed)}` : fr`jamais joué`}</p></div>
           <div className="actions"><button className="glass" onClick={() => go({ page: 'instance', id: last.id })}>{fr`Ouvrir`}</button><PlayButton {...p} inst={last} /></div></>

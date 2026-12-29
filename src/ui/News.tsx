@@ -1,4 +1,4 @@
-import { ChevronsDown, Expand, Image, Mountain, Package, Shirt, Sparkles, Users } from 'lucide-react'
+import { ChevronsDown, Expand, Hexagon, Image, Mountain, Package, Shirt, Sparkles, Users } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.16.0', items: [
+    { icon: <Hexagon />, title: fr`Tes hexagones à ton goût`, text: fr`Dans l'interface Orgues, fais un clic droit sur un hexagone : change son décor, mets ta propre image, ajoute un contour de couleur ou cache son nom.` },
+  ] },
   { version: '0.15.0', items: [
     { icon: <Users />, title: fr`Les skins de la communauté`, text: fr`Parcours des milliers de skins, cherche un style, ou tape le pseudo d'un joueur pour voir le sien. Garde ceux qui te plaisent ou porte-les tout de suite.`, open: [{ page: 'skins' }, fr`Ouvrir Skins`] },
   ] },

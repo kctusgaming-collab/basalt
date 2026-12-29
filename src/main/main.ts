@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { join, parse } from 'node:path'
-import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, mergeArt, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -255,6 +255,20 @@ const api: Api = {
   },
   async clearIcon(id) {
     await instances.update(id, i => { i.icon = undefined })
+    push()
+  },
+  async styleInstance(id, patch) {
+    await instances.update(id, i => { i.art = mergeArt(i.art, patch) })
+    push()
+  },
+  async chooseArt(id) {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
+    if (r.canceled) return
+    const image = nativeImage.createFromBuffer(await readFile(r.filePaths[0]))
+    if (image.isEmpty()) throw new Error('Image illisible')
+    const { width, height } = image.getSize(), scale = Math.min(1, 1920 / Math.max(width, height))
+    await writeFile(join(instances.path(id), 'art.png'), (scale < 1 ? image.resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }) : image).toPNG())
+    await instances.update(id, i => { i.art = { ...i.art, image: `basalt://app/art/${id}?v=${Date.now()}` } })
     push()
   },
   async exportPack(id) {
@@ -577,7 +591,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'basalt', privileges: { standard
 async function localImage(url: string): Promise<Response> {
   try {
     const [, type, id, file] = new URL(url).pathname.split('/').map(decodeURIComponent)
-    const path = type === 'icon' ? join(instances.path(id), 'icon.png') : type === 'skin' ? skins.path(id) : type === 'project' ? projects.iconPath(id) : type === 'shot' && /\.png$/i.test(file) ? instances.child(id, 'screenshots', file) : null
+    const path = type === 'icon' || type === 'art' ? join(instances.path(id), `${type}.png`) : type === 'skin' ? skins.path(id) : type === 'project' ? projects.iconPath(id) : type === 'shot' && /\.png$/i.test(file) ? instances.child(id, 'screenshots', file) : null
     const image = path ? await readFile(path) : type === 'community' ? await community.texture(id) : null
     if (image) return new Response(new Uint8Array(image), { headers: { 'Content-Type': 'image/png' } })
   } catch { /* introuvable */ }

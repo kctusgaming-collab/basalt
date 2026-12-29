@@ -637,6 +637,16 @@ test('skins de la communauté : bras, têtes seules et adresses', async () => {
   await assert.rejects(c.browse({ query: '', sort: 'recent', after: 'x&size=1' }), /Skin inconnu/)
 })
 
+test('apparence : changements partiels, valeurs refusées, retour au départ', () => {
+  const m = core.mergeArt, image = 'basalt://app/art/x'
+  assert.deepEqual({ ...m({ border: '#ffffff', image }, { scene: 2 }) }, { border: '#ffffff', image: undefined, scene: 2 })
+  assert.equal(m({ image }, { border: '#FF0000' }).image, image)
+  assert.equal(m({ image }, { border: '#FF0000' }).border, '#ff0000')
+  assert.equal(m({ border: '#ffffff' }, { border: null }), undefined)
+  assert.equal(m(undefined, { scene: 99, border: 'url(x)', nameless: 'oui', variant: -1 }), undefined)
+  assert.equal(m({ scene: 1, nameless: true }, null), undefined)
+})
+
 test('nouveautés : la version publiée a les siennes', async () => {
   const { version } = JSON.parse(await readFile('package.json', 'utf8'))
   assert.match(await readFile('src/ui/News.tsx', 'utf8'), new RegExp(`version: '${version.replaceAll('.', '\\.')}'`))

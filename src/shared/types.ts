@@ -37,6 +37,10 @@ export interface Storage { instances: { id: string; name: string; size: number }
 /** Fichier que son auteur ne laisse télécharger que sur le site de CurseForge. */
 export interface Missing { kind: ContentKind; file: string; title: string; url: string }
 
+/** Apparence choisie par le joueur. Rien = paysage d'origine de l'instance. */
+export interface Art { scene?: number; /** Autre paysage tiré au sort. */ variant?: number; /** Image du joueur, à la place du paysage. */ image?: string; border?: string; /** Nom caché sur l'hexagone. */ nameless?: boolean }
+export interface ArtPatch { scene?: number | null; variant?: number | null; border?: string | null; nameless?: boolean }
+
 export interface Instance {
   id: string
   name: string
@@ -51,6 +55,7 @@ export interface Instance {
   content: ContentItem[]
   /** Adresse de l'icône : Modrinth, ou image choisie par le joueur. */
   icon?: string
+  art?: Art
   /** Taille de la fenêtre du jeu ; absente = celle de Minecraft. */
   width?: number
   height?: number
@@ -199,6 +204,10 @@ export interface Api {
   duplicateInstance(id: string): Promise<Instance>
   chooseIcon(id: string): Promise<void>
   clearIcon(id: string): Promise<void>
+  /** Change l'apparence ; `null` remet tout comme au début. */
+  styleInstance(id: string, patch: ArtPatch | null): Promise<void>
+  /** Demande une image et en fait le décor de l'instance. */
+  chooseArt(id: string): Promise<void>
   exportPack(id: string): Promise<string | null>
   /** Fichiers déposés dans la fenêtre. Renvoie une instance si c'était un modpack. */
   importFiles(paths: string[], instanceId?: string): Promise<Instance | null>

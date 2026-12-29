@@ -4,6 +4,7 @@ import { fr } from '../shared/i18n'
 import type { Instance, Settings } from '../shared/types'
 import { Emblem, Landscape } from './Columns'
 import { byFavorite, Empty, loaderName, PlayButton, type Shared, type Tab, type View } from './common'
+import { HexEditor, HexFace } from './HexEditor'
 import { InstancePage } from './Instance'
 import { ago, api, playtime } from './lib'
 
@@ -38,7 +39,7 @@ export function Panorama({ view, manage, ...p }: HomeProps & { view: View; manag
     <div className="front" data-alone={!i || undefined}><div className="stage">{!i ? <Start {...p} /> : <><div className="intro"><h1>{i.name}</h1><p>Minecraft {i.mcVersion} · {loaderName(i)} · {mods(i)} · {playtime(i)}</p></div>
       <div className="actions"><button className="glass" onClick={down}>{fr`Gérer`}<ChevronDown /></button><PlayButton {...p} inst={i} /></div></>}</div>
     {i && <ul className="dock" ref={dock}>{byFavorite(state.instances).map(x => <li key={x.id}><button aria-pressed={x === i} onClick={() => pick(x.id)} onDoubleClick={down}>
-      <span className="tile"><Landscape seed={x.id} />{x.icon && <Emblem inst={x} size={38} />}{state.running.includes(x.id) && <i className="live" title={fr`En cours`} />}</span><span className="clip">{x.name}</span></button></li>)}
+      <span className="tile"><Landscape seed={x.id} art={x.art} />{x.icon && <Emblem inst={x} size={38} />}{state.running.includes(x.id) && <i className="live" title={fr`En cours`} />}</span><span className="clip">{x.name}</span></button></li>)}
       <li><button className="add" onClick={p.onCreate}><span className="tile"><Plus /></span><span className="clip">{fr`Nouvelle instance`}</span></button></li></ul>}</div>
     {i && <section className="sheet" ref={sheet} aria-label={fr`Gérer l'instance`}>{near && <InstancePage key={i.id} {...p} go={go} inst={i} view={NO_TAB} sheet />}</section>}
   </div>
@@ -85,7 +86,7 @@ function Inspector({ inst, ...p }: HomeProps & { inst: Instance }) {
   }, [inst.id, live])
   const line = (icon: ReactNode, title: string, note: string, tab: Tab) => <li><button onClick={() => go({ page: 'instance', id: inst.id, tab })}>{icon}<span className="row-text"><strong>{title}</strong><small>{note}</small></span><ChevronRight /></button></li>
   return <aside className="inspector" aria-label={inst.name}>
-    <span className="view"><Landscape seed={inst.id} />{inst.icon && <Emblem inst={inst} size={52} />}</span>
+    <span className="view"><Landscape seed={inst.id} art={inst.art} />{inst.icon && <Emblem inst={inst} size={52} />}</span>
     <div><h2>{inst.name}</h2><p>{loaderName(inst)} {inst.mcVersion} · {played(inst)}</p></div>
     <PlayButton {...p} inst={inst} />
     <ul>{line(<Package />, mods(inst), fr`Ajouter, désactiver ou mettre à jour`, 'content')}
@@ -101,6 +102,8 @@ const HEX = 232, TALL = 200, GAP = 9
 export function Orgues(p: HomeProps) {
   const { state, picked: i, pick, go } = p
   const box = useRef<HTMLDivElement>(null)
+  const [editing, setEditing] = useState('')
+  const edited = state.instances.find(x => x.id === editing)
   const [size, setSize] = useState({ w: 800, h: 760 })
   useEffect(() => {
     const seen = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
@@ -116,11 +119,14 @@ export function Orgues(p: HomeProps) {
   for (let c = 0; c <= cols; c++) for (let r = -Math.ceil(top / dy) - 1; top + r * dy < full; r++) if (c === cols || r < 0 || r * cols + c > list.length) ghosts.push(<i key={`${c} ${r}`} className="hex ghost" style={at(c, r)} />)
   return <div className="orgues">
     <div className="stage">{!i ? <Start {...p} /> : <><div className="intro"><h1>{i.name}</h1><p>{loaderName(i)} {i.mcVersion} · {mods(i)}<br />{i.lastPlayed ? `${playtime(i)}, ${played(i)}` : played(i)}</p></div>
-      <div className="actions"><PlayButton {...p} inst={i} /><button className="glass" onClick={() => go({ page: 'instance', id: i.id })}>{fr`Gérer`}</button></div></>}</div>
+      <div className="actions"><PlayButton {...p} inst={i} /><button className="glass" onClick={() => go({ page: 'instance', id: i.id })}>{fr`Gérer`}</button></div>
+      <p className="hint">{fr`Clic droit sur un hexagone pour le personnaliser.`}</p></>}</div>
     <div className="comb" ref={box}><div className="cells" style={{ height: full }}>{ghosts}
-      {list.map((x, n) => <button key={x.id} className="hex" aria-pressed={x === i} style={spot(n)} onClick={() => pick(x.id)} onDoubleClick={() => go({ page: 'instance', id: x.id })}>
-        <span className="face"><Landscape seed={x.id} />{x.icon && <Emblem inst={x} size={44} />}</span><span className="label"><strong>{x.name}</strong><small>{state.running.includes(x.id) ? fr`En cours` : `${loaderName(x)} ${x.mcVersion}`}</small></span></button>)}
+      {list.map((x, n) => <button key={x.id} className="hex" aria-pressed={x === i} style={spot(n)} aria-label={x.art?.nameless ? x.name : undefined} title={x.art?.nameless ? x.name : undefined}
+        onClick={() => pick(x.id)} onDoubleClick={() => go({ page: 'instance', id: x.id })} onContextMenu={e => { e.preventDefault(); setEditing(x.id) }}>
+        <HexFace inst={x} live={state.running.includes(x.id)} /></button>)}
       <button className="hex add" style={spot(list.length)} onClick={p.onCreate}><span className="face" /><Plus />{fr`Nouvelle instance`}</button></div></div>
+    {edited && <HexEditor key={edited.id} inst={edited} state={state} run={p.run} close={() => setEditing('')} />}
   </div>
 }
 

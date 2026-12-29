@@ -90,7 +90,7 @@
 .cells { position: relative; overflow: hidden }
 .hex { --edge: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); position: absolute; padding: 0; border-radius: 0; clip-path: var(--edge); background: #0a3239; color: #fff } .hex.ghost, .hex.ghost:hover { background: #11505a }
 .hex .face { position: absolute; inset: 0; clip-path: var(--edge); overflow: hidden } .hex .face::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#04181c00 40%, #04181ce0 80%) } .hex .face .emblem { position: absolute; left: calc(50% - 22px); top: 26px }
-.hex:hover:not(:disabled) .face { filter: brightness(1.12) } .hex:hover:not(:disabled, .add) { background: #0a3239 } .hex[aria-pressed=true], .hex[aria-pressed=true]:hover:not(.add):not(:disabled) { background: var(--accent) } .hex[aria-pressed=true] .face { inset: 6px 7px } .hex:focus-visible { background: #fff; outline: 0 } .hex:focus-visible .face { inset: 6px 7px }
+.hex:hover:not(:disabled) .face { filter: brightness(1.12) } .hex:hover:not(:disabled, .add, .ghost) { background: #0a3239 } .hex[aria-pressed=true], .hex[aria-pressed=true]:hover:not(.add):not(:disabled) { background: var(--accent) } .hex[aria-pressed=true] .face { inset: 6px 7px } .hex:focus-visible { background: #fff; outline: 0 } .hex:focus-visible .face { inset: 6px 7px }
 .hex .label { position: absolute; inset: auto 46px 22px; display: grid; justify-items: center; gap: 1px; text-align: center; white-space: normal } .hex .label strong { font-size: 15px; line-height: 1.2; font-weight: 650; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere } .hex .label small { color: #e2f3f1 }
 .hex.add { flex-direction: column; background: #d6f2ee; color: #0a3239; font-weight: 650; font-size: 15px } .hex.add .face { display: none } .hex.add svg { width: 28px; height: 28px } .hex.add:hover:not(:disabled) { background: #fff }
 [data-look=orgues][data-page=inner] > main > .hero { border-top-left-radius: 14px }
@@ -108,3 +108,15 @@
 /* Skins de la communauté */
 .themes { display: flex; flex-wrap: wrap; gap: 8px } .themes button { min-height: 34px; border-radius: 17px; padding: 0 14px } .themes button[aria-pressed=true] { background: var(--accent); color: var(--ink) }
 .skins.community li { grid-template-rows: auto 1fr auto } .skins.community .row-text { align-content: start } .skins.community .actions { margin-top: 2px } .skins.community [data-player] { outline: 2px solid var(--accent) }
+
+/* Hexagones personnalisés */
+.hex .ring { position: absolute; inset: 0; clip-path: var(--edge) } .hex .face[data-ring] { inset: 5px 6px } .hex .face[data-bare]::after { display: none }
+.hex:is([aria-pressed=true], :focus-visible) .ring { inset: 6px 7px } .hex:is([aria-pressed=true], :focus-visible) .face[data-ring] { inset: 11px 13px }
+.orgues .hint { color: #a9d3d0; font-size: 13px }
+dialog:has(.hex-editor) { width: 560px } .hex-editor { display: grid; gap: 18px } .hex-editor section { display: grid; gap: 10px } .hex-editor h3 { font-size: 14px; font-weight: 650 } .hex-editor .actions { flex-wrap: wrap }
+.hex-preview { display: grid; place-items: center; padding: 14px; border-radius: 14px; background: #0c414a } .hex-preview .hex { position: relative; width: 232px; height: 200px }
+.hex-scenes { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px } .hex-scenes button { flex-direction: column; gap: 5px; height: auto; padding: 5px 0 6px; font-size: 11.5px; font-weight: 500; background: none; border-radius: 9px } .hex-scenes button:hover { background: var(--raised) }
+.hex-scenes span { position: relative; width: 58px; height: 50px; overflow: hidden; clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%) } .hex-scenes button[aria-pressed=true] { background: var(--accent); color: var(--ink); font-weight: 650 }
+.hex-borders { display: flex; flex-wrap: wrap; align-items: center; gap: 10px } .hex-borders :is(button:not(.none), label) { width: 34px; min-height: 0; height: 34px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px #0003 } .hex-borders label { position: relative; overflow: hidden; background: conic-gradient(#e5484d, #f0cd45, #62b96b, #62c9d1, #6a7cf0, #d06ad0, #e5484d) }
+.hex-borders input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer } .hex-borders :is([aria-pressed=true], [data-on], label:focus-within) { outline: 3px solid var(--text); outline-offset: 2px }
+.hex-editor .actions button[aria-pressed=true] { background: var(--accent); color: var(--ink) }

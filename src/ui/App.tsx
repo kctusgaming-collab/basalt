@@ -108,7 +108,7 @@ export function App() {
 
   return (
     <div className="app" data-look={look} data-page={onHome ? 'home' : 'inner'} data-managing={managing ? true : undefined} data-platform={state.platform} data-fullscreen={state.fullscreen}>
-      {look === 'panorama' && <div className="scenery" data-dim={!onHome || !!managing || undefined}><Landscape key={picked?.id} wide seed={picked?.id ?? 'basalte'} /></div>}
+      {look === 'panorama' && <div className="scenery" data-dim={!onHome || !!managing || undefined}><Landscape key={picked?.id} wide seed={picked?.id ?? 'basalte'} art={picked?.art} /></div>}
       <header className="titlebar">{classic ? <span className="brand"><Logo size={20} />Basalt</span> : look === 'panorama' && <>{brand}{pages}{bottom}</>}</header>
       {look !== 'panorama' && <aside className="side">
         {classic ? pages : <>{brand}{pages}{bottom}</>}

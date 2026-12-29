@@ -1,4 +1,4 @@
-import type { Instance } from '../shared/types'
+import type { Art, Instance } from '../shared/types'
 
 function hash(seed: string): number {
   let h = 2166136261
@@ -58,10 +58,10 @@ const blend = (a: string, b: string, t: number) => { const x = rgb(a), y = rgb(b
 const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x45d9f3b); h = Math.imul(h ^ h >>> 16, 0x45d9f3b); return (h ^ h >>> 16) >>> 0 }
 
 /** Grand décor d'une instance : cinq plans de colonnes sous un ciel, du plus lointain au plus proche. */
-function scene(seed: string, scale: number, crop?: [x: number, y: number, side: number]): string {
-  const key = `scene/${seed}/${scale}/${crop}`, known = cache.get(key)
+function scene(seed: string, scale: number, palette?: number, crop?: [x: number, y: number, side: number]): string {
+  const key = `scene/${seed}/${scale}/${palette}/${crop}`, known = cache.get(key)
   if (known) return known
-  const W = 1600, H = 1000, h = mix(hash(seed)), P = PALETTES[h % PALETTES.length], s = (h >>> 6) % 997 / 9, gap = P.gap + ((h >>> 14) % 9 - 4) / 60
+  const W = 1600, H = 1000, h = mix(hash(seed)), P = PALETTES[palette ?? h % PALETTES.length], s = (h >>> 6) % 997 / 9, gap = P.gap + ((h >>> 14) % 9 - 4) / 60
   const canvas = document.createElement('canvas')
   canvas.width = Math.round((crop?.[2] ?? W) * scale); canvas.height = Math.round((crop?.[2] ?? H) * scale)
   const g = canvas.getContext('2d')!
@@ -99,8 +99,11 @@ let classic = false
 /** L'interface classique garde ses paysages d'origine. */
 export const useClassicArt = (on: boolean) => { classic = on }
 
-export const Landscape = ({ seed, wide }: { seed: string; wide?: boolean }) =>
-  <img className="landscape" alt="" draggable={false} src={classic ? wide ? landscape(seed, 1200, 300, 30) : landscape(seed, 400, 200, 22) : scene(seed, wide ? 1.25 : .3)} />
+/** Un autre paysage de la même instance part d'une autre graine. */
+const grow = (id: string, art?: Art) => art?.variant ? `${id}#${art.variant}` : id
 
-export const Emblem = ({ inst, size }: { inst: Pick<Instance, 'id' | 'icon'>; size: number }) =>
-  <img className="emblem" alt="" draggable={false} width={size} height={size} src={inst.icon ?? (classic ? landscape(inst.id, 64, 64, 12) : scene(inst.id, .2, [480, 180, 760]))} />
+export const Landscape = ({ seed, art, wide }: { seed: string; art?: Art; wide?: boolean }) =>
+  <img className="landscape" alt="" draggable={false} src={art?.image ?? (classic ? wide ? landscape(seed, 1200, 300, 30) : landscape(seed, 400, 200, 22) : scene(grow(seed, art), wide ? 1.25 : .3, art?.scene))} />
+
+export const Emblem = ({ inst, size }: { inst: Pick<Instance, 'id' | 'icon' | 'art'>; size: number }) =>
+  <img className="emblem" alt="" draggable={false} width={size} height={size} src={inst.icon ?? inst.art?.image ?? (classic ? landscape(inst.id, 64, 64, 12) : scene(grow(inst.id, inst.art), .2, inst.art?.scene, [480, 180, 760]))} />

@@ -89,6 +89,7 @@ export class Instances {
       const source = JSON.parse(await readFile(this.file(id), 'utf8')) as Instance
       return await this.update(copy.id, i => {
         Object.assign(i, { ...source, id: copy.id, name: copy.name, created: copy.created, playSeconds: 0, lastPlayed: undefined, history: undefined, official: undefined })
+        if (i.art?.image) i.art.image = i.art.image.replace(`/${id}`, `/${copy.id}`)
         if (i.icon?.startsWith('basalt:')) i.icon = i.icon.replace(`/${id}`, `/${copy.id}`)
       })
     } catch (e) { await this.remove(copy.id); throw e }

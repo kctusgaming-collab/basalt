@@ -19,7 +19,7 @@ export function InstancePage({ inst, view, sheet, ...p }: Shared & { inst: Insta
   const version = <button className="version" disabled={live} title={fr`Changer de version`} onClick={() => setMoving(true)}>{inst.mcVersion} · {loaderName(inst)}{inst.loaderVersion && ` ${inst.loaderVersion}`}<ChevronDown /></button>
   return <>
     {sheet ? <div className="head sheet-head"><Emblem inst={inst} size={52} /><div className="row-text"><h2 className="clip">{inst.name}</h2><p>{version}</p></div><div className="actions"><button className="icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
-      : <section className="hero slim"><Landscape wide seed={inst.id} />
+      : <section className="hero slim"><Landscape wide seed={inst.id} art={inst.art} />
       <div className="hero-text"><Emblem inst={inst} size={76} /><div><h1 className="clip">{inst.name}</h1><p>{version} · {playtime(inst)}</p></div>
         <div className="actions"><button className="glass icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
     </section>}
