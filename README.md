@@ -1,10 +1,10 @@
 # Basalt
 
-Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forge, NeoForge, et contenu de [Modrinth](https://modrinth.com).
+Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forge, NeoForge, Quilt, et contenu de [Modrinth](https://modrinth.com) et de [CurseForge](https://www.curseforge.com/minecraft).
 
-- **Contenu :** mods, modpacks, textures et shaders, avec leurs dépendances et leurs mises à jour
+- **Contenu :** mods, modpacks, textures et shaders, avec leurs dépendances et leurs mises à jour, que l'on peut annuler
 - **Mondes :** sauvegarde, restauration, lancement direct (Minecraft 1.20 et plus)
-- **Captures, journal** et explication des plantages courants
+- **Captures, journal** et explication des plantages courants, avec le mod en cause à désactiver en un clic
 - **Import** des instances de Modrinth App, Prism Launcher, MultiMC, CurseForge, ATLauncher, GDLauncher et du launcher officiel
 - **Partage :** import et export de modpacks `.mrpack`, copie d'instance, glisser-déposer
 - **Apparence :** thème clair ou sombre, cinq couleurs, icônes personnalisées
@@ -37,6 +37,15 @@ softwareupdate --install-rosetta
 
 Prends l'installateur dans le dossier [dist](dist/README.md). Si SmartScreen s'affiche, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
 
+## CurseForge
+
+CurseForge demande une clé personnelle et gratuite :
+
+1. Connecte-toi sur [console.curseforge.com](https://console.curseforge.com/) et crée une clé d'API.
+2. Dans Basalt, ouvre **Réglages**, colle-la dans **Clé CurseForge**, puis clique sur **Activer**.
+
+La clé reste chiffrée sur ton ordinateur. Certains auteurs réservent leurs fichiers au site de CurseForge : Basalt te donne alors le lien, et tu déposes le fichier dans la fenêtre.
+
 ## Jouer sans connexion Microsoft dans Basalt
 
 Basalt peut ajouter une instance au launcher officiel de Minecraft, où tu es déjà connecté. Clique sur **Jouer**, puis sur **Ouvrir le launcher officiel**, et choisis le profil « (Basalt) ». Le temps de jeu, le journal, le plein écran et le serveur au lancement ne sont pas suivis dans ce cas.
@@ -67,7 +76,7 @@ Il faut Node.js 22 ou plus.
 | `npm run dist:mac` | crée les `.dmg` dans `release/` (sur un Mac) |
 | `npm run dist:win` | crée l'installateur dans `release/` (sous Windows) |
 
-- `src/core` : le moteur (téléchargements, Java, Fabric, Forge, NeoForge, Modrinth, connexion, lancement), sans Electron
+- `src/core` : le moteur (téléchargements, Java, Fabric, Forge, NeoForge, Quilt, Modrinth, CurseForge, connexion, lancement), sans Electron
 - `src/main` : la fenêtre et les échanges avec l'interface
 - `src/ui` : l'interface React
 

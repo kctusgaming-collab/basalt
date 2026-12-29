@@ -99,7 +99,7 @@ export function App() {
           <button className="primary" onClick={() => { const i = demoFor; setDemoFor(null); official(i) }}>Ouvrir le launcher officiel</button>
         </div>
       </Dialog>}
-      {dropping && <div className="dropzone"><p>{current ? <>Dépose pour ajouter à <strong>{current.name}</strong></> : 'Dépose un modpack .mrpack'}</p></div>}
+      {dropping && <div className="dropzone"><p>{current ? <>Dépose pour ajouter à <strong>{current.name}</strong></> : 'Dépose un modpack .mrpack, ou un .zip de CurseForge'}</p></div>}
       {toast && <div className="toast" data-error={toast.error || undefined} role={toast.error ? 'alert' : 'status'}><span>{toast.text}</span><button className="icon" aria-label="Fermer" onClick={() => setToast(null)}><X /></button></div>}
     </div>
   )
@@ -170,8 +170,18 @@ function SettingsPage({ state, run, say }: Shared) {
       <label className="line"><span>Reprendre mes réglages Minecraft<small>Les nouvelles instances gardent tes touches, ton volume et ta langue.</small></span><input type="checkbox" className="switch" checked={s.copyOptions} onChange={e => save({ copyOptions: e.target.checked })} /></label>
       <Memory value={memory} max={state.totalMemoryMb} onChange={setMemory} />
       <small>Cette mémoire s'applique aux nouvelles instances.</small>
+      <CurseKey state={state} run={run} say={say} />
     </div>
     <p className="note">Basalt {state.version}. <button className="link" disabled={checking} onClick={check}>{checking ? 'Vérification…' : 'Chercher une mise à jour'}</button><br />Données : <code>{state.dataDir}</code> <button className="link" onClick={() => run(() => api.openDataFolder())}>Ouvrir le dossier</button><br />Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.</p></>
+}
+
+function CurseKey({ state, run, say }: Pick<Shared, 'state' | 'run' | 'say'>) {
+  const [key, setKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  const save = async (k: string) => { setBusy(true); if (await run(() => api.setCurseforgeKey(k))) { setKey(''); say(k ? 'CurseForge est activé' : 'Clé oubliée') } setBusy(false) }
+  if (state.curseforge) return <div className="line"><span>CurseForge est activé<small>Ta clé reste chiffrée sur cet ordinateur.</small></span><button disabled={busy} onClick={() => save('')}>Retirer la clé</button></div>
+  return <form onSubmit={e => { e.preventDefault(); void save(key) }}><label>Clé CurseForge<div className="pair"><input type="password" value={key} autoComplete="off" spellCheck={false} onChange={e => setKey(e.target.value)} /><button disabled={busy || !key.trim()}>{busy ? 'Vérification…' : 'Activer'}</button></div>
+    <small>Elle donne accès aux mods et modpacks de CurseForge. Elle est gratuite : <button type="button" className="link" onClick={() => run(() => api.openExternal('https://console.curseforge.com/'))}>créer ma clé</button></small></label></form>
 }
 
 function SignIn({ state, close }: { state: AppState; close: () => void }) {

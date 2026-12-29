@@ -129,7 +129,7 @@ export class Mojang {
   }
   private client = (id: string) => join(this.root, 'versions', id, `${id}.jar`)
 
-  /** Installe tout ce qui est partagé entre instances. `loaderLibs` vient de Fabric, Forge ou NeoForge. */
+  /** Installe tout ce qui est partagé entre instances. `loaderLibs` vient du loader. */
   install(id: string, loaderLibs: Library[], gameDir: string, step: (label: string) => Progress): Promise<GameFiles> {
     return lock(`game:${this.root}`, async () => {
       step('Préparation')(0, 1)

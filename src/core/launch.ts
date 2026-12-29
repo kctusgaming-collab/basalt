@@ -58,8 +58,40 @@ export function buildArgs(inst: Instance, g: GameFiles, loader: LoaderProfile | 
   ]
 }
 
+const OWN = /^(minecraft|java|forge|neoforge|fml\w*|fabricloader|fabric-loader|quilt_loader|mixinextras|mixin)$/
+/** Identifiants des mods que le journal accuse, du plus sûr au moins sûr, et classes vues dans l'erreur. */
+export function suspects(lines: string[]): { ids: string[]; classes: string[] } {
+  const text = lines.join('\n'), ids: string[] = []
+  if (/OutOfMemoryError|Could not reserve enough space|Unrecognized (VM )?option|Could not create the Java Virtual Machine/.test(text)) return { ids, classes: [] }
+  const add = (re: RegExp) => { for (const m of text.matchAll(re)) if (!OWN.test(m[1])) ids.push(m[1]) }
+  // Fabric : le mod qui réclame ce qui manque.
+  add(/Mod '[^'\n]*' \(([\w-]+)\) [^\n]*? (?:requires|is incompatible with|breaks) /g)
+  add(/provided by '([\w-]+)'/g)
+  // Forge et NeoForge
+  add(/Requested by: '([\w-]+)'/g)
+  add(/\(([\w-]+)\) (?:has failed to load correctly|encountered an error)/g)
+  add(/Suspected Mods?: [^\n(]*\(([\w-]+)\)/g)
+  add(/Mixin (?:apply|transformation|prepare)[^\n]*(?:for|from) mod ([\w-]+)/gi)
+  add(/from mod ([\w-]+)/g)
+  // Dans l'erreur elle-même : seulement la dernière, celle qui a fermé le jeu.
+  const at = lines.findLastIndex(l => /---- Minecraft Crash Report ----|Exception in thread "|#@!@# Game crashed/.test(l))
+  const classes: string[] = []
+  if (at >= 0) {
+    const trace = lines.slice(Math.max(0, at - 5), at + 400)
+    for (const l of trace) {
+      if (/^-- (System Details|Head) --/.test(l) && classes.length) break
+      if (!/^\s*at /.test(l)) continue
+      const merged = /\$\w{6}\$([a-z][\w-]*?)\$/.exec(l)?.[1], module = /TRANSFORMER\/([\w-]+)@/.exec(l)?.[1]
+      for (const id of [merged, module]) if (id && !OWN.test(id)) ids.push(id)
+      const cls = /^\s*at (?:[^\s(]*\/)?((?:[a-z_][\w]*\.)+[A-Z][\w]*)/.exec(l)?.[1]
+      if (cls && !/^(java|jdk|sun|javax|net\.minecraft|com\.mojang|net\.fabricmc|net\.neoforged|net\.minecraftforge|cpw|org\.(lwjgl|spongepowered|quiltmc|apache|slf4j))\./.test(cls)) classes.push(cls)
+    }
+  }
+  return { ids: [...new Set(ids)], classes: [...new Set(classes)] }
+}
+
 /** Explique un plantage à partir du journal, quand la cause est reconnaissable. */
-export function diagnose(lines: string[]): Diagnosis {
+export function explain(lines: string[]): Diagnosis {
   const text = lines.join('\n')
   if (/Incompatible mods found|Some of your mods are incompatible/.test(text)) {
     const details = lines.filter(l => /^\s*- (Mod|Install|Replace|Remove) /.test(l)).map(l => l.trim().slice(2))

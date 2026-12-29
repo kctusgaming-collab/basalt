@@ -1,13 +1,16 @@
 import { randomBytes } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ContentItem, ContentKind, Instance, Loader } from '../shared/types'
+import type { Change, ContentItem, ContentKind, Instance, Loader } from '../shared/types'
 import { compareVersions } from './mojang'
 import { exists, lock, writeJson } from './net'
 import { safeJoin } from './zip'
 
 export const FOLDERS: Record<ContentKind, string> = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' }
 const EXT: Record<ContentKind, RegExp> = { mod: /\.jar$/i, resourcepack: /\.zip$/i, shader: /\.zip$/i }
+
+/** Nombre de mises à jour que l'on peut annuler. */
+const HISTORY = 5
 
 export class Instances {
   private dir: string
@@ -47,7 +50,9 @@ export class Instances {
       }
     }
     content.sort((a, b) => a.title.localeCompare(b.title))
-    return { ...inst, id, content }
+    // Un fichier manquant disparaît de la liste dès que le joueur l'a ajouté.
+    const missing = inst.missing?.filter(m => !content.some(c => c.kind === m.kind && c.file === m.file))
+    return { ...inst, id, content, missing: missing?.length ? missing : undefined }
   }
 
   async create(o: { name: string; mcVersion: string; loader: Loader; loaderVersion?: string; memoryMb: number; icon?: string }): Promise<Instance> {
@@ -78,10 +83,10 @@ export class Instances {
     const { name, mcVersion, loader, loaderVersion, memoryMb } = await this.get(id)
     const copy = await this.create({ name: `${name.slice(0, 50)} (copie)`, mcVersion, loader, loaderVersion, memoryMb })
     try {
-      await cp(this.path(id), this.path(copy.id), { recursive: true, filter: p => p !== this.file(id) && p !== join(this.path(id), 'backups') })
+      await cp(this.path(id), this.path(copy.id), { recursive: true, filter: p => ![this.file(id), join(this.path(id), 'backups'), join(this.path(id), 'history')].includes(p) })
       const source = JSON.parse(await readFile(this.file(id), 'utf8')) as Instance
       return await this.update(copy.id, i => {
-        Object.assign(i, { ...source, id: copy.id, name: copy.name, created: copy.created, playSeconds: 0, lastPlayed: undefined })
+        Object.assign(i, { ...source, id: copy.id, name: copy.name, created: copy.created, playSeconds: 0, lastPlayed: undefined, history: undefined, official: undefined })
         if (i.icon?.startsWith('basalt:')) i.icon = i.icon.replace(`/${id}`, `/${copy.id}`)
       })
     } catch (e) { await this.remove(copy.id); throw e }
@@ -101,6 +106,48 @@ export class Instances {
   contentPath = (id: string, kind: ContentKind, file: string) => {
     if (!FOLDERS[kind] || /[\\/]/.test(file)) throw new Error('Fichier inconnu')
     return safeJoin(join(this.gameDir(id), FOLDERS[kind]), file)
+  }
+
+  /** Remplace des fichiers déjà téléchargés dans `staging` (nommés 0, 1, 2…), en gardant les anciens pour pouvoir annuler. */
+  replace = (id: string, staging: string, plans: { old: ContentItem; item: ContentItem }[]) => this.update(id, async inst => {
+    const change: Change = { id: randomBytes(6).toString('hex'), at: Date.now(), items: [] }
+    const keep = join(this.path(id), 'history', change.id)
+    await mkdir(keep, { recursive: true })
+    for (const [i, { old: o, item }] of plans.entries()) {
+      const old = inst.content.find(c => c.kind === o.kind && c.file === o.file)
+      if (!old) continue
+      const from = this.contentPath(id, old.kind, old.file), target = this.contentPath(id, item.kind, item.file)
+      await rename(old.enabled ? from : from + '.disabled', join(keep, String(change.items.length)))
+      await rename(join(staging, String(i)), old.enabled ? target : target + '.disabled')
+      change.items.push({ old: { ...old }, file: item.file })
+      Object.assign(old, item, { enabled: old.enabled })
+    }
+    const all = [change, ...inst.history ?? []]
+    for (const h of all.slice(HISTORY)) await rm(join(this.path(id), 'history', h.id), { recursive: true, force: true })
+    inst.history = all.slice(0, HISTORY)
+  })
+
+  /** Remet les fichiers d'avant la dernière mise à jour, avec leur état activé ou non. */
+  async undo(id: string): Promise<string[]> {
+    const titles: string[] = []
+    await this.update(id, async inst => {
+      const change = inst.history?.[0]
+      if (!change) throw new Error('Aucune mise à jour à annuler')
+      const keep = join(this.path(id), 'history', change.id)
+      for (const [i, { old, file }] of change.items.entries()) {
+        const now = inst.content.find(c => c.kind === old.kind && c.file === file)
+        // Supprimé depuis par le joueur : on ne le fait pas revenir.
+        if (!now || !(await exists(join(keep, String(i))))) continue
+        await this.deleteFile(id, old.kind, file)
+        const target = this.contentPath(id, old.kind, old.file)
+        await rename(join(keep, String(i)), old.enabled ? target : target + '.disabled')
+        inst.content = [...inst.content.filter(c => c !== now), old]
+        titles.push(old.title)
+      }
+      inst.history = inst.history!.slice(1)
+      await rm(keep, { recursive: true, force: true })
+    })
+    return titles
   }
 
   toggle = (id: string, kind: ContentKind, file: string, enabled: boolean) => this.update(id, async inst => {

@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { join } from 'node:path'
-import { addToOfficial, auth, CLIENT_ID, diagnose, findUpdate, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { addToOfficial, auth, CLIENT_ID, crashReport, CurseForge, curseManifest, diagnose, isCurse, officialRuns, refused, findUpdate, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
 import type { Api, AppState, Diagnosis, Events, ForeignInstance, Settings, Task } from '../shared/types'
@@ -22,6 +22,9 @@ const instances = new Instances(root)
 const saves = new Saves(instances)
 const modrinth = new Modrinth(root, instances)
 const settingsFile = join(root, 'settings.json')
+let curseKey = ''
+const curse = new CurseForge(root, instances, modrinth, () => curseKey)
+const curseFile = join(root, 'curseforge.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
@@ -42,7 +45,7 @@ const tasks = new Map<string, Task>()
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
   instances: await instances.list(), running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
-  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform,
+  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: !!curseKey, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform,
 })
 let pending: NodeJS.Timeout | null = null
 /** Regroupe les mises à jour : au plus une toutes les 100 ms. */
@@ -100,6 +103,42 @@ function addLog(id: string, lines: string[]) {
   send('log', { id, lines })
 }
 
+const importPack = (path: string) => task('Import du modpack', undefined, step => (/\.mrpack$/i.test(path) ? modrinth : curse).importPack(path, settings.defaultMemoryMb, step))
+
+/** Ce qui a déjà été montré du journal d'une partie faite dans le launcher officiel. */
+const followed = new Map<string, { key: string; lines: number }>()
+/** Ignore les parties déjà jouées : seules les prochaines, dans le launcher officiel, seront comptées. */
+async function skipRuns(id: string) {
+  const runs = await officialRuns(instances.gameDir(id), 0)
+  await instances.update(id, i => { if (i.official) { i.official.since = Date.now(); for (const r of runs) i.official.seen[r.key] = 86400 } })
+}
+
+/** Compte les parties faites dans le launcher officiel, montre leur journal et explique leurs plantages. */
+async function followOfficial() {
+  for (const inst of await instances.list()) {
+    if (!inst.official || running.has(inst.id)) continue
+    const dir = instances.gameDir(inst.id), { since, seen } = inst.official
+    const runs = (await officialRuns(dir, since)).filter(r => r.seconds > (seen[r.key] ?? -1))
+    const report = await crashReport(dir, since), last = runs.at(-1)
+    if (last) {
+      const f = followed.get(inst.id), more = f?.key === last.key
+      addLog(inst.id, more ? last.lines.slice(f.lines) : ['——— Partie dans le launcher officiel ———', ...last.lines])
+      followed.set(inst.id, { key: last.key, lines: last.lines.length })
+    }
+    if (report) crashes.set(inst.id, await diagnose(instances, inst, [...(last?.lines ?? logs.get(inst.id) ?? []), ...report.lines]))
+    else if (last && refused(last.lines)) crashes.set(inst.id, await diagnose(instances, inst, last.lines))
+    if (!last && !report) continue
+    await instances.update(inst.id, i => {
+      const o = i.official!
+      for (const r of runs) { i.playSeconds += r.seconds - (o.seen[r.key] ?? 0); o.seen[r.key] = r.seconds; i.lastPlayed = Math.max(i.lastPlayed ?? 0, Math.round(r.end)) }
+      if (report) o.since = report.at
+      // Une centaine de parties suffit : les plus vieux journaux ne changent plus.
+      o.seen = Object.fromEntries(Object.entries(o.seen).slice(-100))
+    })
+    push()
+  }
+}
+
 /** Instances trouvées ailleurs. L'interface n'en reçoit que la clé, jamais un chemin à copier. */
 const foreign = new Map<string, Foreign>()
 const listForeign = (all: Foreign[]): ForeignInstance[] => all.map(f => {
@@ -123,7 +162,7 @@ const api: Api = {
   loaderVersions: (loader, mc) => loaderVersions(root, loader, mc),
   gameVersions: () => mojang.versions(),
   async createInstance({ name, mcVersion, loader, loaderVersion }) {
-    const kind = (['fabric', 'forge', 'neoforge'] as const).find(l => l === loader) ?? 'vanilla'
+    const kind = (['fabric', 'forge', 'neoforge', 'quilt'] as const).find(l => l === loader) ?? 'vanilla'
     const i = await instances.create({ name: String(name), mcVersion: String(mcVersion), loader: kind, loaderVersion: kind !== 'vanilla' && loaderVersion ? String(loaderVersion) : undefined, memoryMb: settings.defaultMemoryMb })
     if (settings.copyOptions) await instances.copyOptions(i.id)
     push()
@@ -202,7 +241,8 @@ const api: Api = {
   },
   async importFiles(paths, instanceId) {
     const pack = paths.find(p => /\.mrpack$/i.test(p))
-    if (pack) return task('Import du modpack', undefined, step => modrinth.importPack(pack, settings.defaultMemoryMb, step))
+    if (pack) return importPack(pack)
+    for (const p of paths) if (/\.zip$/i.test(p) && await curseManifest(p).catch(() => null)) return importPack(p)
     if (!instanceId) throw new Error("Ouvre d'abord une instance pour y déposer des mods")
     idle(instanceId)
     try { for (const p of paths) await modrinth.addFile(instanceId, p) } finally { push() }
@@ -219,13 +259,33 @@ const api: Api = {
     else if (action === 'trash') await shell.trashItem(path)
     else await shell.openPath(path)
   },
-  checkUpdates: id => modrinth.checkUpdates(id),
+  async checkUpdates(id) {
+    const [a, b] = await Promise.all([modrinth.checkUpdates(id), curse.checkUpdates(id)])
+    return [...a, ...b.filter(u => !a.some(x => x.kind === u.kind && x.file === u.file))]
+  },
   async applyUpdates(id, updates) {
     idle(id)
-    await task('Mise à jour du contenu', id, step => lock(`install:${id}`, () => modrinth.applyUpdates(id, updates, step('Téléchargement'))))
+    await task('Mise à jour du contenu', id, step => lock(`install:${id}`, async () => {
+      const plans = await Promise.all([modrinth.plan(updates.filter(u => !isCurse(u.versionId))), curse.plan(updates.filter(u => isCurse(u.versionId)))])
+      await modrinth.applyUpdates(id, plans.flat(), step('Téléchargement'))
+    }))
   },
-  project: p => modrinth.details(p),
-  projectVersions: (p, kind, mc, loader) => modrinth.versions(p, kind, mc, loader),
+  async undoUpdate(id) {
+    idle(id)
+    try { return await lock(`install:${id}`, () => instances.undo(id)) } finally { push() }
+  },
+  async ignoreMissing(id, file) { await instances.update(id, i => { i.missing = i.missing?.filter(m => m.file !== file) }); push() },
+  async setCurseforgeKey(raw) {
+    const key = String(raw).trim()
+    if (key && !/^[\x21-\x7e]{20,200}$/.test(key)) throw new Error("Cette clé n'a pas la bonne forme")
+    if (key) await curse.check(key)
+    curseKey = key
+    if (!key) await rm(curseFile, { force: true })
+    else if (safeStorage.isEncryptionAvailable()) { await mkdir(root, { recursive: true }); await writeFile(curseFile, safeStorage.encryptString(key)) }
+    push()
+  },
+  project: p => isCurse(p) ? curse.details(p) : modrinth.details(p),
+  projectVersions: (p, kind, mc, loader) => (isCurse(p) ? curse : modrinth).versions(p, kind, mc, loader),
   async dismissCrash(id) { crashes.delete(id); push() },
   async play(id, demo, world) {
     if (running.has(id)) throw new Error('Cette instance est déjà lancée')
@@ -253,7 +313,8 @@ const api: Api = {
       child.once('close', async code => {
         running.delete(id)
         addLog(id, [`Jeu fermé (code ${code ?? 'arrêt forcé'})`])
-        if (code && !stopped.has(id)) crashes.set(id, diagnose(logs.get(id) ?? []))
+        if (code && !stopped.has(id)) await instances.get(id).then(i => diagnose(instances, i, logs.get(id) ?? [])).then(d => crashes.set(id, d), e => note(`plantage non analysé : ${e}`))
+        await skipRuns(id).catch(() => {})
         if (hiddenByGame && !running.size) { hiddenByGame = false; win?.show() }
         await instances.update(id, i => { i.playSeconds += Math.round((Date.now() - start) / 1000) }).catch(() => {})
         push()
@@ -269,24 +330,26 @@ const api: Api = {
     await task(`Préparation de ${inst.name}`, id, step => lock(`official:${root}`, async () => {
       if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
       const version = await addToOfficial({ inst, root, gameDir: instances.gameDir(id), mojang, step })
-      await instances.update(id, i => { i.loaderVersion = version; i.lastPlayed = Date.now() })
+      await instances.update(id, i => { i.loaderVersion = version; i.lastPlayed = Date.now(); i.official ??= { since: Date.now(), seen: {} } })
+      crashes.delete(id)
+      await skipRuns(id)
     }))
     push()
     await openOfficial()
   },
   async stop(id) { stopped.add(id); running.get(id)?.kill() },
   async logs(id) { return logs.get(id) ?? [] },
-  search: q => modrinth.search(q),
+  search: q => q.source === 'curseforge' ? curse.search(q) : modrinth.search(q),
   async installProject(instanceId, projectId, kind, versionId) {
     idle(instanceId)
     const inst = await instances.get(instanceId)
-    return task(`Ajout dans ${inst.name}`, instanceId, step => lock(`install:${instanceId}`, () => modrinth.install(instanceId, projectId, kind, step('Téléchargement'), versionId)))
+    return task(`Ajout dans ${inst.name}`, instanceId, step => lock(`install:${instanceId}`, () => (isCurse(projectId) ? curse : modrinth).install(instanceId, projectId, kind, step('Téléchargement'), versionId)))
   },
-  installModpack: (projectId, versionId) => task('Installation du modpack', undefined, step => modrinth.installPack(projectId, settings.defaultMemoryMb, step, versionId)),
+  installModpack: (projectId, versionId) => task('Installation du modpack', undefined, step => (isCurse(projectId) ? curse : modrinth).installPack(projectId, settings.defaultMemoryMb, step, versionId)),
   async importMrpack() {
-    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Modpack Modrinth', extensions: ['mrpack'] }] })
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Modpack Modrinth ou CurseForge', extensions: ['mrpack', 'zip'] }] })
     if (r.canceled) return null
-    return task('Import du modpack', undefined, step => modrinth.importPack(r.filePaths[0], settings.defaultMemoryMb, step))
+    return importPack(r.filePaths[0])
   },
   findForeign: async () => listForeign(await scanLaunchers(join(root, 'tmp'))),
   async findForeignIn() {
@@ -390,6 +453,7 @@ else {
     void session.defaultSession.getCacheSize().then(n => { if (n > 300 * 1024 ** 2) return session.defaultSession.clearCache() }).catch(() => {})
     try { settings = cleanSettings(JSON.parse(await readFile(settingsFile, 'utf8'))) } catch { /* premier lancement */ }
     try { account = JSON.parse(safeStorage.decryptString(await readFile(accountFile))) } catch { /* pas de compte */ }
+    try { curseKey = safeStorage.decryptString(await readFile(curseFile)) } catch { /* pas de clé */ }
     protocol.handle('basalt', r => localImage(r.url))
     applyTheme()
     nativeTheme.on('updated', () => { if (settings.theme === 'system') applyTheme() })
@@ -401,6 +465,8 @@ else {
     note('réglages lus')
     createWindow()
     note('fenêtre créée')
+    const follow = () => followOfficial().catch(e => note(`parties non lues : ${(e as Error).message}`)).finally(() => setTimeout(follow, 15_000))
+    setTimeout(follow, 2000)
     if (await finishUpdate()) tasks.set('maj', { id: 'maj', title: 'Mise à jour de Basalt', step: '', done: 0, total: 0, status: 'error', error: "macOS a refusé de remplacer l'application. Télécharge la nouvelle version à la main." })
     if (app.isPackaged || process.env.BASALT_UPDATES) {
       const check = () => { api.checkApp().catch(e => note(`mise à jour non vérifiée : ${(e as Error).message}`)) }

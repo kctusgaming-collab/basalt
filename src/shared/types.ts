@@ -1,4 +1,4 @@
-export type Loader = 'vanilla' | 'fabric' | 'forge' | 'neoforge'
+export type Loader = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'quilt'
 export interface LoaderVersion { version: string; recommended: boolean }
 export type ContentKind = 'mod' | 'resourcepack' | 'shader'
 export type ProjectKind = ContentKind | 'modpack'
@@ -13,7 +13,13 @@ export interface ContentItem {
   projectId?: string
   versionId?: string
   versionName?: string
+  /** Numéro du projet sur CurseForge, s'il vient de là. */
+  curse?: number
 }
+/** Mise à jour de contenu que l'on peut annuler. Les anciens fichiers restent dans le dossier « history ». */
+export interface Change { id: string; at: number; items: { old: ContentItem; file: string }[] }
+/** Fichier que son auteur ne laisse télécharger que sur le site de CurseForge. */
+export interface Missing { kind: ContentKind; file: string; title: string; url: string }
 
 export interface Instance {
   id: string
@@ -37,13 +43,22 @@ export interface Instance {
   server?: string
   /** Sauvegarde les mondes modifiés avant chaque partie. */
   autoBackup?: boolean
+  history?: Change[]
+  missing?: Missing[]
+  /** Parties faites dans le launcher officiel : secondes déjà comptées pour chaque journal. */
+  official?: { since: number; seen: Record<string, number> }
 }
 
 export interface World { folder: string; name: string; modified: number; icon?: string }
 export interface Backup { file: string; world: string; created: number; size: number; auto: boolean }
 export interface Screenshot { file: string; taken: number; url: string }
 export interface ContentUpdate { kind: ContentKind; file: string; title: string; from: string; to: string; versionId: string }
-export interface Diagnosis { title: string; details: string[] }
+export interface Diagnosis {
+  title: string
+  details: string[]
+  /** Mods installés qui semblent en cause, à désactiver en un clic. */
+  mods?: { file: string; title: string }[]
+}
 
 export interface GameVersion { id: string; type: string; releaseTime: string }
 
@@ -75,10 +90,14 @@ export interface Project {
   issues_url?: string
   wiki_url?: string
   discord_url?: string
+  /** Page du projet, quand il ne vient pas de Modrinth. */
+  page?: string
 }
 export interface ProjectVersion { id: string; name: string; number: string; type: 'release' | 'beta' | 'alpha'; date: string; gameVersions: string[]; loaders: string[] }
 export interface SearchResult { hits: SearchHit[]; total: number }
+export type Source = 'modrinth' | 'curseforge'
 export interface SearchQuery {
+  source?: Source
   kind: ProjectKind
   query: string
   mcVersion?: string
@@ -118,6 +137,8 @@ export interface AppState {
   account: AccountInfo | null
   /** Faux tant que Basalt n'a pas son identifiant Azure. */
   canLogin: boolean
+  /** Vrai quand le joueur a enregistré sa clé CurseForge. */
+  curseforge: boolean
   tasks: Task[]
   /** Nouvelle version de Basalt, si elle existe. */
   update: { version: string; page: string } | null
@@ -159,6 +180,11 @@ export interface Api {
   screenshot(id: string, file: string, action: 'open' | 'copy' | 'trash'): Promise<void>
   checkUpdates(id: string): Promise<ContentUpdate[]>
   applyUpdates(id: string, updates: ContentUpdate[]): Promise<void>
+  /** Annule la dernière mise à jour de contenu. Renvoie les titres remis en place. */
+  undoUpdate(id: string): Promise<string[]>
+  ignoreMissing(id: string, file: string): Promise<void>
+  /** Vérifie puis enregistre la clé CurseForge. Vide = l'oublier. */
+  setCurseforgeKey(key: string): Promise<void>
   project(projectId: string): Promise<Project>
   projectVersions(projectId: string, kind: ProjectKind, mcVersion?: string, loader?: Loader): Promise<ProjectVersion[]>
   dismissCrash(id: string): Promise<void>

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { cp, rename, rm } from 'node:fs/promises'
+import { cp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ContentItem, ContentKind, ContentUpdate, Instance, Loader, Project, ProjectKind, ProjectVersion, SearchHit, SearchQuery, SearchResult } from '../shared/types'
 import { FOLDERS, type Instances } from './instances'
@@ -44,13 +44,15 @@ export function searchUrl(q: SearchQuery): string {
   return `${API}/search?${new URLSearchParams({ query: q.query, index: q.sort, offset: String(q.offset), limit: '20', facets: JSON.stringify(facets) })}`
 }
 
-const MODDED = ['fabric', 'neoforge', 'forge']
-/** Loaders acceptés par Modrinth pour un type de contenu dans une instance donnée. */
+const MODDED = ['fabric', 'neoforge', 'forge', 'quilt']
+/** Loaders acceptés par Modrinth pour un type de contenu dans une instance donnée. Quilt lit aussi les mods Fabric. */
 const loadersFor = (kind: ProjectKind, loader?: Loader): string[] =>
-  kind === 'shader' ? ['iris'] : kind === 'resourcepack' ? ['minecraft'] : kind === 'mod' && loader && loader !== 'vanilla' ? [loader] : MODDED
+  kind === 'shader' ? ['iris'] : kind === 'resourcepack' ? ['minecraft'] : kind === 'mod' && loader && loader !== 'vanilla' ? loader === 'quilt' ? ['quilt', 'fabric'] : [loader] : MODDED
 /** Le mod qui affiche les shaders : Oculus est la version Forge d'Iris. */
 const shaderMod = (loader: Loader) => loader === 'forge' ? 'GchcoXML' : 'YL57xq9U'
-const PACK_LOADERS: Record<string, Loader> = { 'fabric-loader': 'fabric', forge: 'forge', neoforge: 'neoforge' }
+const PACK_LOADERS: Record<string, Loader> = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', forge: 'forge', neoforge: 'neoforge' }
+
+export const NO_MODS = 'Cette instance est sans mods. Choisis une instance Fabric, Forge, NeoForge ou Quilt.'
 
 export async function sha512(path: string): Promise<string> {
   const hash = createHash('sha512')
@@ -69,6 +71,9 @@ const primary = (v: MVersion) => {
   return f
 }
 const id = (s: string) => encodeURIComponent(s)
+
+/** Mise à jour prête à télécharger, qu'elle vienne de Modrinth ou de CurseForge. */
+export interface Plan { update: ContentUpdate; url: string; hash: { sha512?: string; sha1?: string }; size: number; item: ContentItem; needs: string[] }
 
 export class Modrinth {
   constructor(private root: string, private instances: Instances) {}
@@ -97,7 +102,7 @@ export class Modrinth {
   /** Installe un projet et ses dépendances obligatoires. Renvoie les titres ajoutés. */
   async install(instanceId: string, projectId: string, kind: ContentKind, progress: Progress, versionId?: string): Promise<string[]> {
     const inst = await this.instances.get(instanceId)
-    if (kind !== 'resourcepack' && inst.loader === 'vanilla') throw new Error('Cette instance est sans mods. Choisis une instance Fabric, Forge ou NeoForge.')
+    if (kind !== 'resourcepack' && inst.loader === 'vanilla') throw new Error(NO_MODS)
     const planned = new Map<string, { version: MVersion; kind: ContentKind; project: MProject }>()
     const installed = new Set(inst.content.map(c => c.projectId))
     const queue: { projectId?: string; versionId?: string; kind: ContentKind; root: boolean }[] = [{ projectId, versionId, kind, root: true }]
@@ -146,6 +151,12 @@ export class Modrinth {
     ? getJson<Record<string, MVersion>>(`${API}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hashes, algorithm: 'sha512', ...extra }) })
     : Promise.resolve({} as Record<string, MVersion>)
 
+  /** Retrouve sur Modrinth des fichiers connus par leur seule empreinte SHA-1. */
+  async bySha1(hashes: string[]): Promise<Map<string, VFile>> {
+    const found = await this.byHash('version_files', hashes, { algorithm: 'sha1' })
+    return new Map(Object.entries(found).flatMap(([h, v]) => { const f = v.files.find(f => f.hashes.sha1 === h); return f ? [[h, f] as const] : [] }))
+  }
+
   /** Cherche les mises à jour, y compris des fichiers ajoutés à la main. */
   async checkUpdates(instanceId: string): Promise<ContentUpdate[]> {
     const inst = await this.instances.get(instanceId)
@@ -169,35 +180,34 @@ export class Modrinth {
     return found
   }
 
-  async applyUpdates(instanceId: string, updates: ContentUpdate[], progress: Progress): Promise<void> {
-    const plans = await Promise.all(updates.map(async u => {
-      const version = await getJson<MVersion>(`${API}/version/${id(u.versionId)}`)
-      return { u, version, file: primary(version), project: await this.project(version.project_id) }
+  /** Ce qu'il faut télécharger pour appliquer ces mises à jour. */
+  async plan(updates: ContentUpdate[]): Promise<Plan[]> {
+    return Promise.all(updates.map(async u => {
+      const version = await getJson<MVersion>(`${API}/version/${id(u.versionId)}`), file = primary(version), project = await this.project(version.project_id)
+      return {
+        update: u, url: file.url, hash: { sha512: file.hashes.sha512 }, size: file.size,
+        item: { kind: u.kind, file: file.filename, enabled: true, title: project.title, icon: project.icon_url, projectId: project.id, versionId: version.id, versionName: version.version_number },
+        needs: u.kind === 'mod' ? version.dependencies.flatMap(d => d.dependency_type === 'required' && d.project_id ? [d.project_id] : []) : [],
+      }
     }))
+  }
+
+  async applyUpdates(instanceId: string, plans: Plan[], progress: Progress): Promise<void> {
+    const inst = await this.instances.get(instanceId)
+    const ready = plans.flatMap(p => { const old = inst.content.find(c => c.kind === p.update.kind && c.file === p.update.file); return old ? [{ ...p, old }] : [] })
+    if (!ready.length) return
     const staging = join(this.root, 'tmp', randomBytes(6).toString('hex'))
     try {
-      await downloadAll(plans.map(({ file }, i) => ({ url: file.url, sha512: file.hashes.sha512, size: file.size, path: join(staging, String(i)) })), progress)
       // Rien n'est remplacé avant que tous les fichiers soient téléchargés et vérifiés.
-      await this.instances.update(instanceId, async inst => {
-        for (const [i, { u, version, file, project }] of plans.entries()) {
-          const old = inst.content.find(c => c.kind === u.kind && c.file === u.file)
-          if (!old) continue
-          const target = this.instances.contentPath(instanceId, u.kind, file.filename)
-          await this.instances.deleteFile(instanceId, u.kind, u.file)
-          await rename(join(staging, String(i)), old.enabled ? target : target + '.disabled')
-          Object.assign(old, { file: file.filename, title: project.title, icon: project.icon_url, projectId: project.id, versionId: version.id, versionName: version.version_number })
-        }
-      })
+      await downloadAll(ready.map((p, i) => ({ url: p.url, ...p.hash, size: p.size, path: join(staging, String(i)) })), progress)
+      await this.instances.replace(instanceId, staging, ready)
     } finally { await rm(staging, { recursive: true, force: true }) }
     // Une nouvelle version peut demander une nouvelle dépendance.
     const installed = new Set((await this.instances.get(instanceId)).content.map(c => c.projectId))
-    for (const { version, u } of plans) {
-      if (u.kind !== 'mod') continue
-      for (const d of version.dependencies) {
-        if (d.dependency_type !== 'required' || !d.project_id || installed.has(d.project_id)) continue
-        await this.install(instanceId, d.project_id, 'mod', progress)
-        installed.add(d.project_id)
-      }
+    for (const p of plans.flatMap(p => p.needs)) {
+      if (installed.has(p)) continue
+      await this.install(instanceId, p, 'mod', progress)
+      installed.add(p)
     }
   }
 
@@ -209,7 +219,7 @@ export class Modrinth {
     const known = await this.byHash('version_files', files.map(f => f.hash))
     const index: PackIndex & { versionId: string } = {
       formatVersion: 1, game: 'minecraft', versionId: '1.0.0', name: inst.name, files: [],
-      dependencies: { minecraft: inst.mcVersion, ...(loaderVersion && { [inst.loader === 'fabric' ? 'fabric-loader' : inst.loader]: loaderVersion }) },
+      dependencies: { minecraft: inst.mcVersion, ...(loaderVersion && { [inst.loader === 'fabric' || inst.loader === 'quilt' ? `${inst.loader}-loader` : inst.loader]: loaderVersion }) },
     }
     const entries: ZipEntry[] = []
     for (const { item, path, hash } of files) {
@@ -228,13 +238,13 @@ export class Modrinth {
     let kind = (/\.jar$/i.test(name) ? 'mod' : undefined) as ContentKind | undefined
     if (/\.zip$/i.test(name)) await readZip(path, n => { if (n.startsWith('shaders/')) kind = 'shader'; else if (n === 'pack.mcmeta') kind ??= 'resourcepack'; return null })
     if (!kind) throw new Error(`${name} n'est ni un mod, ni un pack de textures, ni un shader`)
-    if (kind !== 'resourcepack' && (await this.instances.get(instanceId)).loader === 'vanilla') throw new Error('Cette instance est sans mods. Choisis une instance Fabric, Forge ou NeoForge.')
+    if (kind !== 'resourcepack' && (await this.instances.get(instanceId)).loader === 'vanilla') throw new Error(NO_MODS)
     await cp(path, this.instances.contentPath(instanceId, kind, name))
   }
 
   async installPack(projectId: string, memoryMb: number, step: (label: string) => Progress, versionId?: string): Promise<Instance> {
     const [project, version] = await Promise.all([this.project(projectId), versionId ? getJson<MVersion>(`${API}/version/${id(versionId)}`) : this.latestPack(projectId)])
-    if (!version) throw new Error("Ce modpack n'a pas de version Fabric, Forge ou NeoForge")
+    if (!version) throw new Error("Ce modpack n'a aucune version que Basalt peut lancer")
     const file = primary(version)
     const tmp = join(this.root, 'tmp', `${randomBytes(6).toString('hex')}.mrpack`)
     step('Téléchargement du modpack')(0, 1)
@@ -253,7 +263,6 @@ export class Modrinth {
     const index = JSON.parse(raw) as PackIndex
     if (index.formatVersion !== 1 || index.game !== 'minecraft') throw new Error('Format de modpack non pris en charge')
     const mc = index.dependencies.minecraft
-    if (index.dependencies['quilt-loader']) throw new Error("Ce modpack utilise Quilt, qui n'est pas pris en charge pour l'instant")
     const key = Object.keys(PACK_LOADERS).find(l => index.dependencies[l])
     const loader = key ? PACK_LOADERS[key] : 'vanilla', loaderVersion = key && index.dependencies[key]
 

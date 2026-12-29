@@ -52,7 +52,7 @@ export function Library(p: Shared & { onCreate: () => void; onImport: () => void
       <button onClick={p.onImport}><FolderInput />Depuis un autre launcher</button>
       <button onClick={importPack}><Download />Importer un modpack</button>
       <button className="primary" onClick={p.onCreate}><Plus />Nouvelle instance</button></div></div>
-    {!all.length ? <Empty title="Aucune instance"><p>Crée une instance, installe un modpack, ou dépose un fichier .mrpack dans cette fenêtre.</p></Empty> : <>
+    {!all.length ? <Empty title="Aucune instance"><p>Crée une instance, installe un modpack, ou dépose un fichier .mrpack ou un .zip de CurseForge dans cette fenêtre.</p></Empty> : <>
       <div className="toolbar"><div className="search"><Search /><input type="search" aria-label="Filtrer" placeholder="Filtrer les instances" value={filter} onChange={e => setFilter(e.target.value)} /></div>
         <select aria-label="Trier" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="recent">Dernière partie</option><option value="name">Nom</option><option value="time">Temps de jeu</option></select></div>
       {list.length ? <ul className="cards">{list.map(i => <InstanceCard key={i.id} {...p} inst={i} />)}</ul> : <Empty title="Aucune instance ne correspond" />}</>}

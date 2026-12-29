@@ -12,7 +12,7 @@ export type Run = (fn: () => Promise<unknown>) => Promise<boolean>
 export interface Shared { state: AppState; go: (v: View) => void; run: Run; play: (i: Instance, world?: string) => void; say: (text: string) => void }
 
 export const KIND_ONE: Record<ContentKind, string> = { mod: 'Mod', resourcepack: 'Pack de textures', shader: 'Shader' }
-export const LOADERS: [Loader, string][] = [['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['forge', 'Forge'], ['vanilla', 'Sans mods']]
+export const LOADERS: [Loader, string][] = [['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['forge', 'Forge'], ['quilt', 'Quilt'], ['vanilla', 'Sans mods']]
 export const loaderName = (i: { loader: string }) => LOADERS.find(([l]) => l === i.loader)?.[1] ?? i.loader
 
 export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {

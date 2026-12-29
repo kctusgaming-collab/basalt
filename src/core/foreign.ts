@@ -31,7 +31,7 @@ const num = (n: unknown) => Number.isFinite(Number(n)) && Number(n) > 0 ? Math.r
 const isDir = async (p: string) => !!(await exists(p))?.isDirectory()
 
 /** Accorde le nom du loader avec ceux de Basalt. */
-function loaderOf(name: string | null | undefined, version: string | null | undefined, mc: string): Pick<Foreign, 'loader' | 'loaderVersion' | 'problem'> {
+export function loaderOf(name: string | null | undefined, version: string | null | undefined, mc: string): Pick<Foreign, 'loader' | 'loaderVersion' | 'problem'> {
   const n = (name ?? 'vanilla').toLowerCase()
   if (n === 'vanilla' || n === '') return { loader: 'vanilla' }
   // « 1.20.1-47.2.0 » ou « 0.16.0-1.21.1 » : on ne garde que la version du loader.
@@ -40,7 +40,7 @@ function loaderOf(name: string | null | undefined, version: string | null | unde
   if (v.endsWith(`-${mc}`)) v = v.slice(0, -mc.length - 1)
   // Le tout premier NeoForge était une copie de Forge 1.20.1, et ses mods sont ceux de Forge.
   if (n === 'neoforge' && mc === '1.20.1') return { loader: 'forge' }
-  if (n === 'fabric' || n === 'forge' || n === 'neoforge') return { loader: n, loaderVersion: v || undefined }
+  if (n === 'fabric' || n === 'forge' || n === 'neoforge' || n === 'quilt') return { loader: n, loaderVersion: v || undefined }
   return { loader: 'vanilla', problem: `${n[0].toUpperCase()}${n.slice(1)} n'est pas pris en charge` }
 }
 

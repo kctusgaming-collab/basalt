@@ -1,4 +1,4 @@
-import { Archive, Copy, Download, FolderOpen, ImagePlus, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
+import { Archive, Copy, Download, ExternalLink, FolderOpen, ImagePlus, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Backup, ContentKind, ContentUpdate, Instance, LoaderVersion, Screenshot, World } from '../shared/types'
 import { Emblem, Landscape } from './Columns'
@@ -18,6 +18,8 @@ export function InstancePage({ inst, view, ...p }: Shared & { inst: Instance; vi
         <div className="actions"><button className="glass icon" title="Ouvrir le dossier" aria-label="Ouvrir le dossier" onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
     </section>
     {crash && <div className="crash" role="alert"><TriangleAlert /><div><strong>{crash.title}</strong>{crash.details.map(d => <p key={d}>{d}</p>)}
+      {crash.mods?.map(m => inst.content.some(c => c.kind === 'mod' && c.file === m.file && c.enabled) && <button key={m.file} disabled={live} onClick={() => p.run(async () => { await api.toggleContent(inst.id, 'mod', m.file, false); await api.dismissCrash(inst.id); p.play(inst) })}><Play />Désactiver {m.title} et relancer</button>)}
+      {inst.history?.[0] && <button disabled={live} onClick={() => p.run(async () => { await undo(inst, p.say); await api.dismissCrash(inst.id) })}><Undo2 />Annuler la dernière mise à jour</button>}
       {tab !== 'logs' && <button className="link" onClick={() => setTab('logs')}>Voir le journal</button>}</div><button className="icon" aria-label="Fermer" onClick={() => api.dismissCrash(inst.id)}><X /></button></div>}
     <Tabs value={tab} onChange={setTab} items={[['content', 'Contenu'], ['worlds', 'Mondes'], ['shots', 'Captures'], ['logs', 'Journal'], ['settings', 'Réglages']]} />
     {tab === 'content' && <Content {...props} />}
@@ -28,7 +30,23 @@ export function InstancePage({ inst, view, ...p }: Shared & { inst: Instance; vi
   </>
 }
 
-function Content({ inst, go, run, live, say }: Props) {
+/** Annule la dernière mise à jour et dit ce qui est revenu. */
+async function undo(inst: Instance, say: Shared['say']) {
+  const back = await api.undoUpdate(inst.id)
+  say(!back.length ? 'Il ne restait rien à remettre' : back.length > 2 ? `${back.length} éléments remis en place` : `Ancienne version remise : ${back.join(', ')}`)
+}
+
+function MissingFiles({ inst, run }: Props) {
+  if (!inst.missing) return null
+  return <section className="missing" aria-label="Fichiers à télécharger"><strong>{inst.missing.length > 1 ? `${inst.missing.length} fichiers à prendre sur CurseForge` : 'Un fichier à prendre sur CurseForge'}</strong>
+    <p>Leurs auteurs ne les laissent télécharger que sur le site. Télécharge-les, puis dépose-les dans cette fenêtre.</p>
+    <ul className="rows compact">{inst.missing.map(m => <li key={m.file}><div className="row-main"><span className="row-text"><strong className="clip">{m.title}</strong><small className="clip">{m.file}</small></span></div>
+      <button onClick={() => run(() => api.openExternal(m.url))}><ExternalLink />Ouvrir la page</button>
+      <button className="icon" aria-label={`Ignorer ${m.title}`} title="Ignorer" onClick={() => run(() => api.ignoreMissing(inst.id, m.file))}><X /></button></li>)}</ul></section>
+}
+
+function Content(p: Props) {
+  const { inst, go, run, live, say } = p, last = inst.history?.[0]
   const [filter, setFilter] = useState('')
   const [kind, setKind] = useState<ContentKind | ''>('')
   const [updates, setUpdates] = useState<ContentUpdate[]>([])
@@ -38,13 +56,14 @@ function Content({ inst, go, run, live, say }: Props) {
   const check = () => wait(async () => { const u = await api.checkUpdates(inst.id); setUpdates(u); if (!u.length) say('Tout est à jour') })
   const apply = (list: ContentUpdate[]) => wait(async () => { await api.applyUpdates(inst.id, list); setUpdates(u => u.filter(x => !list.includes(x))); say(list.length > 1 ? `${list.length} éléments mis à jour` : `${list[0].title} est à jour`) })
   const add = <button className="primary" onClick={() => go({ page: 'discover', target: inst.id })}><Plus />Ajouter</button>
-  if (!inst.content.length) return <Empty title="Rien d'installé pour l'instant"><p>Ajoute des mods, des textures ou des shaders depuis Modrinth, ou dépose des fichiers dans cette fenêtre.</p>{add}</Empty>
-  return <>
+  if (!inst.content.length) return <><MissingFiles {...p} /><Empty title="Rien d'installé pour l'instant"><p>Ajoute des mods, des textures ou des shaders depuis Modrinth ou CurseForge, ou dépose des fichiers dans cette fenêtre.</p>{add}</Empty></>
+  return <><MissingFiles {...p} />
     <div className="toolbar"><div className="search"><Search /><input type="search" aria-label="Filtrer" placeholder={`Filtrer le contenu (${inst.content.length})`} value={filter} onChange={e => setFilter(e.target.value)} /></div>
       <select aria-label="Type" value={kind} onChange={e => setKind(e.target.value as ContentKind | '')}><option value="">Tout</option><option value="mod">Mods</option><option value="resourcepack">Packs de textures</option><option value="shader">Shaders</option></select>
       {updates.length ? <button disabled={busy || live} onClick={() => apply(updates)}><Download />{busy ? 'Mise à jour…' : `Tout mettre à jour (${updates.length})`}</button>
         : <button disabled={busy} onClick={check}><RefreshCw className={busy ? 'spin' : ''} />{busy ? 'Vérification…' : 'Mises à jour'}</button>}{add}</div>
     {live && <p className="note">Ferme le jeu pour modifier le contenu.</p>}
+    {last && <div className="undo"><span>{last.items.length > 1 ? `${last.items.length} éléments mis à jour` : `${last.items[0]?.old.title} mis à jour`} {ago(last.at)}</span><button disabled={busy || live} onClick={() => wait(async () => { await undo(inst, say); setUpdates([]) })}><Undo2 />Annuler</button></div>}
     <ul className="rows compact">{items.map(c => {
       const u = updates.find(u => u.kind === c.kind && u.file === c.file)
       return <li key={c.kind + c.file} data-off={!c.enabled || undefined}>

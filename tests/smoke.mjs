@@ -16,7 +16,7 @@ const app = await _electron.launch({
   env: { ...process.env, BASALT_DATA: data },
 })
 const w = await app.firstWindow()
-const cases = [['Fabric', '1.21.11'], ['NeoForge', '1.21.1'], ['Forge', '1.20.1'], ...(process.platform === 'linux' ? [] : [['NeoForge', '26.4.1'], ['Forge', '26.4.1']])]
+const cases = [['Fabric', '1.21.11'], ['NeoForge', '1.21.1'], ['Forge', '1.20.1'], ['Quilt', '1.21.1'], ...(process.platform === 'linux' ? [] : [['NeoForge', '26.4.1'], ['Forge', '26.4.1']])]
 const atlas = /Created: \d+x\d+x\d+ .*atlas/
 const failed = []
 for (const [loader, mc] of cases) {
@@ -34,9 +34,9 @@ for (const [loader, mc] of cases) {
     await w.getByRole('button', { name: 'Lancer la démo' }).click()
     const log = re => w.locator('.logs', { hasText: re })
     // Les machines de GitHub n'ont pas d'OpenGL : le jeu y démarre, mais ne peut pas ouvrir sa fenêtre.
-    // Seul le Mac affiche les versions 26, qui savent s'en passer : là, l'affichage est exigé.
+    // Seul le Mac à puce Apple affiche les versions 26, qui savent s'en passer : là, l'affichage est exigé.
     const noScreen = /does not appear to support OpenGL|suitable pixel format|GLFW window with any profile|Setting user: Demo/
-    const strict = !process.env.CI || (process.platform === 'darwin' && mc.startsWith('26.'))
+    const strict = !process.env.CI || (process.platform === 'darwin' && process.arch === 'arm64' && mc.startsWith('26.'))
     await log(strict ? atlas : new RegExp(`${atlas.source}|${noScreen.source}`)).first().waitFor({ timeout: 3 * 60_000 })
     await w.waitForTimeout(strict ? 5_000 : 15_000)
     shown = await log(atlas).count() > 0

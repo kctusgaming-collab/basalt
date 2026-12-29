@@ -15,9 +15,10 @@ export interface LoaderProfile {
   minecraftArguments?: string
 }
 type Modded = Exclude<Loader, 'vanilla'>
-export const LOADER_NAMES: Record<Modded, string> = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge' }
+export const LOADER_NAMES: Record<Modded, string> = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt' }
 
 const FABRIC = 'https://meta.fabricmc.net/v2/versions/loader'
+const QUILT = 'https://meta.quiltmc.org/v3/versions/loader'
 const FORGE = 'https://maven.minecraftforge.net/net/minecraftforge/forge'
 const PROMOS = 'https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json'
 const NEO = 'https://maven.neoforged.net/releases/net/neoforged'
@@ -39,6 +40,10 @@ export async function loaderVersions(root: string, loader: Loader, mc: string): 
   if (loader === 'fabric') {
     const list = await cachedJson<{ loader: { version: string; stable: boolean } }[]>(`${FABRIC}/${encodeURIComponent(mc)}`, join(dir, `fabric-${mc}.json`))
     return list.map(l => ({ version: l.loader.version, recommended: l.loader.stable }))
+  }
+  if (loader === 'quilt') {
+    const list = await cachedJson<{ loader: { version: string } }[]>(`${QUILT}/${encodeURIComponent(mc)}`, join(dir, `quilt-${mc}.json`))
+    return list.map(l => ({ version: l.loader.version, recommended: !l.loader.version.includes('-') })).sort((a, b) => Number(b.recommended) - Number(a.recommended) || compareVersions(b.version, a.version))
   }
   if (loader === 'forge') {
     // Avant la 1.7.10, Forge s'installait autrement.
@@ -64,8 +69,8 @@ export async function latestLoader(root: string, loader: Modded, mc: string): Pr
 
 export async function loaderProfile(root: string, mojang: Mojang, loader: Modded, mc: string, version: string, step: (label: string) => Progress): Promise<LoaderProfile> {
   if (!/^[\w.+-]+$/.test(version)) throw new Error(`Version de ${LOADER_NAMES[loader]} invalide`)
-  if (loader === 'fabric') {
-    return cachedJson<LoaderProfile>(`${FABRIC}/${encodeURIComponent(mc)}/${encodeURIComponent(version)}/profile/json`, join(root, 'meta', 'loaders', `fabric-${mc}-${version}.json`), true)
+  if (loader === 'fabric' || loader === 'quilt') {
+    return cachedJson<LoaderProfile>(`${loader === 'quilt' ? QUILT : FABRIC}/${encodeURIComponent(mc)}/${encodeURIComponent(version)}/profile/json`, join(root, 'meta', 'loaders', `${loader}-${mc}-${version}.json`), true)
   }
   return lock(`loader:${root}`, () => installForge(root, mojang, loader, mc, version, step))
 }
@@ -74,7 +79,7 @@ export async function loaderProfile(root: string, mojang: Mojang, loader: Modded
 export async function loaderInstall(root: string, mojang: Mojang, loader: Modded, mc: string, version: string, step: (label: string) => Progress): Promise<{ profile: LoaderProfile; files: string[] }> {
   const read = async () => JSON.parse(await readFile(join(root, 'meta', 'loaders', `${loader}-${mc}-${version}.json`), 'utf8')) as { files: string[]; tools?: string[] }
   let profile = await loaderProfile(root, mojang, loader, mc, version, step)
-  if (loader === 'fabric') return { profile, files: [] }
+  if (loader === 'fabric' || loader === 'quilt') return { profile, files: [] }
   let saved = await read()
   // Avant la 0.6, cette liste n'était pas gardée : on refait l'installation une fois.
   if (!saved.tools) {

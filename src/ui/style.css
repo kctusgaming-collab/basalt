@@ -138,3 +138,9 @@ label.line { display: flex; justify-content: space-between; align-items: center;
 .foreign label.check { gap: 12px; padding: 8px; margin: 0 -8px; border-radius: 7px; cursor: pointer } .foreign label.check:hover { background: var(--panel) }
 .foreign .row-text { min-width: 0 } .foreign label.off { opacity: .55; cursor: default }
 .looking { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 96px; margin-bottom: 16px; color: var(--soft) }
+
+.undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--soft) }
+.missing { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px } .missing > p { color: var(--soft); margin: 4px 0 8px }
+.segments.two { grid-template-columns: 1fr 1fr; width: 240px }
+.crash > div > button:not(.link) { justify-self: start; margin-top: 8px }
+.settings > div.line { display: flex; justify-content: space-between; align-items: center; gap: 20px } .settings > div.line small { display: block } .settings .pair input { flex: 1; min-width: 0 }

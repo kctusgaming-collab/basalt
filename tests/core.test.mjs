@@ -174,7 +174,7 @@ test('mises à jour : garde un mod désactivé, export et réimport', async () =
   await s.toggle(id, 'mod', 'vieux.jar', false)
   const updates = await m.checkUpdates(id)
   assert.deepEqual(updates.map(u => [u.file, u.from, u.to]), [['vieux.jar', '1', '2']])
-  await m.applyUpdates(id, updates, () => {})
+  await m.applyUpdates(id, await m.plan(updates), () => {})
   const c = (await s.get(id)).content.find(c => c.projectId === 'P')
   assert.deepEqual([c.file, c.enabled, c.versionId], ['neuf.jar', false, '2'])
   await s.toggle(id, 'mod', 'neuf.jar', true)
@@ -188,10 +188,10 @@ test('mises à jour : garde un mod désactivé, export et réimport', async () =
 })
 
 test('diagnostic des plantages', () => {
-  const d = core.diagnose(['[10:00:00] [ERROR] Incompatible mods found!', '\t - Install fabric-api, any version.', '\t - Install fabric-api, any version.'])
+  const d = core.explain(['[10:00:00] [ERROR] Incompatible mods found!', '\t - Install fabric-api, any version.', '\t - Install fabric-api, any version.'])
   assert.deepEqual(d.details, ['Install fabric-api, any version.'])
-  assert.match(core.diagnose(['java.lang.OutOfMemoryError: Java heap space']).title, /mémoire/)
-  assert.match(core.diagnose(['rien']).title, /erreur/)
+  assert.match(core.explain(['java.lang.OutOfMemoryError: Java heap space']).title, /mémoire/)
+  assert.match(core.explain(['rien']).title, /erreur/)
 })
 
 test('NeoForge : version du jeu déduite de son numéro', () => {
@@ -211,7 +211,7 @@ test('Forge : la version conseillée passe avant la plus récente', async () => 
 })
 
 test('Forge : dépendance manquante expliquée', () => {
-  const d = core.diagnose(["Missing or unsupported mandatory dependencies:", "\tMod ID: 'geckolib', Requested by: 'dragons', Expected range: '[4,)', Actual version: '[MISSING]'"])
+  const d = core.explain(["Missing or unsupported mandatory dependencies:", "\tMod ID: 'geckolib', Requested by: 'dragons', Expected range: '[4,)', Actual version: '[MISSING]'"])
   assert.match(d.details[0], /« dragons » a besoin de « geckolib » \[4,\), qui manque/)
 })
 
@@ -306,14 +306,14 @@ test('import : lit chaque launcher et copie sans rien modifier', async () => {
   await put('ailleurs/A/mmc-pack.json', { formatVersion: 1, components: [{ uid: 'net.minecraft', version: '1.21.1' }, { uid: 'net.neoforged', version: '21.1.200' }] })
   await put('ailleurs/A/instance.cfg', '[General]\nname=\\x00c9t\\x00e9\nOverrideMemory=true\nMaxMemAlloc=6144\ntotalTimePlayed=90\n')
   await put('ailleurs/A/.minecraft/options.txt', 'fov:1')
-  await put('ailleurs/Q/mmc-pack.json', { components: [{ uid: 'net.minecraft', version: '1.20.4' }, { uid: 'org.quiltmc.quilt-loader', version: '0.26' }] })
+  await put('ailleurs/Q/mmc-pack.json', { components: [{ uid: 'net.minecraft', version: '1.20.4' }, { uid: 'com.mumfrey.liteloader', version: '1' }] })
   await put('ailleurs/Q/minecraft/options.txt')
   await put('ailleurs/abimee/mmc-pack.json', '{')
   const prism = await core.scanFolder(join(home, 'prism'), tmp, 'Prism Launcher')
   const a = prism.find(i => i.name === 'Été'), q = prism.find(i => i.name === 'Q')
   assert.equal(prism.length, 2)
   assert.deepEqual([a.mcVersion, a.loader, a.loaderVersion, a.memoryMb, a.playSeconds], ['1.21.1', 'neoforge', '21.1.200', 6144, 90])
-  assert.match(q.problem, /Quilt/)
+  assert.match(q.problem, /liteloader/i)
   // CurseForge, ATLauncher, GDLauncher.
   await put('cf/Instances/Pack/minecraftinstance.json', { name: 'Pack', gameVersion: '1.20.1', baseModLoader: { name: 'forge-47.2.0' }, lastPlayed: '0001-01-01T00:00:00' })
   await put('cf/Instances/Fab/minecraftinstance.json', { name: 'Fab', gameVersion: '1.21.1', baseModLoader: { name: 'fabric-0.16.0-1.21.1' } })
@@ -337,7 +337,7 @@ test('import : lit chaque launcher et copie sans rien modifier', async () => {
   assert.equal(await readFile(join(dir, 'saves/Monde/level.dat'), 'utf8'), 'monde')
   for (const f of ['versions', 'launcher_accounts.json', 'launcher_profiles.json', 'saves/Monde/session.lock']) await assert.rejects(access(join(dir, f)))
   assert.equal(await readFile(join(home, 'mc/saves/Monde/level.dat'), 'utf8'), 'monde')
-  await assert.rejects(core.importForeign({ ...o, from: q }), /Quilt/)
+  await assert.rejects(core.importForeign({ ...o, from: q }), /liteloader/i)
   await assert.rejects(core.importForeign({ ...o, known: [], from: mc[2] }), /n'existe pas/)
   assert.equal((await instances.list()).length, 1)
 })
@@ -358,4 +358,100 @@ test('import : lit la base de Modrinth App, ancienne et nouvelle', async () => {
     db.close()
     assert.deepEqual([i.launcher, i.name, i.mcVersion, i.loader, i.loaderVersion, i.playSeconds, i.lastPlayed], ['Modrinth App', 'Mon pack', '1.21.1', 'fabric', '0.16.0', 65, 1780000000000])
   }
+})
+
+const jar = async (dir, name, files) => { const p = join(dir, name); await core.writeZip(p, Object.entries(files).map(([n, d]) => ({ name: n, data: Buffer.from(d) }))); return p }
+
+test('annuler une mise à jour remet les anciens fichiers et leur état', async () => {
+  const root = await temp(), instances = new core.Instances(root), { id } = await instances.create({ name: 'A', mcVersion: '1.21.1', loader: 'fabric', memoryMb: 1024 })
+  const mods = join(instances.gameDir(id), 'mods'), stage = join(root, 'tmp', 's')
+  await mkdir(mods, { recursive: true })
+  for (let n = 1; n <= 7; n++) {
+    if (n === 1) { await writeFile(join(mods, 'a-1.jar'), '1'); await writeFile(join(mods, 'b-1.jar.disabled'), '1') }
+    const inst = await instances.get(id)
+    await mkdir(stage, { recursive: true }); await writeFile(join(stage, '0'), String(n + 1)); await writeFile(join(stage, '1'), String(n + 1))
+    await instances.replace(id, stage, ['a', 'b'].map(x => ({ old: inst.content.find(c => c.file === `${x}-${n}.jar`), item: { kind: 'mod', file: `${x}-${n + 1}.jar`, enabled: true, title: x } })))
+  }
+  assert.equal((await instances.get(id)).history.length, 5)
+  assert.deepEqual((await instances.get(id)).content.map(c => [c.file, c.enabled]), [['a-8.jar', true], ['b-8.jar', false]])
+  // Un mod supprimé entre-temps ne revient pas.
+  await instances.undo(id)
+  assert.equal(await readFile(join(mods, 'a-7.jar'), 'utf8'), '7'); assert.equal(await readFile(join(mods, 'b-7.jar.disabled'), 'utf8'), '7')
+  await instances.removeContent(id, 'mod', 'a-7.jar')
+  assert.deepEqual(await instances.undo(id), ['b'])
+  assert.deepEqual((await instances.get(id)).content.map(c => [c.file, c.enabled]), [['b-6.jar', false]])
+  for (let i = 0; i < 3; i++) await instances.undo(id)
+  await assert.rejects(instances.undo(id), /Aucune mise à jour/)
+})
+
+test('plantage : désigne le mod installé en cause', async () => {
+  const root = await temp(), instances = new core.Instances(root), { id } = await instances.create({ name: 'A', mcVersion: '1.21.1', loader: 'fabric', memoryMb: 1024 }), mods = join(instances.gameDir(id), 'mods')
+  await jar(mods, 'x.jar', { 'fabric.mod.json': '{"id":"xmod"}', 'fr/x/Main.class': '' })
+  await jar(mods, 'y.jar', { 'META-INF/mods.toml': '[[mods]]\nmodId="y_mod"\n[[dependencies.y_mod]]\nmodId="forge"', 'fr/y/Thing.class': '' })
+  await jar(mods, 'z.jar', { 'quilt.mod.json': '{"quilt_loader":{"id":"zmod"}}' })
+  const say = async (...lines) => (await core.diagnose(instances, await instances.get(id), lines)).mods?.map(m => m.file)
+  assert.deepEqual(await say("Could not execute entrypoint stage 'main' due to errors, provided by 'xmod' at 'fr.x.Main'!"), ['x.jar'])
+  assert.deepEqual(await say('Incompatible mods found!', "\t - Mod 'Z' (zmod) 1.0 requires any version of fabric-api, which is missing!"), ['z.jar'])
+  assert.deepEqual(await say("Missing or unsupported mandatory dependencies:", "\tMod ID: 'geckolib', Requested by: 'y_mod', Expected range: '[4,)', Actual version: '[MISSING]'"), ['y.jar'])
+  assert.deepEqual(await say('---- Minecraft Crash Report ----', 'java.lang.NullPointerException: x', '\tat net.minecraft.class_310.method_1(class_310.java:1)', '\tat knot//fr.y.Thing$1.run(Thing.java:3)', '-- System Details --'), ['y.jar'])
+  assert.deepEqual(await say('---- Minecraft Crash Report ----', 'java.lang.NullPointerException', '\tat knot//net.minecraft.class_1.handler$zza000$xmod$tick(class_1.java:9)'), ['x.jar'])
+  // Rien à reprocher aux mods.
+  assert.equal(await say('java.lang.OutOfMemoryError', '\tat fr.y.Thing.run(Thing.java)'), undefined)
+  assert.equal(await say('[12:00:00] [main/WARN]: from mod inconnu'), undefined)
+})
+
+test('launcher officiel : durée des parties, sans compter deux fois', async () => {
+  const dir = await temp(), { gzipSync } = await import('node:zlib'), log = '[23:59:50] [main/INFO]: Loading\nsuite\n[00:01:00] [Render thread/INFO]: Stopping!\n'
+  await mkdir(join(dir, 'logs')); await writeFile(join(dir, 'logs', 'latest.log'), log)
+  const [a] = await core.officialRuns(dir, 0)
+  assert.deepEqual([a.seconds, a.current], [70, true])
+  await writeFile(join(dir, 'logs', '2026-12-29-1.log.gz'), gzipSync(log)); await writeFile(join(dir, 'logs', 'latest.log'), '[29Dec2026 10:00:00.123] [main/INFO]: x\n[29Dec2026 10:00:09.000] [main/INFO]: y')
+  const runs = await core.officialRuns(dir, 0)
+  assert.equal(runs.find(r => !r.current).key, a.key)
+  assert.equal(runs.find(r => r.current).seconds, 9)
+  assert.deepEqual(await core.officialRuns(dir, Date.now() + 60_000), [])
+})
+
+test('CurseForge : modpack, fichiers réservés au site, dépendances et mises à jour', async () => {
+  const { createHash } = await import('node:crypto'), sha1 = s => createHash('sha1').update(s).digest('hex'), root = await temp(), instances = new core.Instances(root), modrinth = new core.Modrinth(root, instances)
+  const mod = (id, name, classId = 6) => ({ id, name, slug: name.toLowerCase(), summary: '', downloadCount: 1, dateModified: '', classId, logo: null, authors: [] })
+  const file = (id, modId, o = {}) => ({ id, modId, displayName: `v${id}`, fileName: `f${id}.jar`, releaseType: 1, fileDate: `2026-01-${id}`, fileLength: 2, downloadUrl: `https://edge.forgecdn.net/files/${id}`, hashes: [{ algo: 1, value: sha1(String(id)) }], gameVersions: ['1.21.1', 'Fabric'], dependencies: [], ...o })
+  const mods = { 1: mod(1, 'Un'), 2: mod(2, 'Deux'), 3: mod(3, 'Trois'), 4: mod(4, 'Pack', 12) }
+  const files = { 10: file(10, 1), 11: file(11, 1, { dependencies: [{ modId: 3, relationType: 3 }, { modId: 2, relationType: 2 }] }), 20: file(20, 2, { downloadUrl: null }), 21: file(21, 2, { downloadUrl: null }), 30: file(30, 3), 40: file(40, 4, { fileName: 't.zip' }) }
+  let refuse = false
+  core.setFetch(async (url, init = {}) => {
+    const u = new URL(url), ok = data => new Response(JSON.stringify(data)), body = init.body && JSON.parse(init.body)
+    if (u.host === 'edge.forgecdn.net') return new Response(u.pathname.split('/').pop())
+    if (u.host === 'cdn.modrinth.com') return new Response('21')
+    if (u.host === 'api.modrinth.com') return ok(body?.algorithm === 'sha1' && body.hashes.includes(sha1('21')) ? { [sha1('21')]: { files: [{ url: 'https://cdn.modrinth.com/21', hashes: { sha1: sha1('21') } }] } } : {})
+    assert.equal(u.host, 'api.curseforge.com'); assert.equal(init.headers['x-api-key'], 'CLE')
+    if (refuse) return new Response('', { status: 403 })
+    if (u.pathname === '/v1/mods/files') return ok({ data: body.fileIds.map(i => files[i]).filter(Boolean) })
+    if (u.pathname === '/v1/mods') return ok({ data: body.modIds.map(i => mods[i]) })
+    const [, , , id, , f] = u.pathname.split('/')
+    return ok({ data: f ? files[f] : u.pathname.endsWith('/files') ? Object.values(files).filter(x => x.modId === +id) : mods[id] })
+  })
+  try {
+    const cf = new core.CurseForge(root, instances, modrinth, () => 'CLE'), step = () => () => {}
+    const pack = await jar(root, 'pack.zip', { 'manifest.json': JSON.stringify({ manifestType: 'minecraftModpack', name: 'Mon pack', overrides: 'overrides', minecraft: { version: '1.21.1', modLoaders: [{ id: 'fabric-0.16.0', primary: true }] }, files: [[1, 10], [2, 20], [2, 21], [4, 40]].map(([projectID, fileID]) => ({ projectID, fileID, required: true })) }), 'overrides/config/a.txt': 'ok' })
+    const inst = await cf.importPack(pack, 2048, step)
+    assert.deepEqual([inst.name, inst.loader, inst.loaderVersion], ['Mon pack', 'fabric', '0.16.0'])
+    assert.deepEqual(inst.content.map(c => [c.kind, c.file, c.projectId]).sort(), [['mod', 'f10.jar', 'cf:1'], ['mod', 'f21.jar', 'cf:2'], ['resourcepack', 't.zip', 'cf:4']])
+    assert.equal(await readFile(join(instances.gameDir(inst.id), 'config/a.txt'), 'utf8'), 'ok')
+    assert.deepEqual(inst.missing.map(m => [m.file, m.url]), [['f20.jar', 'https://www.curseforge.com/minecraft/mc-mods/deux/files/20']])
+    // Le fichier déposé par le joueur sort de la liste.
+    await writeFile(join(instances.gameDir(inst.id), 'mods', 'f20.jar'), 'x')
+    assert.equal((await instances.get(inst.id)).missing, undefined)
+    const up = await cf.checkUpdates(inst.id)
+    assert.deepEqual(up.map(u => u.versionId), ['cf:1:11'])
+    await modrinth.applyUpdates(inst.id, await cf.plan(up), () => {})
+    assert.ok((await instances.get(inst.id)).content.some(c => c.file === 'f11.jar' && c.versionId === '11'))
+    await instances.undo(inst.id)
+    assert.ok((await instances.get(inst.id)).content.some(c => c.file === 'f10.jar' && c.versionId === '10'))
+    const other = await instances.create({ name: 'B', mcVersion: '1.21.1', loader: 'fabric', memoryMb: 1024 })
+    assert.deepEqual(await cf.install(other.id, 'cf:1', 'mod', () => {}), ['Un', 'Trois'])
+    refuse = true
+    await assert.rejects(cf.details('cf:1'), /refuse cette clé/)
+    await assert.rejects(new core.CurseForge(root, instances, modrinth, () => '').details('cf:1'), /clé CurseForge/)
+  } finally { core.setFetch((u, i) => fetch(u, i)) }
 })
