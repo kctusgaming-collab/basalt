@@ -19,14 +19,14 @@ const labels = Object.fromEntries(Object.values(CATEGORIES).flat())
 
 type Install = (projectId: string, versionId?: string) => Promise<void>
 
-export function Discover({ target, kind: firstKind, open: firstOpen, from, ...p }: Shared & { target?: string; kind?: ProjectKind; open?: string; from?: string }) {
+export function Discover({ target, kind: firstKind, open: firstOpen, from, query: firstQuery = '', ...p }: Shared & { target?: string; kind?: ProjectKind; open?: string; from?: string; query?: string }) {
   const { state, run, go, say } = p
   const [kind, setKind] = useState<ProjectKind>(firstKind ?? 'mod')
   const [source, setSource] = useState<Source>(firstOpen?.startsWith('cf:') ? 'curseforge' : 'modrinth')
   const site = source === 'curseforge' ? 'CurseForge' : 'Modrinth', locked = source === 'curseforge' && !state.curseforge
   const [open, setOpen] = useState(firstOpen)
-  const [text, setText] = useState('')
-  const [query, setQuery] = useState('')
+  const [text, setText] = useState(firstQuery)
+  const [query, setQuery] = useState(firstQuery)
   const [category, setCategory] = useState('')
   const [sort, setSort] = useState<SearchQuery['sort']>('relevance')
   const [into, setInto] = useState(target ?? state.instances[0]?.id ?? '')

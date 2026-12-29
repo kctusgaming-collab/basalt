@@ -159,13 +159,24 @@ export interface Settings {
   backupOnUpdate: boolean
   zoom: number
   animations: boolean
+  /** Sauvegarde des mondes à intervalle régulier, quand Basalt est ouvert. */
+  backups: 'off' | 'day' | 'week'
+  /** Dossier qui reçoit une copie des sauvegardes. */
+  backupDir?: string
+  lastBackup?: number
   /** Ordre des instances choisi à la main. Absent : favorites puis dernière partie. */
   order?: string[]
   /** Dernière version dont l'écran des nouveautés a été fermé. */
   seen?: string
 }
 /** Serveur de la page Serveurs, avec l'instance choisie pour y jouer. */
-export interface Server { id: string; name: string; address: string; instanceId?: string }
+export interface Server { id: string; name: string; address: string; instanceId?: string; /** Prévenir quand il rouvre. */ alertOpen?: boolean; /** Prévenir à partir de ce nombre de joueurs. */ alertPlayers?: number }
+/** Partie jouée. `start` en millisecondes. */
+export interface PlaySession { id: string; name: string; start: number; seconds: number }
+/** Ce qu'annonce un fichier d'invitation. */
+export interface Invite { name: string; mcVersion: string; loader: Loader; server?: { name: string; address: string }; art?: Art; icon?: string }
+/** Ce que Basalt a fait d'un fichier déposé ou ouvert : un projet de mod, ou l'instance d'une invitation. */
+export interface Received { id: string; added: number; invite?: { name: string; server?: string } }
 export interface ServerStatus { online: boolean; ping?: number; players?: number; max?: number; version?: string; motd?: string; icon?: string }
 export interface AccountInfo { name: string; uuid: string }
 export interface AppState {
@@ -237,7 +248,13 @@ export interface Api {
   /** L'instance ne suit plus son modpack : ses mods se mettent à jour un par un. */
   detachPack(id: string): Promise<void>
   servers(): Promise<Server[]>
-  saveServer(o: { id?: string; name?: string; address?: string; instanceId?: string }): Promise<Server>
+  saveServer(o: Partial<Server>): Promise<Server>
+  /** Crée un fichier qui installe l'instance chez un ami, avec le serveur choisi. Faux si le joueur annule. */
+  invite(id: string, serverId?: string): Promise<boolean>
+  sessions(): Promise<PlaySession[]>
+  /** Sauvegarde maintenant tous les mondes joués depuis leur dernière sauvegarde. Renvoie leur nombre. */
+  backupAll(): Promise<number>
+  chooseBackupDir(): Promise<void>
   removeServer(id: string): Promise<void>
   pingServer(address: string): Promise<ServerStatus>
   /** Reprend les serveurs enregistrés dans Minecraft. Renvoie le nombre de nouveaux. */
@@ -245,7 +262,7 @@ export interface Api {
   storage(): Promise<Storage>
   createProject(o: { name: string; description: string }): Promise<string>
   /** Ajoute des .jar. Sans chemins, ouvre le choix de fichiers ; sans projet, chaque mod rejoint le sien. Null si le joueur annule. */
-  addToProject(id?: string, paths?: string[]): Promise<{ id: string; added: number } | null>
+  addToProject(id?: string, paths?: string[]): Promise<Received | null>
   updateProject(id: string, o: { name?: string; description?: string }): Promise<void>
   /** Enregistre un fichier .basalt à envoyer à un autre joueur. Faux si annulé. */
   shareProject(id: string, versions: string[]): Promise<boolean>
@@ -300,6 +317,8 @@ export interface Api {
   dismissTask(id: string): Promise<void>
 }
 export interface Events {
+  /** Alerte d'un serveur ; `show` ouvre la page Serveurs. */
+  alert: { text: string; show?: boolean }
   state: AppState
   log: { id: string; lines: string[] }
 }

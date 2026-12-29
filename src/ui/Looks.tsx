@@ -5,7 +5,7 @@ import type { Instance, Settings } from '../shared/types'
 import { Emblem, Landscape } from './Columns'
 import { arrange, useArrange } from './arrange'
 import { Empty, loaderName, PlayButton, type Shared, type Tab, type View } from './common'
-import { HexEditor, HexFace } from './HexEditor'
+import { HexFace } from './HexEditor'
 import { InstancePage } from './Instance'
 import { ago, api, playtime } from './lib'
 
@@ -40,7 +40,7 @@ export function Panorama({ view, manage, ...p }: HomeProps & { view: View; manag
   return <div className="panorama" ref={box} onScroll={scrolled}>
     <div className="front" data-alone={!i || undefined}><div className="stage">{!i ? <Start {...p} /> : <><div className="intro"><h1>{i.name}</h1><p>Minecraft {i.mcVersion} · {loaderName(i)} · {mods(i)} · {playtime(i)}</p></div>
       <div className="actions"><button className="glass" onClick={down}>{fr`Gérer`}<ChevronDown /></button><PlayButton {...p} inst={i} /></div></>}</div>
-    {i && <ul className="dock" ref={dock} {...sorting}>{list.map(x => <li key={x.id} data-sort={x.id}><button aria-pressed={x === i} onClick={() => pick(x.id)} onDoubleClick={down}>
+    {i && <ul className="dock" ref={dock} {...sorting}>{list.map(x => <li key={x.id} data-sort={x.id} onContextMenu={e => p.menu(e, x)}><button aria-pressed={x === i} onClick={() => pick(x.id)} onDoubleClick={down}>
       <span className="tile"><Landscape seed={x.id} art={x.art} />{x.icon && <Emblem inst={x} size={38} />}{state.running.includes(x.id) && <i className="live" title={fr`En cours`} />}</span><span className="clip">{x.name}</span></button></li>)}
       <li><button className="add" onClick={p.onCreate}><span className="tile"><Plus /></span><span className="clip">{fr`Nouvelle instance`}</span></button></li></ul>}</div>
     {i && <section className="sheet" ref={sheet} aria-label={fr`Gérer l'instance`}>{near && <InstancePage key={i.id} {...p} go={go} inst={i} view={NO_TAB} sheet />}</section>}
@@ -76,7 +76,7 @@ export function Atelier(p: HomeProps) {
       <div className="toolbar"><div className="search"><Search /><input type="search" aria-label={fr`Filtrer`} placeholder={fr`Filtrer les instances`} value={text} onChange={e => setText(e.target.value)} /></div></div>
       <div className="chips">{chips.map(([k, l]) => <button key={k} aria-pressed={only === k} onClick={() => setOnly(k)}>{l}</button>)}</div>
       {!list.length ? <Empty title={fr`Aucune instance ne correspond`} /> : <table><thead><tr>{COLUMNS.map(([k, l]) => <th key={k} aria-sort={sort?.key !== k ? undefined : sort.down ? 'descending' : 'ascending'}><button onClick={() => flip(k)}>{l}{sort?.key === k && (sort.down ? <ArrowDown /> : <ArrowUp />)}</button></th>)}</tr></thead>
-        <tbody ref={table} {...sorting}>{list.map(i => <tr key={i.id} data-sort={i.id} data-on={i === picked || undefined} onClick={() => pick(i.id)} onDoubleClick={() => go({ page: 'instance', id: i.id })}>
+        <tbody ref={table} {...sorting}>{list.map(i => <tr key={i.id} data-sort={i.id} onContextMenu={e => { pick(i.id); p.menu(e, i) }} data-on={i === picked || undefined} onClick={() => pick(i.id)} onDoubleClick={() => go({ page: 'instance', id: i.id })}>
           <td><button aria-pressed={i === picked}><Emblem inst={i} size={38} /><strong className="clip">{i.name}</strong>{i.favorite && <Star className="fav" />}{state.running.includes(i.id) && <i className="live" title={fr`En cours`} />}</button></td>
           <td>{i.mcVersion}</td><td>{loaderName(i)}</td><td>{mods(i)}</td><td>{short(i.playSeconds)}</td><td>{i.lastPlayed ? ago(i.lastPlayed) : fr`Jamais`}</td></tr>)}</tbody></table>}</>}
   </div>{picked && <Inspector key={picked.id} {...p} inst={picked} />}</div>
@@ -108,8 +108,6 @@ const HEX = 232, TALL = 200, GAP = 9
 export function Orgues(p: HomeProps) {
   const { state, picked: i, pick, go } = p
   const box = useRef<HTMLDivElement>(null)
-  const [editing, setEditing] = useState('')
-  const edited = state.instances.find(x => x.id === editing)
   const [size, setSize] = useState({ w: 800, h: 760, notice: 0 })
   useEffect(() => {
     // Taille de la zone elle-même : ni la barre de défilement ni une notification ne doivent déplacer les hexagones.
@@ -129,13 +127,12 @@ export function Orgues(p: HomeProps) {
   return <div className="orgues">
     <div className="stage">{!i ? <Start {...p} /> : <><div className="intro"><h1>{i.name}</h1><p>{loaderName(i)} {i.mcVersion} · {mods(i)}<br />{i.lastPlayed ? `${playtime(i)}, ${played(i)}` : played(i)}</p></div>
       <div className="actions"><PlayButton {...p} inst={i} /><button className="glass" onClick={() => go({ page: 'instance', id: i.id })}>{fr`Gérer`}</button></div>
-      <p className="hint">{fr`Clic droit sur un hexagone pour le personnaliser. Fais-le glisser pour le déplacer.`}</p></>}</div>
+      <p className="hint">{fr`Clic droit sur un hexagone pour le personnaliser ou l'envoyer à un ami. Fais-le glisser pour le déplacer.`}</p></>}</div>
     <div className="comb" ref={box} {...sorting}><div className="cells" style={{ height: full }}>{ghosts}
       {list.map((x, n) => <button key={x.id} data-sort={x.id} className="hex" aria-pressed={x === i} style={spot(n)} aria-label={x.art?.nameless ? x.name : undefined} title={x.art?.nameless ? x.name : undefined}
-        onClick={() => pick(x.id)} onDoubleClick={() => go({ page: 'instance', id: x.id })} onContextMenu={e => { e.preventDefault(); setEditing(x.id) }}>
+        onClick={() => pick(x.id)} onDoubleClick={() => go({ page: 'instance', id: x.id })} onContextMenu={e => p.menu(e, x)}>
         <HexFace inst={x} live={state.running.includes(x.id)} /></button>)}
       <button className="hex add" style={spot(list.length)} onClick={p.onCreate}><span className="face" /><Plus />{fr`Nouvelle instance`}</button></div></div>
-    {edited && <HexEditor key={edited.id} inst={edited} state={state} run={p.run} close={() => setEditing('')} />}
   </div>
 }
 

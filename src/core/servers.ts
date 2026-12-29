@@ -141,15 +141,21 @@ export class Servers {
   list = (): Promise<Server[]> => readFile(this.file(), 'utf8').then(s => JSON.parse(s) as Server[]).catch(() => [])
   private change = <T>(fn: (l: Server[]) => [Server[], T]) => lock(`servers:${this.root}`, async () => { const [l, r] = fn(await this.list()); await writeJson(this.file(), l); return r })
   /** Crée ou modifie un serveur. */
-  save(o: { id?: string; name?: string; address?: string; instanceId?: string }): Promise<Server> {
+  save(o: Partial<Server>): Promise<Server> {
     return this.change(l => {
       const now = l.find(s => s.id === o.id), address = (o.address ?? now?.address ?? '').trim()
       if (o.id && !now) throw new Error('Serveur inconnu')
       if (!parseServer(address)) throw new Error('Adresse de serveur invalide. Exemple : play.exemple.fr')
       if (l.some(s => s !== now && same(s.address, address))) throw new Error('Ce serveur est déjà dans ta liste')
-      const s: Server = { id: now?.id ?? randomBytes(6).toString('hex'), name: o.name?.trim().slice(0, 40) || now?.name || address, address, instanceId: o.instanceId ?? now?.instanceId }
+      const s: Server = { id: now?.id ?? randomBytes(6).toString('hex'), name: o.name?.trim().slice(0, 40) || now?.name || address, address, instanceId: o.instanceId ?? now?.instanceId,
+        alertOpen: (o.alertOpen ?? now?.alertOpen) || undefined, alertPlayers: 'alertPlayers' in o ? Math.min(100_000, Math.max(0, Math.floor(Number(o.alertPlayers) || 0))) || undefined : now?.alertPlayers }
       return [now ? l.map(x => x === now ? s : x) : [...l, s], s]
     })
+  }
+  /** Serveur d'une invitation : ajouté à la liste, ou relié à la nouvelle instance s'il y était déjà. */
+  async invite(s: { name: string; address: string }, instanceId: string): Promise<Server> {
+    const known = (await this.list()).find(x => same(x.address, s.address))
+    return this.save(known ? { id: known.id, instanceId } : { ...s, instanceId })
   }
   remove = (id: string) => this.change(l => [l.filter(s => s.id !== id), undefined])
   /** Reprend les serveurs déjà enregistrés dans Minecraft. Renvoie combien sont nouveaux. */

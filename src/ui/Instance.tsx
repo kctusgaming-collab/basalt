@@ -1,4 +1,4 @@
-import { Archive, ChevronDown, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
+import { Archive, ChevronDown, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, UserPlus, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Backup, ContentItem, ContentKind, ContentUpdate, Instance, LoaderVersion, ProjectVersion, World } from '../shared/types'
 import { fr, lang } from '../shared/i18n'
@@ -157,7 +157,7 @@ export function Memory({ value, max, onChange }: { value: number; max: number; o
     <small>{fr`Ton ordinateur a`}{' '}{gigas(max)}{fr`. 4 Go suffisent pour la plupart des modpacks légers.`}</small></label>
 }
 
-function Options({ inst, state, run, go, live, say }: Props) {
+function Options({ inst, state, run, go, live, say, invite }: Props) {
   const pick = (i: Instance) => ({ name: i.name, memoryMb: i.memoryMb, jvmArgs: i.jvmArgs, width: i.width, height: i.height, fullscreen: !!i.fullscreen, server: i.server ?? '', group: i.group ?? '', autoBackup: !!i.autoBackup, loaderVersion: i.loaderVersion ?? '' })
   const init = pick(inst)
   const [builds, setBuilds] = useState<LoaderVersion[]>([])
@@ -185,6 +185,7 @@ function Options({ inst, state, run, go, live, say }: Props) {
       <button onClick={() => run(() => api.chooseIcon(inst.id))}><ImagePlus />{fr`Choisir une icône`}</button>
       {inst.icon && <button onClick={() => run(() => api.clearIcon(inst.id))}><Undo2 />{fr`Retirer l'icône`}</button>}
       <button disabled={live} onClick={() => run(async () => { const i = await api.duplicateInstance(inst.id); go({ page: 'instance', id: i.id }) })}><Copy />{fr`Dupliquer`}</button>
+      <button onClick={() => invite(inst)}><UserPlus />{fr`Inviter un ami`}</button>
       <button onClick={() => run(async () => { if (await api.exportPack(inst.id)) say(fr`Modpack exporté, prêt à partager`) })}><Share />{fr`Exporter en modpack`}</button>
       {inst.pack && <button title={fr`Les mods se mettront à jour un par un`} disabled={live} onClick={() => run(async () => { await api.detachPack(inst.id); say(fr`Cette instance ne suit plus son modpack`) })}><Layers />{fr`Se détacher du modpack`}</button>}
       <button className="danger" disabled={live} onClick={() => run(async () => { if (await api.deleteInstance(inst.id)) go({ page: 'library' }) })}><Trash2 />{fr`Supprimer l'instance`}</button>

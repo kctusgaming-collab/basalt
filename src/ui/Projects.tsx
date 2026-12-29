@@ -2,7 +2,7 @@ import { ArrowLeft, Download, FilePlus, ImagePlus, Package, Plus, Share2, Trash2
 import { useState } from 'react'
 import { fr } from '../shared/i18n'
 import { describe, fits, newer, rightLoader } from '../shared/ranges'
-import type { OwnProject, OwnVersion } from '../shared/types'
+import type { OwnProject, OwnVersion, Received } from '../shared/types'
 import { Emblem } from './Columns'
 import { Dialog, Empty, loaderName, type Shared } from './common'
 import { ago, api, fileSize } from './lib'
@@ -10,6 +10,13 @@ import { ago, api, fileSize } from './lib'
 const Icon = ({ p }: { p: OwnProject }) => p.icon ? <img src={p.icon} alt="" width={56} height={56} /> : <span className="noicon"><Package /></span>
 const target = (v: OwnVersion) => [v.loaders.map(l => loaderName({ loader: l })).join(', '), describe(v.minecraft)].filter(Boolean).join(' ')
 export const receivedText = (n: number) => n > 1 ? fr`${n} versions ajoutées` : n ? fr`1 version ajoutée` : fr`Tu as déjà toutes ses versions`
+/** Montre ce qui vient d'arriver : un projet de mod, ou l'instance d'une invitation. */
+export function showReceived(r: Received, { go, say }: Pick<Shared, 'go' | 'say'>) {
+  if (!r.invite) { go({ page: 'projects', open: r.id }); say(receivedText(r.added)); return }
+  const { name, server } = r.invite
+  go(server ? { page: 'servers' } : { page: 'instance', id: r.id })
+  say(server ? fr`${name} est prête. Clique sur Rejoindre pour retrouver ton ami.` : fr`${name} est prête`)
+}
 const count = (n: number) => n > 1 ? fr`${n} versions` : n ? fr`1 version` : fr`Aucune version`
 
 /** Page « Mes mods » : la liste des projets, ou l'un d'eux. */
@@ -19,7 +26,7 @@ export function ProjectsPage(p: Shared & { open?: string; from?: string }) {
   const current = state.projects.find(x => x.id === open)
   if (current) return <ProjectPage key={current.id} {...p} project={current} />
   const show = (id: string) => go({ page: 'projects', open: id })
-  const pick = () => run(async () => { const r = await api.addToProject(); if (r) { show(r.id); say(receivedText(r.added)) } })
+  const pick = () => run(async () => { const r = await api.addToProject(); if (r) showReceived(r, p) })
   const buttons = <div className="actions"><button onClick={() => setCreating(true)}><Plus />{fr`Nouveau projet`}</button><button className="primary" onClick={pick}><FilePlus />{fr`Importer`}</button></div>
   return <><div className="head"><h1>{fr`Mes mods`}</h1>{state.projects.length > 0 && buttons}</div>
     {!state.projects.length ? <Empty title={fr`Aucun projet`}><p>{fr`Importe les fichiers .jar de tes propres mods : Basalt crée un projet par mod, range ses versions et l'installe dans tes instances.`} {fr`Tu peux aussi ouvrir un projet .basalt qu'un autre joueur t'a envoyé.`}</p>{buttons}</Empty>

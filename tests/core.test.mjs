@@ -724,6 +724,64 @@ test('serveurs : état, liste de Minecraft et doublons', async () => {
   await l.remove(a.id); assert.equal((await l.list()).length, 1)
 })
 
+test('invitation : une instance et son serveur chez un ami', async () => {
+  const a = await temp(), b = await temp(), A = new core.Instances(a), B = new core.Instances(b)
+  const mc = { modrinth: new core.Modrinth(a, A), instances: A }, i = await A.create({ name: 'Entre amis', mcVersion: '1.21.11', loader: 'fabric', memoryMb: 4096 })
+  await mkdir(join(A.gameDir(i.id), 'config'), { recursive: true }); await writeFile(join(A.gameDir(i.id), 'config', 'x.json'), '{}'); await writeFile(join(A.gameDir(i.id), 'options.txt'), 'key:secret'); await writeFile(join(A.path(i.id), 'icon.png'), 'PNG')
+  await A.update(i.id, x => { x.icon = `basalt://app/icon/${i.id}`; x.art = { scene: 4, border: '#ffffff' } })
+  const out = join(a, 'ami.basalt')
+  await core.writeInvite({ ...mc, id: i.id, out, loaderVersion: '0.19.2', server: { id: 'x', name: 'Zoé', address: 'zoe.fr' } })
+  const names = []; await core.readZip(out, n => { names.push(n); return null })
+  assert.ok(names.includes('overrides/config/x.json') && !names.some(n => /options|saves/.test(n)))
+  const card = await core.readInvite(out)
+  assert.deepEqual([card.name, card.loader, card.server, card.art.scene], ['Entre amis', 'fabric', { name: 'Zoé', address: 'zoe.fr' }, 4])
+  let icon
+  const got = await core.acceptInvite({ modrinth: new core.Modrinth(b, B), instances: B, path: out, card, memoryMb: 2048, step: () => () => {}, icon: async (id, png) => { icon = png.toString() } })
+  assert.deepEqual([got.name, got.mcVersion, got.loader, got.loaderVersion, got.memoryMb, got.art.scene, icon], ['Entre amis', '1.21.11', 'fabric', '0.19.2', 2048, 4, 'PNG'])
+  assert.equal(await readFile(join(B.gameDir(got.id), 'config', 'x.json'), 'utf8'), '{}')
+  const s = new core.Servers(b), one = await s.invite(card.server, 'vieux'), two = await s.invite({ name: 'Autre', address: 'ZOE.fr:25565' }, got.id)
+  assert.deepEqual([two.id, two.name, two.instanceId, (await s.list()).length], [one.id, 'Zoé', got.id, 1])
+  const fake = async c => { const p = join(a, 'f.basalt'); await core.writeZip(p, [{ name: c === undefined ? 'projet.json' : 'invitation.json', data: Buffer.from(typeof c === 'string' ? c : JSON.stringify(c ?? {})) }]); return core.readInvite(p) }
+  assert.equal(await fake(undefined), null); await assert.rejects(fake('{'), /abîmée/); await assert.rejects(fake({ format: 9 }), /plus récente/); await assert.rejects(fake({ format: 1, name: 'x', mcVersion: '1', loader: 'virus' }), /abîmée/)
+  const odd = await fake({ format: 1, name: 'x', mcVersion: '1.21', loader: 'vanilla', server: { address: '--evil arg' }, icon: 'https://evil.fr/a.png', art: { scene: 99 } })
+  assert.deepEqual([odd.server, odd.icon, odd.art], [undefined, undefined, undefined])
+})
+
+test('parties jouées : lues dans les journaux, sans doublon, puis résumées', async () => {
+  const root = await temp(), I = new core.Instances(root), i = await I.create({ name: 'Un', mcVersion: '1.21.11', loader: 'vanilla', memoryMb: 2048 })
+  const logs = join(I.gameDir(i.id), 'logs'); await mkdir(logs, { recursive: true })
+  await writeFile(join(logs, 'latest.log'), '[10:00:00] [main/INFO]: a\n[10:00:01] [main/INFO]: a\n[10:30:00] [main/INFO]: b\n')
+  const S = new core.Sessions(root, I), [one] = await S.list()
+  assert.deepEqual([one.name, one.seconds], ['Un', 1800]); assert.ok(Math.abs(one.start + 1800_000 - Date.now()) < 5000)
+  await I.duplicate(i.id); await writeFile(join(logs, 'latest.log'), '[10:00:00] [main/INFO]: a\n[10:00:01] [main/INFO]: a\n[10:30:00] [main/INFO]: b\n[11:00:00] [main/INFO]: c\n'); await I.update(i.id, x => { x.name = 'Renommée' })
+  const again = await S.list(); assert.deepEqual(again.map(s => [s.name, s.seconds, s.start]), [['Renommée', 3600, one.start]])
+  await I.remove(i.id); assert.equal((await S.list()).length, 1)
+
+  const now = new Date(2026, 11, 30, 12).getTime(), at = (d, s, id = 'a') => ({ id, name: id, start: now - d * 86400_000, seconds: s })
+  const st = core.statsOf([at(40, 100), at(9, 50, 'b'), at(3, 20), at(1, 900, 'b'), at(0, 60)], now)
+  // Le 30 décembre 2026 est un mercredi : la semaine a commencé deux jours plus tôt.
+  assert.deepEqual([st.total, st.week, st.lastWeek, st.streak, st.longest.seconds, st.weeks.length, st.weeks.at(-1).seconds, st.top.map(t => t.id)], [1130, 960, 70, 2, 900, 12, 960, ['b', 'a']])
+  assert.equal(st.weeks.reduce((s, w) => s + w.seconds, 0), 1130); assert.equal(core.statsOf([], now).longest, undefined)
+})
+
+test('alertes des serveurs et copie des sauvegardes', async () => {
+  const run = (o, list) => { let w; return list.map(n => { const [next, a] = core.watch(w, n === null ? { online: false } : { online: true, players: n }, o); w = next; return a?.kind ?? '-' }).join(' ') }
+  assert.equal(run({ alertOpen: true }, [5, null, 5, null, null, 3, 4]), '- - - - - open -')
+  assert.equal(run({ alertOpen: true }, [null, null, 2]), '- - open')
+  assert.equal(run({ alertPlayers: 10 }, [12, 9, 12, 5, 11, 12, null, null, 15]), '- - - - players - - - players')
+  assert.equal(run({ alertPlayers: 10 }, [2, 10]), '- players')
+
+  const root = await temp(), I = new core.Instances(root), i = await I.create({ name: 'M', mcVersion: '1.21.11', loader: 'vanilla', memoryMb: 2048 }), V = new core.Saves(I), to = join(root, 'drive'), w = join(I.gameDir(i.id), 'saves', 'Monde')
+  await mkdir(w, { recursive: true }); await writeFile(join(w, 'level.dat'), 'x')
+  assert.equal(await V.autoBackup(i.id, undefined, Date.now() - 600_000), 0); assert.equal(await V.autoBackup(i.id), 1)
+  await assert.rejects(V.copyBackups(i.id, to), /introuvable/); await mkdir(to)
+  assert.equal(await V.copyBackups(i.id, to), 1); assert.equal(await V.copyBackups(i.id, to), 0)
+  const names = await readdir(join(to, 'Basalt', i.id)); assert.ok(names.length === 1 && / auto\.zip$/.test(names[0]))
+  const s = new core.Servers(root), x = await s.save({ address: 'a.fr', alertOpen: true, alertPlayers: 12.7 })
+  assert.deepEqual([x.alertOpen, x.alertPlayers, (await s.save({ id: x.id, name: 'N' })).alertPlayers], [true, 12, 12])
+  const y = await s.save({ id: x.id, alertOpen: false, alertPlayers: undefined }); assert.deepEqual([y.alertOpen, y.alertPlayers], [undefined, undefined])
+})
+
 test('nouveautés : la version publiée a les siennes', async () => {
   const { version } = JSON.parse(await readFile('package.json', 'utf8'))
   assert.match(await readFile('src/ui/News.tsx', 'utf8'), new RegExp(`version: '${version.replaceAll('.', '\\.')}'`))

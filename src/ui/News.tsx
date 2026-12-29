@@ -1,4 +1,4 @@
-import { ChevronsDown, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
+import { Archive, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,14 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.18.0', items: [
+    { icon: <UserPlus />, title: fr`Invite un ami`, text: fr`Crée un fichier avec ton instance, ses mods et ton serveur. Ton ami l'ouvre dans son Basalt, tout s'installe et il te rejoint.`, open: [{ page: 'servers' }, fr`Ouvrir Serveurs`] },
+    { icon: <Search />, title: fr`Recherche rapide`, text: fr`Cmd+K sur Mac, Ctrl+K sur Windows : lance une instance, rejoins un serveur, ouvre une page ou trouve un mod sans quitter le clavier.` },
+    { icon: <MousePointerClick />, title: fr`Clic droit partout`, text: fr`Jouer, inviter, dupliquer ou supprimer : fais un clic droit sur une instance, dans toutes les interfaces.` },
+    { icon: <ChartColumn />, title: fr`Tes statistiques`, text: fr`Ton temps de jeu semaine par semaine, ta plus longue partie et tes instances préférées, même pour les parties d'avant.`, open: [{ page: 'stats' }, fr`Voir mes statistiques`] },
+    { icon: <Archive />, title: fr`Sauvegardes régulières`, text: fr`Basalt peut sauvegarder tes mondes chaque jour ou chaque semaine, et en garder une copie dans iCloud ou Google Drive.`, open: [{ page: 'settings' }, fr`Ouvrir les réglages`] },
+    { icon: <Bell />, title: fr`Alertes des serveurs`, text: fr`Sois prévenu quand un serveur rouvre ou quand il y a du monde. Clique sur le crayon d'un serveur pour choisir.`, open: [{ page: 'servers' }, fr`Ouvrir Serveurs`] },
+  ] },
   { version: '0.17.0', items: [
     { icon: <Server />, title: fr`Tes serveurs`, text: fr`Vois qui est en ligne sur tes serveurs préférés et rejoins-les dans la bonne instance. Basalt peut reprendre ceux que tu as déjà dans Minecraft.`, open: [{ page: 'servers' }, fr`Ouvrir Serveurs`] },
     { icon: <Rotate3d />, title: fr`Les skins en 3D`, text: fr`Fais tourner chaque personnage à la souris. Passe dessus et il se met à marcher.`, open: [{ page: 'skins' }, fr`Ouvrir Skins`] },

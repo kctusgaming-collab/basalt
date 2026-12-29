@@ -262,7 +262,8 @@ export class Modrinth {
   }
 
   /** Exporte une instance en .mrpack : liens Modrinth, plus les fichiers inconnus et les réglages. */
-  async exportPack(instanceId: string, out: string, loaderVersion: string | undefined): Promise<void> {
+  /** `invite` : fichiers d'une invitation, qui laisse à l'ami ses propres touches et réglages. */
+  async exportPack(instanceId: string, out: string, loaderVersion: string | undefined, invite?: ZipEntry[]): Promise<void> {
     const inst = await this.instances.get(instanceId)
     const gameDir = this.instances.gameDir(instanceId)
     const files = (await this.hashes(inst)).filter(f => f.item.enabled)
@@ -278,7 +279,7 @@ export class Modrinth {
       if (file) index.files.push({ path: rel, hashes: file.hashes, env: { client: 'required', server: 'optional' }, downloads: [file.url], fileSize: file.size })
       else entries.push({ name: `overrides/${rel}`, path })
     }
-    entries.push({ name: 'overrides/config', path: join(gameDir, 'config') }, { name: 'overrides/options.txt', path: join(gameDir, 'options.txt') })
+    entries.push({ name: 'overrides/config', path: join(gameDir, 'config') }, ...(invite ?? [{ name: 'overrides/options.txt', path: join(gameDir, 'options.txt') }]))
     await writeZip(out, [{ name: 'modrinth.index.json', data: Buffer.from(JSON.stringify(index, null, 2)) }, ...entries])
   }
 

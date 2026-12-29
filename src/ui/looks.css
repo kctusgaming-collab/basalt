@@ -128,3 +128,6 @@ dialog .actions.end { align-items: center } .actions.end .note { margin: 0 }
 [data-look=panorama][data-page=home]:not([data-managing]):has(.news :is(.update, .task)) > .toast.toast { right: 312px; translate: none }
 [data-look=panorama][data-page=home]:not([data-managing]) > .news .tasks { max-height: calc(100vh - 478px) }
 [data-look=atelier][data-page=home]:has(.news :is(.update, .task)) > .toast.toast { right: 20px; max-width: 300px }
+
+/* Panorama étroit : les pages deviennent des icônes, seule celle ouverte garde son nom. */
+@media (max-width: 1180px) { [data-look=panorama] nav .nav { min-width: 40px } [data-look=panorama] nav .nav svg { display: block } [data-look=panorama] nav .nav:not([aria-current]) .clip { position: absolute; opacity: 0; width: 1px } }

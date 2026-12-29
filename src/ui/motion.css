@@ -50,6 +50,10 @@ progress::-webkit-progress-value { transition: width .25s ease-out }
 @keyframes mote { 12% { opacity: .75 } 60% { opacity: .5 } 90%, to { opacity: 0 } to { transform: translate(46px, -72vh) } }
 .scenery[data-dim] :is(.landscape, .motes i), [data-asleep] .scenery :is(.landscape, .motes i) { animation-play-state: paused } .scenery[data-dim] .motes { opacity: 0 }
 
+@keyframes grow { from { transform: scaleY(0) } } @keyframes stretch { from { transform: scaleX(0) } }
+.bar i { transform-origin: bottom; animation: grow .5s cubic-bezier(.2, .8, .3, 1) backwards } .track i { transform-origin: left; animation: stretch .6s cubic-bezier(.2, .8, .3, 1) }
+.menu { animation: open .14s ease-out }
+
 /* Instance que l'on déplace */
 [data-sorting] [data-sort] { transition: transform .24s cubic-bezier(.2, .8, .3, 1) !important; animation: none !important }
 [data-sorting] [data-sort][data-held] { z-index: 4; position: relative; transition: none !important; filter: drop-shadow(0 12px 18px #0007) } [data-sorting] .hex[data-held][data-held] { position: absolute }

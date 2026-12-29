@@ -1,18 +1,18 @@
 import { LoaderCircle, Play, Square, X } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { AppState, ContentKind, Instance, Loader, ProjectKind } from '../shared/types'
 import { api } from './lib'
 
 export type View =
-  | { page: 'home' | 'library' | 'shots' | 'skins' | 'servers' | 'settings' }
-  | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string; from?: string }
+  | { page: 'home' | 'library' | 'shots' | 'skins' | 'servers' | 'stats' | 'settings' }
+  | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string; from?: string; query?: string }
   | { page: 'projects'; open?: string; from?: string }
   /** focus : projet à retrouver dans la liste du contenu. */
   | { page: 'instance'; id: string; tab?: Tab; focus?: string }
 export type Tab = 'content' | 'worlds' | 'shots' | 'logs' | 'settings'
 export type Run = (fn: () => Promise<unknown>) => Promise<boolean>
-export interface Shared { state: AppState; go: (v: View) => void; run: Run; play: (i: Instance, world?: string, server?: string) => void; say: (text: string) => void; report: (id?: string) => void }
+export interface Shared { state: AppState; go: (v: View) => void; run: Run; play: (i: Instance, world?: string, server?: string) => void; say: (text: string) => void; report: (id?: string) => void; menu: (e: MouseEvent, i: Instance) => void; invite: (i: Instance, serverId?: string) => void }
 
 export const KIND_ONE: Record<ContentKind, string> = { mod: fr`Mod`, resourcepack: fr`Pack de textures`, shader: fr`Shader` }
 export const LOADERS: [Loader, string][] = [['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['forge', 'Forge'], ['quilt', 'Quilt'], ['vanilla', fr`Sans mods`]]

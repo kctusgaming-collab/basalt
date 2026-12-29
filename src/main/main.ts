@@ -1,16 +1,18 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, shell, session } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, nativeTheme, net, Notification, protocol, safeStorage, shell, session } from 'electron'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, addGameServer, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
-import type { Api, AppState, Diagnosis, Events, ForeignInstance, Settings, Task } from '../shared/types'
+import type { Api, AppState, Diagnosis, Events, ForeignInstance, Invite, Received, Settings, Task } from '../shared/types'
 
+// Sans ce nom, Windows n'affiche aucune alerte.
+if (process.platform === 'win32') app.setAppUserModelId('app.basalt.launcher')
 if (process.env.BASALT_DATA) app.setPath('userData', process.env.BASALT_DATA)
 const root = join(app.getPath('userData'), 'data')
 
@@ -24,6 +26,7 @@ const saves = new Saves(instances)
 const skins = new Skins(root)
 const pixels = (png: Buffer) => { const i = nativeImage.createFromBuffer(png); return i.isEmpty() ? null : i.toBitmap() }
 const servers = new Servers(root)
+const sessions = new Sessions(root, instances)
 const community = new Community(root, pixels)
 const projects = new Projects(root, instances, square)
 const modrinth = new Modrinth(root, instances)
@@ -34,7 +37,7 @@ const curseFile = join(root, 'curseforge.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
-let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
+let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
 let account: auth.Account | null = null
 let win: BrowserWindow | null = null
 let quitting = false
@@ -74,6 +77,8 @@ async function task<T>(title: string, instanceId: string | undefined, fn: (step:
   } finally { push() }
 }
 
+/** Les essais accélèrent les tâches de fond. */
+const pace = (ms: number) => ms / (Number(process.env.BASALT_PACE) || 1)
 const memory = (n: unknown) => Math.min(totalMemoryMb, Math.max(512, Math.round(Number(n)) || settings.defaultMemoryMb))
 const size = (n: unknown) => Math.min(7680, Math.max(320, Math.round(Number(n)))) || undefined
 const cleanSettings = (s: Partial<Settings>): Settings => ({
@@ -87,6 +92,9 @@ const cleanSettings = (s: Partial<Settings>): Settings => ({
   backupOnUpdate: s.backupOnUpdate !== false,
   language: s.language === 'fr' || s.language === 'en' ? s.language : 'system',
   animations: s.animations !== false,
+  backups: s.backups === 'day' || s.backups === 'week' ? s.backups : 'off',
+  backupDir: typeof s.backupDir === 'string' && isAbsolute(s.backupDir) ? s.backupDir : undefined,
+  lastBackup: Number(s.lastBackup) || undefined,
   order: Array.isArray(s.order) ? [...new Set(s.order.filter(x => typeof x === 'string'))].slice(0, 2000) : undefined,
   zoom: [0.9, 1, 1.1, 1.25].find(z => z === s.zoom) ?? 1,
   seen: typeof s.seen === 'string' && /^\d+(\.\d+){2}$/.test(s.seen) ? s.seen : undefined,
@@ -188,6 +196,84 @@ const sharedFile = (args: string[]) => args.find(a => /\.basalt$/i.test(a) && is
 
 /** Ajoute le serveur au menu Multijoueur de l'instance : le launcher officiel ne sait pas le rejoindre tout seul. */
 const listServer = async (id: string, address: string) => addGameServer(instances.gameDir(id), { name: (await servers.list()).find(s => s.address === address)?.name ?? address, address }).catch(e => note(`serveur non ajouté : ${(e as Error).message}`))
+
+/** Demande au joueur s'il accepte une invitation, puis installe l'instance et ajoute le serveur. */
+async function acceptCard(path: string, card: Invite): Promise<Received | null> {
+  const r = await dialog.showMessageBox(win!, {
+    type: 'question', buttons: [fr`Annuler`, fr`Installer`], defaultId: 1, cancelId: 0, message: fr`Installer « ${card.name} » ?`,
+    detail: `${card.server ? fr`Cette invitation contient une instance Minecraft ${card.mcVersion} et le serveur ${card.server.name} (${card.server.address}).` : fr`Cette invitation contient une instance Minecraft ${card.mcVersion}.`} ${fr`Un mod est un programme : accepte seulement ceux des personnes en qui tu as confiance.`}`,
+  })
+  if (r.response !== 1) return null
+  const inst = await task(`Installation de ${card.name}`, undefined, step => acceptInvite({ modrinth, instances, path, card, memoryMb: settings.defaultMemoryMb, step, icon: async (id, data) => {
+    const png = square(data)
+    if (!png) return
+    await writeFile(join(instances.path(id), 'icon.png'), png)
+    await instances.update(id, i => { i.icon = `basalt://app/icon/${id}?v=${Date.now()}` })
+  } }))
+  if (settings.copyOptions) await instances.copyOptions(inst.id)
+  if (card.server) { await servers.invite(card.server, inst.id); await addGameServer(instances.gameDir(inst.id), card.server) }
+  return { id: inst.id, added: 0, invite: { name: inst.name, server: card.server?.name } }
+}
+
+/** Prévient par le système, ou dans la fenêtre si le joueur la regarde. */
+function alert(title: string, body: string) {
+  if (win?.isFocused()) return send('alert', { text: `${title}. ${body}` })
+  if (!Notification.isSupported()) return
+  const n = new Notification({ title, body })
+  n.on('click', () => { win?.show(); win?.focus(); send('alert', { text: title, show: true }) })
+  n.on('failed', (_e, why) => { note(`alerte non affichée : ${why}`); send('alert', { text: `${title}. ${body}` }) })
+  shownAlerts.add(n); n.on('close', () => shownAlerts.delete(n))
+  n.show()
+}
+/** Sans cette liste, une alerte pourrait être oubliée par le moteur avant qu'on clique dessus. */
+const shownAlerts = new Set<Notification>()
+const watched = new Map<string, Watch>()
+async function watchServers() {
+  const list = (await servers.list()).filter(s => s.alertOpen || s.alertPlayers)
+  for (const id of watched.keys()) if (!list.some(s => s.id === id)) watched.delete(id)
+  // Sans connexion, tous les serveurs auraient l'air fermés, puis rouverts.
+  if (!list.length || !net.isOnline()) return
+  const found = await Promise.all(list.map(async s => ({ s, now: await pingServer(s.address) })))
+  if (!net.isOnline()) return
+  for (const { s, now } of found) {
+    const [next, what] = watch(watched.get(s.id), now, s)
+    watched.set(s.id, next)
+    // En pleine partie, on ne dérange pas.
+    if (what && !running.size) alert(what.kind === 'open' ? fr`${s.name} est de nouveau ouvert` : fr`Il y a du monde sur ${s.name}`, what.players > 1 ? fr`${what.players} joueurs sont en ligne.` : what.players ? fr`1 joueur est en ligne.` : fr`Tu peux y aller.`)
+  }
+}
+
+let backing = false
+/** Sauvegarde les mondes joués depuis la dernière fois, puis les copie dans le dossier choisi. */
+async function backupNow(quiet = false): Promise<number> {
+  if (backing) throw new Error('Une sauvegarde est déjà en cours')
+  backing = true
+  try {
+    let count = 0
+    const work = async (step: (label: string) => Progress) => {
+      for (const i of await instances.list()) {
+        if (running.has(i.id)) continue
+        // Un monde écrit à l'instant est peut-être ouvert dans le launcher officiel : il attendra la prochaine fois, sauf si le joueur le demande.
+        count += await saves.autoBackup(i.id, step('Sauvegarde des mondes'), quiet ? Date.now() - 10 * 60_000 : undefined)
+      }
+      settings.lastBackup = Date.now()
+      await writeJson(settingsFile, settings)
+      if (settings.backupDir) { step('Copie des sauvegardes')(0, 0); for (const i of await instances.list()) await saves.copyBackups(i.id, settings.backupDir) }
+    }
+    if (quiet && !await somethingToSave()) { settings.lastBackup = Date.now(); await writeJson(settingsFile, settings); return 0 }
+    await task('Sauvegarde des mondes', undefined, work)
+    return count
+  } finally { backing = false; push() }
+}
+const somethingToSave = async () => {
+  if (settings.backupDir) return true
+  for (const i of await instances.list()) { const { worlds, backups } = await saves.list(i.id); if (worlds.some(w => !backups.some(b => b.auto && b.world === w.folder && b.created >= w.modified))) return true }
+  return false
+}
+const backupLater = async () => {
+  const every = settings.backups === 'day' ? 86_400_000 : 7 * 86_400_000
+  if (settings.backups !== 'off' && !running.size && Date.now() - (settings.lastBackup ?? 0) >= every) await backupNow(true)
+}
 
 const api: Api = {
   state,
@@ -395,9 +481,11 @@ const api: Api = {
       paths = r.filePaths
     }
     const shared = paths.filter(p => /\.basalt$/i.test(p)), jars = paths.filter(p => !shared.includes(p))
-    let last: { id: string; added: number } | null = null
+    let last: Received | null = null
     try {
       for (const path of shared) {
+        const card = await readInvite(path)
+        if (card) { last = await acceptCard(path, card) ?? last; continue }
         const { name, versions: { length: n } } = await projects.peek(path)
         const r = await dialog.showMessageBox(win!, {
           type: 'question', buttons: [fr`Annuler`, fr`Ajouter le projet`], defaultId: 1, cancelId: 0,
@@ -417,6 +505,22 @@ const api: Api = {
     shell.showItemInFolder(r.filePath)
     return true
   },
+  async invite(id, serverId) {
+    const inst = await instances.get(id), server = serverId ? (await servers.list()).find(s => s.id === serverId) : undefined
+    if (serverId && !server) throw new Error('Serveur inconnu')
+    const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('downloads'), `${inst.name.replace(/[\\/:*?"<>|]/g, '-')}.basalt`), filters: [{ name: fr`Invitation Basalt`, extensions: ['basalt'] }] })
+    if (r.canceled || !r.filePath) return false
+    await task(`Invitation pour ${inst.name}`, id, async () => writeInvite({ modrinth, instances, id, out: r.filePath, server, loaderVersion: inst.loader === 'vanilla' ? undefined : inst.loaderVersion ?? await latestLoader(root, inst.loader, inst.mcVersion) }))
+    shell.showItemInFolder(r.filePath)
+    return true
+  },
+  sessions: () => sessions.list(),
+  backupAll: () => backupNow(),
+  async chooseBackupDir() {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'], defaultPath: settings.backupDir })
+    if (r.canceled) return
+    await api.saveSettings({ backupDir: r.filePaths[0] })
+  },
   async updateProject(id, o) { await projects.update(id, o); push() },
   async chooseProjectIcon(id) {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
@@ -427,7 +531,14 @@ const api: Api = {
   async removeProject(id) { await projects.remove(id); push() },
   async removeProjectVersion(id, versionId) { await projects.removeVersion(id, versionId); push() },
   servers: () => servers.list(),
-  saveServer: o => servers.save(o),
+  async saveServer(o) {
+    const before = (await servers.list()).find(s => s.id === o.id), s = await servers.save(o)
+    // Une adresse ou un seuil changé : on repart de zéro.
+    if (before?.address !== s.address || before?.alertPlayers !== s.alertPlayers) watched.delete(s.id)
+    // Montre tout de suite à quoi ressemble une alerte ; Mac demande l'autorisation à la première.
+    if ((s.alertOpen && !before?.alertOpen) || (s.alertPlayers && !before?.alertPlayers)) alert(fr`Alertes activées pour ${s.name}`, fr`Basalt te préviendra tant qu'il est ouvert.`)
+    return s
+  },
   removeServer: id => servers.remove(id),
   pingServer: address => pingServer(String(address)),
   takeServers: async () => servers.take((await instances.list()).map(i => ({ id: i.id, dir: instances.gameDir(i.id) }))),
@@ -676,6 +787,10 @@ else {
     note('fenêtre créée')
     const follow = () => followOfficial().catch(e => note(`parties non lues : ${(e as Error).message}`)).finally(() => setTimeout(follow, 15_000))
     setTimeout(follow, 2000)
+    const alerts = () => watchServers().catch(e => note(`serveurs non surveillés : ${(e as Error).message}`)).finally(() => setTimeout(alerts, pace(120_000)))
+    setTimeout(alerts, pace(8000))
+    const backups = () => backupLater().catch(e => note(`sauvegarde programmée : ${(e as Error).message}`)).finally(() => setTimeout(backups, pace(15 * 60_000)))
+    setTimeout(backups, pace(60_000))
     if (await finishUpdate()) tasks.set('maj', { id: 'maj', title: 'Mise à jour de Basalt', step: '', done: 0, total: 0, status: 'error', error: "macOS a refusé de remplacer l'application. Télécharge la nouvelle version à la main." })
     if (app.isPackaged || process.env.BASALT_UPDATES) {
       const check = () => { api.checkApp().catch(e => note(`mise à jour non vérifiée : ${(e as Error).message}`)) }

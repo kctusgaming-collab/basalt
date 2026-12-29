@@ -1,4 +1,4 @@
-import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import type { Backup, Screenshot, World } from '../shared/types'
@@ -52,10 +52,10 @@ export class Saves {
   }
 
   /** Sauvegarde les mondes joués depuis leur dernière sauvegarde automatique. */
-  async autoBackup(id: string, progress: (done: number, total: number) => void = () => {}): Promise<number> {
+  async autoBackup(id: string, progress: (done: number, total: number) => void = () => {}, before = Infinity): Promise<number> {
     const { worlds, backups } = await this.list(id)
     const last = (w: string) => Math.max(0, ...backups.filter(b => b.auto && b.world === w).map(b => b.created))
-    const todo = worlds.filter(w => w.modified > last(w.folder))
+    const todo = worlds.filter(w => w.modified > last(w.folder) && w.modified < before)
     for (const [i, w] of todo.entries()) {
       progress(i, todo.length)
       await this.backup(id, w.folder, true)
@@ -63,6 +63,25 @@ export class Saves {
       for (const b of old) await rm(safeJoin(this.backups(id), b.file), { force: true })
     }
     return todo.length
+  }
+
+  /** Copie la dernière sauvegarde de chaque monde dans un autre dossier, sauf si elle y est déjà. */
+  async copyBackups(id: string, dir: string): Promise<number> {
+    if (!(await exists(dir))) throw new Error(`Le dossier de copie est introuvable : ${dir}`)
+    const to = join(dir, 'Basalt', id), { backups } = await this.list(id)
+    let copied = 0
+    for (const world of new Set(backups.map(b => b.world))) {
+      const { file } = backups.find(b => b.world === world)!
+      if (await exists(join(to, file))) continue
+      await mkdir(to, { recursive: true })
+      // Copié à côté puis renommé : iCloud ou Drive n'envoie jamais un fichier à moitié écrit.
+      await copyFile(join(this.backups(id), file), join(to, `${file}.part`))
+      await rename(join(to, `${file}.part`), join(to, file))
+      copied++
+      const old = (await readdir(to)).filter(f => STAMP.exec(f)?.[1] && f.replace(STAMP, '') === world).sort().reverse().slice(KEEP)
+      for (const f of old) await rm(join(to, f), { force: true })
+    }
+    return copied
   }
 
   /** Restaure à côté du monde actuel, sans jamais l'écraser. */

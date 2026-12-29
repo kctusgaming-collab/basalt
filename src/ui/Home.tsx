@@ -8,7 +8,7 @@ import { Empty, loaderName, PlayButton, type Shared } from './common'
 import { ago, api, compact, playtime } from './lib'
 
 export function InstanceCard({ inst, ...p }: Shared & { inst: Instance }) {
-  return <li className="card" data-sort={inst.id}>
+  return <li className="card" data-sort={inst.id} onContextMenu={e => p.menu(e, inst)}>
     <button className="card-open" onClick={() => p.go({ page: 'instance', id: inst.id })} aria-label={fr`Ouvrir ${inst.name}`}>
       <span className="card-art"><Landscape seed={inst.id} art={inst.art} />{inst.icon && <Emblem inst={inst} size={48} />}</span>
       <span className="card-text"><strong className="clip">{inst.name}</strong><small className="clip">{inst.mcVersion} · {loaderName(inst)}</small></span>
