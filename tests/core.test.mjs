@@ -549,6 +549,39 @@ test('mes mods : versions de Minecraft demandées', () => {
   assert.deepEqual(['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'].sort((a, b) => core.compareNumbers(b, a)), ['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'])
 })
 
+test('mes mods : partager un projet et le recevoir', async () => {
+  const mk = async () => { const root = await temp(); return { root, p: new core.Projects(root, new core.Instances(root), b => b) } }, a = await mk(), b = await mk()
+  let k = 0
+  const jar = async (version, id = 'monmod', extra = '') => { const f = join(a.root, 'src', String(k++), 'monmod.jar'); await core.writeZip(f, [{ name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ id, name: 'Brut', version, icon: 'i.png', depends: { minecraft: '1.21.11' } })) }, { name: 'i.png', data: Buffer.from('PNG' + extra) }]); return f }
+  const { id } = await a.p.add([await jar('1.0.0'), await jar('1.1.0')]), out = join(a.root, 'x.basalt')
+  await a.p.update(id, { name: 'Mon Mod', description: 'Salut' })
+  const v = (await a.p.get(id)).versions
+  await a.p.share(id, [v[1].id], out)
+  const r = await b.p.receive(out); let got = await b.p.get(r.id)
+  assert.deepEqual([r.added, got.name, got.description, got.modId, !!got.icon, got.versions.map(x => x.number), got.versions[0].file], [1, 'Mon Mod', 'Salut', 'monmod', true, ['1.0.0'], 'monmod.jar'])
+  assert.deepEqual(await readFile(b.p.jar(r.id, v[1].id)), await readFile(a.p.jar(id, v[1].id)))
+  // La suite rejoint le même projet, et ne touche pas au nom choisi par l'autre joueur.
+  await b.p.update(r.id, { name: 'Renommé' })
+  await a.p.share(id, v.map(x => x.id), out)
+  assert.deepEqual(await b.p.receive(out), { id: r.id, added: 1 })
+  assert.deepEqual(await b.p.receive(out), { id: r.id, added: 0 })
+  got = await b.p.get(r.id)
+  assert.deepEqual([got.name, got.versions.map(x => x.number)], ['Renommé', ['1.1.0', '1.0.0']])
+  // Une compilation plus récente chez l'autre joueur n'est pas écrasée.
+  await new Promise(ok => setTimeout(ok, 5))
+  await b.p.add([await jar('1.1.0', 'monmod', '2')], r.id)
+  const newest = (await b.p.get(r.id)).versions[0].id
+  assert.equal((await b.p.receive(out)).added, 0); assert.equal((await b.p.get(r.id)).versions[0].id, newest)
+  // Fichiers refusés, sans rien laisser derrière.
+  const bad = async (card, files) => { const f = join(a.root, `b${k++}.basalt`); await core.writeZip(f, [{ name: 'projet.json', data: Buffer.from(JSON.stringify(card)) }, ...files]); return f }, h = 'aaaaaaaaaaaa', g = 'bbbbbbbbbbbb'
+  await assert.rejects(b.p.receive(await jar('3')), /n'est pas un projet Basalt/)
+  await assert.rejects(b.p.receive(await bad({ format: 1, name: 'x', versions: [{ file: '../../x.jar' }] }, [])), /n'est pas un projet Basalt/)
+  await assert.rejects(b.p.receive(await bad({ format: 2, name: 'x', versions: [{ file: `versions/${h}/m.jar` }] }, [])), /Mets Basalt à jour/)
+  await assert.rejects(b.p.receive(await bad({ format: 1, name: 'x', versions: [{ file: `versions/${h}/m.jar` }, { file: `versions/${g}/m.jar` }] }, [{ name: `versions/${h}/m.jar`, path: await jar('1', 'un') }, { name: `versions/${g}/m.jar`, path: await jar('1', 'deux') }])), /contient un autre mod/)
+  await assert.rejects(a.p.share(id, [], out), /au moins une version/)
+  assert.equal((await b.p.list()).length, 1)
+})
+
 test('mes mods : projet, versions, installation, mise à jour et annulation', async () => {
   const root = await temp(), s = new core.Instances(root), p = new core.Projects(root, s, b => b), m = new core.Modrinth(root, s)
   const jar = async (name, files) => { const f = join(root, 'src', name); await core.writeZip(f, Object.entries(files).map(([name, d]) => ({ name, data: Buffer.from(typeof d === 'string' ? d : JSON.stringify(d)) }))); return f }

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { compareNumbers, fits, newer, rightLoader } from '../shared/ranges'
 import type { ContentItem, ContentUpdate, Instance, Loader, OwnProject, OwnVersion, ProjectVersion } from '../shared/types'
@@ -8,7 +9,7 @@ import type { Instances } from './instances'
 import { LOADER_NAMES } from './loaders'
 import type { Plan } from './modrinth'
 import { exists, lock, writeJson } from './net'
-import { readZip } from './zip'
+import { readZip, safeJoin, writeZip } from './zip'
 
 /** Les projets du joueur ont un identifiant « own:… », pour ne pas les confondre avec Modrinth ou CurseForge. */
 export const isOwn = (projectId: string | undefined) => !!projectId?.startsWith('own:')
@@ -16,6 +17,8 @@ export const isOwn = (projectId: string | undefined) => !!projectId?.startsWith(
 /** Bibliothèques courantes que Basalt sait installer depuis Modrinth. */
 export const LIBRARIES: Record<string, string> = { 'fabric-api': 'P7dR8mSH', fabric: 'P7dR8mSH', 'fabric-language-kotlin': 'Ha28R6CL', 'cloth-config': '9s6osm5g', cloth_config: '9s6osm5g', architectury: 'lhGA9TYQ' }
 
+/** Fiche d'un projet partagé. */
+interface Card { format: number; name: string; description: string; versions: { file: string; added: number }[] }
 interface Meta { modId: string; name: string; description: string; number: string; loaders: Loader[]; minecraft: string[]; needs: string[]; icon?: Buffer }
 
 const list = (v: unknown): string[] => typeof v === 'string' ? [v] : Array.isArray(v) ? v.filter(x => typeof x === 'string') : []
@@ -113,7 +116,7 @@ export class Projects {
   }
 
   /** Ajoute des fichiers .jar. Sans projet, chaque mod rejoint le sien, créé au besoin d'après sa fiche. */
-  async add(paths: string[], id?: string): Promise<{ id: string; added: number }> {
+  async add(paths: string[], id?: string, dates?: Map<string, number>): Promise<{ id: string; added: number }> {
     const jars = paths.filter(p => /\.jar$/i.test(p)), real = jars.filter(p => !/-(sources|javadoc|dev)\.jar$/i.test(p))
     if (!real.length) throw new Error('Choisis des fichiers .jar : ce sont eux qui contiennent les mods')
     // Tout est lu avant d'écrire : un fichier refusé n'en laisse pas la moitié.
@@ -122,24 +125,65 @@ export class Projects {
       const known = (await this.get(id)).modId ?? mods[0].meta.modId, other = mods.find(m => m.meta.modId !== known)
       if (other) throw new Error(`${basename(other.path)} contient un autre mod (${other.meta.name}). Crée-lui son propre projet.`)
     }
-    let last = id ?? ''
+    let last = id ?? '', added = 0
     for (const { path, meta, data } of mods) {
       const target = id ?? (await this.list()).find(p => p.modId === meta.modId)?.id ?? (await this.create(meta)).id
-      const v: OwnVersion = { id: createHash('sha1').update(data).digest('hex').slice(0, 12), number: meta.number, file: basename(path), loaders: meta.loaders, minecraft: meta.minecraft, needs: [...new Set(meta.needs.filter(n => n in LIBRARIES))], size: data.length, added: Date.now() }
+      const v: OwnVersion = { id: createHash('sha1').update(data).digest('hex').slice(0, 12), number: meta.number, file: basename(path), loaders: meta.loaders, minecraft: meta.minecraft, needs: [...new Set(meta.needs.filter(n => n in LIBRARIES))], size: data.length, added: Math.min(Date.now(), dates?.get(path) ?? Infinity) }
       last = target
       await this.change(target, async p => {
         p.modId ??= meta.modId
         p.description ||= meta.description.slice(0, 500)
-        await mkdir(join(this.dir(target), 'versions'), { recursive: true })
-        await writeFile(this.jar(target, v.id), data)
         // Même numéro, mêmes loaders, même Minecraft : c'est une nouvelle compilation, elle remplace l'ancienne.
         const key = (x: OwnVersion) => JSON.stringify([x.number, x.loaders, x.minecraft])
+        // Un projet reçu ne remplace pas une compilation plus récente.
+        if (dates && p.versions.some(x => x.id === v.id || (key(x) === key(v) && x.added >= v.added))) return
+        added++
+        await mkdir(join(this.dir(target), 'versions'), { recursive: true })
+        await writeFile(this.jar(target, v.id), data)
         for (const old of p.versions.filter(x => x.id !== v.id && key(x) === key(v))) await rm(this.jar(target, old.id), { force: true })
         p.versions = [v, ...p.versions.filter(x => x.id !== v.id && key(x) !== key(v))].sort((a, b) => compareNumbers(b.number, a.number) || b.added - a.added)
       })
       if (meta.icon && !(await this.get(target)).icon) await this.setIcon(target, meta.icon).catch(() => {})
     }
-    return { id: last, added: mods.length }
+    return { id: last, added }
+  }
+
+  /** Écrit un fichier .basalt : la fiche du projet, son icône et les versions choisies. */
+  async share(id: string, versions: string[], out: string): Promise<void> {
+    const p = await this.get(id), chosen = p.versions.filter(v => versions.includes(v.id))
+    if (!chosen.length) throw new Error('Choisis au moins une version à partager')
+    const card: Card = { format: 1, name: p.name, description: p.description, versions: chosen.map(v => ({ file: `versions/${v.id}/${v.file}`, added: v.added })) }
+    await writeZip(out, [{ name: 'projet.json', data: Buffer.from(JSON.stringify(card)) }, ...(p.icon ? [{ name: 'icon.png', path: this.iconPath(id) }] : []), ...chosen.map((v, n) => ({ name: card.versions[n].file, path: this.jar(id, v.id) }))])
+  }
+
+  /** Fiche d'un fichier .basalt, sans rien installer. */
+  async peek(path: string): Promise<Card> {
+    let raw = ''
+    await readZip(path, n => n === 'projet.json' ? b => { raw = b.toString('utf8') } : null).catch(() => {})
+    try {
+      const c = JSON.parse(raw), versions = (c.versions as Card['versions']).map(v => ({ file: String(v.file), added: Number(v.added) || Date.now() })).filter(v => /^versions\/[0-9a-f]{12}\/[^/\\]+\.jar$/i.test(v.file))
+      if (!versions.length) throw new Error()
+      if (c.format > 1) throw new RangeError()
+      return { format: 1, name: String(c.name).trim().slice(0, 60) || 'Mod', description: String(c.description ?? '').slice(0, 500), versions }
+    } catch (e) { throw new Error(e instanceof RangeError ? 'Ce projet vient d\'une version plus récente de Basalt. Mets Basalt à jour.' : `${basename(path)} n'est pas un projet Basalt`) }
+  }
+
+  /** Ajoute un projet partagé. S'il est déjà là, seules ses nouvelles versions arrivent. */
+  async receive(path: string): Promise<{ id: string; added: number }> {
+    const card = await this.peek(path), dir = await mkdtemp(join(tmpdir(), 'basalt-')), jars = new Map(card.versions.map(v => [safeJoin(dir, v.file), v.added])), names = new Set(card.versions.map(v => v.file))
+    let icon: Buffer | undefined, created: string | undefined
+    try {
+      await readZip(path, n => names.has(n) ? safeJoin(dir, n) : n === 'icon.png' ? b => { icon = b } : null)
+      const paths: string[] = []
+      for (const j of jars.keys()) if (await exists(j)) paths.push(j)
+      if (!paths.length) throw new Error(`${basename(path)} n'est pas un projet Basalt`)
+      // On se fie au mod lui-même, pas à ce qu'annonce la fiche.
+      const { modId } = await modMeta(paths[0]), known = (await this.list()).find(p => p.modId === modId)
+      const id = known?.id ?? (created = (await this.create(card)).id)
+      if (created && icon) await this.setIcon(id, icon).catch(() => {})
+      return await this.add(paths, id, jars)
+    } catch (e) { if (created) await this.remove(created); throw e }
+    finally { await rm(dir, { recursive: true, force: true, maxRetries: 3 }) }
   }
 
   async setIcon(id: string, image: Buffer): Promise<void> {

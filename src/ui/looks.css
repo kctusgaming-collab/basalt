@@ -120,3 +120,4 @@ dialog:has(.hex-editor) { width: 560px } .hex-editor { display: grid; gap: 18px 
 .hex-borders { display: flex; flex-wrap: wrap; align-items: center; gap: 10px } .hex-borders :is(button:not(.none), label) { width: 34px; min-height: 0; height: 34px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px #0003 } .hex-borders label { position: relative; overflow: hidden; background: conic-gradient(#e5484d, #f0cd45, #62b96b, #62c9d1, #6a7cf0, #d06ad0, #e5484d) }
 .hex-borders input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer } .hex-borders :is([aria-pressed=true], [data-on], label:focus-within) { outline: 3px solid var(--text); outline-offset: 2px }
 .hex-editor .actions button[aria-pressed=true] { background: var(--accent); color: var(--ink) }
+dialog .actions.end { align-items: center } .actions.end .note { margin: 0 }

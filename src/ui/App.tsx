@@ -12,7 +12,7 @@ import { api, on, translated } from './lib'
 import { Logo } from './Logo'
 import { Atelier, LookPicker, Orgues, Panorama } from './Looks'
 import { NewsScreen, unread } from './News'
-import { ProjectsPage } from './Projects'
+import { ProjectsPage, receivedText } from './Projects'
 import { ShotsPage } from './Shots'
 import { SkinsPage } from './Skins'
 import { ReportDialog, StoragePanel } from './Support'
@@ -46,6 +46,16 @@ export function App() {
   const onSkins = view.page === 'skins'
   const instanceId = view.page === 'instance' ? view.id : undefined, dropId = instanceId ?? managing
   useEffect(() => { if (instanceId) pick(instanceId) }, [instanceId])
+  // Reçoit des mods ou des projets partagés, et montre le dernier arrivé.
+  const receive = useCallback((paths: string[], into?: string) => run(async () => {
+    const r = await api.addToProject(into, paths)
+    if (!r) return
+    setView(v => v.page === 'projects' && v.open === r.id ? v : { page: 'projects', open: r.id })
+    say(receivedText(r.added))
+  }), [run, say])
+  const incoming = state?.incoming
+  useEffect(() => { if (incoming) void receive([incoming]) }, [incoming, receive])
+
   useEffect(() => {
     const files = (e: DragEvent) => e.dataTransfer?.types.includes('Files')
     const over = (e: DragEvent) => { if (files(e)) { e.preventDefault(); setDropping(true) } }
@@ -54,13 +64,15 @@ export function App() {
       if (!files(e)) return
       e.preventDefault(); setDropping(false)
       const paths = [...e.dataTransfer!.files].map(window.basaltPath).filter(Boolean)
-      if (paths.length && onSkins) void run(async () => { try { await api.addSkins(paths) } finally { setSkinsAdded(n => n + 1) } })
-      else if (paths.length && onProjects) void run(async () => { const r = await api.addToProject(project, paths); if (r) { setView(v => v.page === 'projects' && v.open === r.id ? v : { page: 'projects', open: r.id }); say(r.added > 1 ? fr`${r.added} fichiers ajoutés` : fr`Fichier ajouté`) } })
+      const isShared = (p: string) => /\.basalt$/i.test(p)
+      if (paths.some(isShared)) void receive(paths.filter(p => isShared(p) || (onProjects && /\.jar$/i.test(p))))
+      else if (paths.length && onSkins) void run(async () => { try { await api.addSkins(paths) } finally { setSkinsAdded(n => n + 1) } })
+      else if (paths.length && onProjects) void receive(paths, project)
       else if (paths.length) void run(async () => { const i = await api.importFiles(paths, dropId); if (i && i.id !== managing) setView({ page: 'instance', id: i.id }); else say(paths.length > 1 ? fr`${paths.length} fichiers ajoutés` : fr`Fichier ajouté`) })
     }
     addEventListener('dragover', over); addEventListener('dragleave', leave); addEventListener('drop', drop)
     return () => { removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop) }
-  }, [dropId, managing, onProjects, project, onSkins, run, say])
+  }, [dropId, managing, onProjects, project, onSkins, run, say, receive])
 
   const version = state?.version
   useEffect(() => { const seen = state?.settings.seen; if (version && unread(version, seen)) setNews({ seen }) }, [version])

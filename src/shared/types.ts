@@ -164,6 +164,8 @@ export interface Settings {
 export interface AccountInfo { name: string; uuid: string }
 export interface AppState {
   projects: OwnProject[]
+  /** Projet partagé que le joueur vient d'ouvrir depuis son ordinateur. */
+  incoming?: string
   instances: Instance[]
   running: string[]
   settings: Settings
@@ -233,6 +235,8 @@ export interface Api {
   /** Ajoute des .jar. Sans chemins, ouvre le choix de fichiers ; sans projet, chaque mod rejoint le sien. Null si le joueur annule. */
   addToProject(id?: string, paths?: string[]): Promise<{ id: string; added: number } | null>
   updateProject(id: string, o: { name?: string; description?: string }): Promise<void>
+  /** Enregistre un fichier .basalt à envoyer à un autre joueur. Faux si annulé. */
+  shareProject(id: string, versions: string[]): Promise<boolean>
   chooseProjectIcon(id: string): Promise<void>
   removeProject(id: string): Promise<void>
   removeProjectVersion(id: string, versionId: string): Promise<void>

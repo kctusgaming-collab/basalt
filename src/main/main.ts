@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
-import { join, parse } from 'node:path'
+import { isAbsolute, join, parse } from 'node:path'
 import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, mergeArt, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang } from '../shared/i18n'
 import { openOfficial } from './official'
@@ -51,7 +51,7 @@ const tasks = new Map<string, Task>()
 
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
-  instances: await instances.list(), projects: await projects.list(), running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
+  instances: await instances.list(), projects: await projects.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
   account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
@@ -179,6 +179,9 @@ async function setIcon(id: string, path: string): Promise<void> {
   await writeFile(join(instances.path(id), 'icon.png'), png)
   await instances.update(id, i => { i.icon = `basalt://app/icon/${id}?v=${Date.now()}` })
 }
+
+let incoming: string | undefined
+const sharedFile = (args: string[]) => args.find(a => /\.basalt$/i.test(a) && isAbsolute(a))
 
 const api: Api = {
   state,
@@ -379,12 +382,34 @@ const api: Api = {
   },
   async createProject(o) { const { id } = await projects.create(o); push(); return id },
   async addToProject(id, paths) {
+    if (incoming && paths?.includes(incoming)) { incoming = undefined; push() }
     if (!paths) {
-      const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Mods', extensions: ['jar'] }] })
+      const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Mods', extensions: id ? ['jar'] : ['jar', 'basalt'] }] })
       if (r.canceled) return null
       paths = r.filePaths
     }
-    try { return await projects.add(paths, id) } finally { push() }
+    const shared = paths.filter(p => /\.basalt$/i.test(p)), jars = paths.filter(p => !shared.includes(p))
+    let last: { id: string; added: number } | null = null
+    try {
+      for (const path of shared) {
+        const { name, versions: { length: n } } = await projects.peek(path)
+        const r = await dialog.showMessageBox(win!, {
+          type: 'question', buttons: [fr`Annuler`, fr`Ajouter le projet`], defaultId: 1, cancelId: 0,
+          message: fr`Ajouter « ${name} » à tes mods ?`, detail: `${n > 1 ? fr`Ce projet contient ${n} versions.` : fr`Ce projet contient 1 version.`} ${fr`Un mod est un programme : accepte seulement ceux des personnes en qui tu as confiance.`}`,
+        })
+        if (r.response === 1) last = await projects.receive(path)
+      }
+      if (jars.length || !shared.length) last = await projects.add(jars, id)
+      return last
+    } finally { push() }
+  },
+  async shareProject(id, versions) {
+    const { name } = await projects.get(id)
+    const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('downloads'), `${name.replace(/[\\/:*?"<>|]/g, '-')}.basalt`), filters: [{ name: fr`Projet Basalt`, extensions: ['basalt'] }] })
+    if (r.canceled || !r.filePath) return false
+    await projects.share(id, versions, r.filePath)
+    shell.showItemInFolder(r.filePath)
+    return true
   },
   async updateProject(id, o) { await projects.update(id, o); push() },
   async chooseProjectIcon(id) {
@@ -606,7 +631,10 @@ else {
   process.on('uncaughtException', e => { note(`erreur : ${e.stack ?? e}`); dialog.showErrorBox(fr`Basalt a rencontré une erreur`, String(e.message ?? e)) })
   process.on('unhandledRejection', e => note(`erreur : ${(e as Error)?.stack ?? e}`))
   app.on('child-process-gone', (_e, d) => note(`processus ${d.type} arrêté : ${d.reason} ${d.exitCode}`))
-  app.on('second-instance', () => { win?.show(); win?.focus() })
+  // Double-clic sur un projet partagé : Windows le donne au démarrage, Mac par un événement.
+  incoming = sharedFile(process.argv)
+  app.on('open-file', (e, path) => { e.preventDefault(); incoming = sharedFile([path]); if (win) { win.show(); push() } })
+  app.on('second-instance', (_e, argv) => { incoming = sharedFile(argv) ?? incoming; win?.show(); win?.focus(); push() })
   // Mac : un clic sur l'icône du Dock ramène la fenêtre cachée.
   app.on('activate', () => { if (win && !win.isDestroyed()) win.show() })
   app.on('before-quit', () => { quitting = true })

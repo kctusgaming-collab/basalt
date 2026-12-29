@@ -4,6 +4,8 @@ directories: { output: release }
 files: ['dist/main/**', 'dist/ui/**', package.json]
 artifactName: 'Basalt-${version}-${os}-${arch}.${ext}'
 electronLanguages: [fr, en, en-US]
+# Un double-clic sur un projet partagé l'ouvre dans Basalt.
+fileAssociations: [{ ext: basalt, name: Projet Basalt, description: Projet Basalt, role: Editor }]
 mac:
   category: public.app-category.games
   # Un seul fichier pour les puces Apple et Intel : impossible de se tromper.
