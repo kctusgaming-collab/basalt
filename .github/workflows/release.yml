@@ -6,6 +6,8 @@ on:
   workflow_dispatch:
     inputs:
       publish: { description: Publier cette version pour tout le monde, type: boolean, default: false }
+      quick: { description: Sans les longs essais (lancement du jeu et mise à jour), type: boolean, default: false }
+      mac: { description: Machine Mac, type: choice, options: [macos-latest, macos-15-intel], default: macos-latest }
 
 permissions:
   contents: read
@@ -16,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, target: mac, app: release/mac-universal/Basalt.app/Contents/MacOS/Basalt }
+          - { os: "${{ inputs.mac || 'macos-latest' }}", target: mac, app: release/mac-universal/Basalt.app/Contents/MacOS/Basalt }
           - { os: windows-latest, target: win, app: release/win-unpacked/Basalt.exe }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -33,11 +35,13 @@ jobs:
           codesign --verify --deep --strict --verbose=2 release/mac-universal/Basalt.app
           lipo release/mac-universal/Basalt.app/Contents/MacOS/Basalt -verify_arch arm64 x86_64
       - name: Démarrer Minecraft avec l'application construite
+        if: ${{ !inputs.quick }}
         run: npm run smoke -- ${{ matrix.app }}
       - name: Se mettre à jour tout seul
+        if: ${{ !inputs.quick }}
         run: node tests/update.mjs
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && !inputs.quick }}
         with: { name: "essai-${{ matrix.target }}", path: smoke/, retention-days: 7 }
       - uses: actions/upload-artifact@v4
         with:
