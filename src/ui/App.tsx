@@ -1,0 +1,188 @@
+import { Compass, House, LayoutGrid, Settings as Gear, UserRound, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task } from '../shared/types'
+import { Emblem } from './Columns'
+import { Dialog, loaderName, LOADERS, type Run, type Shared, type View } from './common'
+import { Discover } from './Discover'
+import { Home, Library } from './Home'
+import { InstancePage, Memory } from './Instance'
+import { api, on } from './lib'
+
+export function App() {
+  const [state, setState] = useState<AppState | null>(null)
+  const [view, setView] = useState<View>({ page: 'home' })
+  const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [demoFor, setDemoFor] = useState<Instance | null>(null)
+  const [signIn, setSignIn] = useState(false)
+  const [dropping, setDropping] = useState(false)
+
+  useEffect(() => { void api.state().then(setState); return on('state', setState) }, [])
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.error ? 9000 : 4000); return () => clearTimeout(t) }, [toast])
+  useEffect(() => { if (state) document.documentElement.dataset.accent = state.settings.accent }, [state?.settings.accent])
+  const run = useCallback<Run>(async fn => {
+    try { await fn(); return true } catch (e) { setToast({ text: (e as Error).message, error: true }); return false }
+  }, [])
+  const say = useCallback((text: string) => setToast({ text, error: false }), [])
+
+  const instanceId = view.page === 'instance' ? view.id : undefined
+  useEffect(() => {
+    const files = (e: DragEvent) => e.dataTransfer?.types.includes('Files')
+    const over = (e: DragEvent) => { if (files(e)) { e.preventDefault(); setDropping(true) } }
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) setDropping(false) }
+    const drop = (e: DragEvent) => {
+      if (!files(e)) return
+      e.preventDefault(); setDropping(false)
+      const paths = [...e.dataTransfer!.files].map(window.basaltPath).filter(Boolean)
+      if (paths.length) void run(async () => { const i = await api.importFiles(paths, instanceId); if (i) setView({ page: 'instance', id: i.id }); else say(paths.length > 1 ? `${paths.length} fichiers ajoutés` : 'Fichier ajouté') })
+    }
+    addEventListener('dragover', over); addEventListener('dragleave', leave); addEventListener('drop', drop)
+    return () => { removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop) }
+  }, [instanceId, run, say])
+
+  if (!state) return null
+  const start = (i: Instance, demo: boolean, world?: string) => {
+    if (state.settings.openLogs) setView({ page: 'instance', id: i.id, tab: 'logs' })
+    void run(() => api.play(i.id, demo, world))
+  }
+  const play = (i: Instance, world?: string) => state.account ? start(i, false, world) : setDemoFor(i)
+  const shared: Shared = { state, go: setView, run, play, say }
+  const current = state.instances.find(i => i.id === instanceId)
+  const onCreate = () => setCreating(true)
+  const nav = (page: 'home' | 'library' | 'discover' | 'settings', label: string, icon: ReactNode) =>
+    <button className="nav" aria-current={view.page === page ? 'page' : undefined} onClick={() => setView({ page })}>{icon}{label}</button>
+
+  return (
+    <div className="app" data-platform={state.platform}>
+      <header className="titlebar"><span>Basalt</span></header>
+      <aside className="side">
+        <nav>
+          {nav('home', 'Accueil', <House />)}
+          {nav('library', 'Bibliothèque', <LayoutGrid />)}
+          {nav('discover', 'Découvrir', <Compass />)}
+          {nav('settings', 'Réglages', <Gear />)}
+        </nav>
+        <div className="side-list">
+          {state.instances.map(i =>
+            <button key={i.id} className="nav" aria-current={current?.id === i.id ? 'page' : undefined} onClick={() => setView({ page: 'instance', id: i.id })}>
+              <Emblem inst={i} size={24} /><span className="clip">{i.name}</span>{state.running.includes(i.id) && <i className="live" title="En cours" />}
+            </button>)}
+        </div>
+        {state.update && !state.tasks.some(t => t.status === 'running' && t.title.startsWith('Mise à jour vers')) && <div className="update" role="status">
+          <strong>Basalt {state.update.version} est disponible</strong>
+          <button className="primary" onClick={() => run(api.updateApp)}>Mettre à jour</button>
+          <button className="link" onClick={() => { const { page } = state.update!; void run(() => api.openExternal(page)) }}>Voir les nouveautés</button></div>}
+        <Tasks tasks={state.tasks} />
+        {state.account
+          ? <div className="account"><UserRound /><span className="clip">{state.account.name}</span><button className="link" onClick={() => run(api.logout)}>Déconnecter</button></div>
+          : <button className="account" onClick={() => setSignIn(true)}><UserRound />Connecter un compte</button>}
+      </aside>
+      <main key={view.page === 'instance' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}` : view.page}>
+        {view.page === 'home' && <Home {...shared} onCreate={onCreate} />}
+        {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} />}
+        {view.page === 'settings' && <SettingsPage {...shared} />}
+        {view.page === 'instance' && current && <InstancePage {...shared} inst={current} view={view} />}
+        {(view.page === 'library' || (view.page === 'instance' && !current)) && <Library {...shared} onCreate={onCreate} />}
+      </main>
+      {creating && <CreateDialog run={run} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
+      {signIn && <SignIn state={state} close={() => setSignIn(false)} />}
+      {demoFor && <Dialog title="Aucun compte connecté" close={() => setDemoFor(null)}>
+        <p>Connecte un compte Microsoft qui possède Minecraft pour jouer normalement. Sans compte, tu peux lancer la démo officielle de Minecraft, limitée dans le temps.</p>
+        <div className="actions end">
+          <button onClick={() => { const i = demoFor; setDemoFor(null); start(i, true) }}>Lancer la démo</button>
+          <button className="primary" onClick={() => { setDemoFor(null); setSignIn(true) }}>Connecter un compte</button>
+        </div>
+      </Dialog>}
+      {dropping && <div className="dropzone"><p>{current ? <>Dépose pour ajouter à <strong>{current.name}</strong></> : 'Dépose un modpack .mrpack'}</p></div>}
+      {toast && <div className="toast" data-error={toast.error || undefined} role={toast.error ? 'alert' : 'status'}><span>{toast.text}</span><button className="icon" aria-label="Fermer" onClick={() => setToast(null)}><X /></button></div>}
+    </div>
+  )
+}
+
+function Tasks({ tasks }: { tasks: Task[] }) {
+  if (!tasks.length) return null
+  return <div className="tasks" aria-live="polite">{tasks.map(t =>
+    <div key={t.id} className="task" data-status={t.status}>
+      <div className="task-head"><span className="clip">{t.title}</span>
+        {t.status === 'error' && <button className="icon" aria-label="Fermer" onClick={() => api.dismissTask(t.id)}><X /></button>}</div>
+      <small>{t.status === 'error' ? t.error : t.status === 'done' ? 'Terminé' : `${t.step}${t.total > 1 ? ` ${t.done}/${t.total}` : ''}`}</small>
+      {t.status === 'running' && <progress value={t.total ? t.done / t.total : undefined} />}
+    </div>)}</div>
+}
+
+function CreateDialog({ run, close, done }: { run: Run; close: () => void; done: (i: Instance) => void }) {
+  const [versions, setVersions] = useState<GameVersion[]>([])
+  const [snapshots, setSnapshots] = useState(false)
+  const [name, setName] = useState('')
+  const [mc, setMc] = useState('')
+  const [loader, setLoader] = useState<Loader>('fabric')
+  const [builds, setBuilds] = useState<LoaderVersion[] | null>(null)
+  const [build, setBuild] = useState('')
+  const [loadError, setLoadError] = useState('')
+  useEffect(() => {
+    setBuilds(null); setBuild(''); setLoadError('')
+    if (!mc || loader === 'vanilla') return
+    let alive = true
+    api.loaderVersions(loader, mc).then(b => { if (alive) setBuilds(b) }, e => { if (alive) setLoadError(e instanceof Error ? e.message : String(e)) })
+    return () => { alive = false }
+  }, [mc, loader])
+  const best = builds?.find(b => b.recommended) ?? builds?.[0]
+  const missing = loader !== 'vanilla' && builds?.length === 0
+  useEffect(() => { void run(async () => { const v = await api.gameVersions(); setVersions(v); setMc(v.find(x => x.type === 'release')!.id) }) }, [run])
+  const shown = versions.filter(v => snapshots ? v.type === 'release' || v.type === 'snapshot' : v.type === 'release')
+  const submit = (e: FormEvent) => { e.preventDefault(); void run(async () => done(await api.createInstance({ name, mcVersion: mc, loader, loaderVersion: build || best?.version }))) }
+  return <Dialog title="Nouvelle instance" close={close}><form onSubmit={submit}>
+    <label>Nom<input autoFocus value={name} maxLength={60} placeholder={mc && `Minecraft ${mc}`} onChange={e => setName(e.target.value)} /></label>
+    <label>Version de Minecraft<select value={mc} onChange={e => setMc(e.target.value)}>{shown.map(v => <option key={v.id}>{v.id}</option>)}</select></label>
+    <label className="check"><input type="checkbox" checked={snapshots} onChange={e => setSnapshots(e.target.checked)} />Afficher les snapshots</label>
+    <fieldset><legend>Mods</legend><div className="segments">
+      {LOADERS.map(([l, label]) => <label key={l}><input type="radio" name="loader" checked={loader === l} onChange={() => setLoader(l)} />{label}</label>)}</div></fieldset>
+    {loadError ? <p className="error" role="alert">{loadError}</p> : missing ? <p className="error" role="alert">{loaderName({ loader })} n'est pas disponible pour Minecraft {mc}.</p>
+      : loader !== 'vanilla' && <label>Version de {loaderName({ loader })}<select disabled={!builds} value={build} onChange={e => setBuild(e.target.value)}><option value="">{best ? `${best.version} (${best.recommended ? 'recommandée' : 'la plus récente'})` : 'Chargement…'}</option>{builds?.filter(b => b !== best).slice(0, 80).map(b => <option key={b.version}>{b.version}</option>)}</select></label>}
+    {loader === 'forge' && !missing && <small>Forge vit des publicités de son site, que Basalt ne montre pas. <button type="button" className="link" onClick={() => run(() => api.openExternal('https://www.patreon.com/LexManos'))}>Soutenir Forge</button></small>}
+    <div className="actions end"><button className="primary" disabled={!mc || missing || (loader !== 'vanilla' && !builds)}>Créer l'instance</button></div>
+  </form></Dialog>
+}
+
+const ACCENTS: [Settings['accent'], string][] = [['soufre', 'Soufre'], ['lichen', 'Lichen'], ['lagon', 'Lagon'], ['braise', 'Braise'], ['lilas', 'Lilas']]
+const THEMES: [Settings['theme'], string][] = [['system', 'Comme le système'], ['dark', 'Sombre'], ['light', 'Clair']]
+
+function SettingsPage({ state, run, say }: Shared) {
+  const [checking, setChecking] = useState(false)
+  const check = async () => { setChecking(true); await run(async () => { if (!await api.checkApp()) say('Basalt est à jour') }); setChecking(false) }
+  const s = state.settings
+  const [memory, setMemory] = useState(s.defaultMemoryMb)
+  const save = (p: Partial<Settings>) => run(() => api.saveSettings(p))
+  useEffect(() => { if (memory === s.defaultMemoryMb) return; const t = setTimeout(() => save({ defaultMemoryMb: memory }), 400); return () => clearTimeout(t) }, [memory])
+  return <><div className="head"><h1>Réglages</h1></div>
+    <div className="settings">
+      <fieldset><legend>Thème</legend><div className="segments three">{THEMES.map(([k, l]) => <label key={k}><input type="radio" name="theme" checked={s.theme === k} onChange={() => save({ theme: k })} />{l}</label>)}</div></fieldset>
+      <fieldset><legend>Couleur</legend><div className="swatches">{ACCENTS.map(([k, l]) => <label key={k} data-accent={k}><input type="radio" name="accent" checked={s.accent === k} onChange={() => save({ accent: k })} /><span />{l}</label>)}</div></fieldset>
+      <fieldset><legend>Taille de l'interface</legend><div className="segments four">{[0.9, 1, 1.1, 1.25].map(z => <label key={z}><input type="radio" name="zoom" checked={s.zoom === z} onChange={() => save({ zoom: z })} />{Math.round(z * 100)} %</label>)}</div></fieldset>
+      <label className="line"><span>Masquer Basalt pendant le jeu<small>La fenêtre revient quand tu fermes Minecraft.</small></span><input type="checkbox" className="switch" checked={s.hideOnLaunch} onChange={e => save({ hideOnLaunch: e.target.checked })} /></label>
+      <label className="line"><span>Ouvrir le journal au lancement<small>Pour suivre ce que Minecraft écrit pendant qu'il démarre.</small></span><input type="checkbox" className="switch" checked={s.openLogs} onChange={e => save({ openLogs: e.target.checked })} /></label>
+      <label className="line"><span>Reprendre mes réglages Minecraft<small>Les nouvelles instances gardent tes touches, ton volume et ta langue.</small></span><input type="checkbox" className="switch" checked={s.copyOptions} onChange={e => save({ copyOptions: e.target.checked })} /></label>
+      <Memory value={memory} max={state.totalMemoryMb} onChange={setMemory} />
+      <small>Cette mémoire s'applique aux nouvelles instances.</small>
+    </div>
+    <p className="note">Basalt {state.version}. <button className="link" disabled={checking} onClick={check}>{checking ? 'Vérification…' : 'Chercher une mise à jour'}</button><br />Données : <code>{state.dataDir}</code> <button className="link" onClick={() => run(() => api.openDataFolder())}>Ouvrir le dossier</button><br />Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.</p></>
+}
+
+function SignIn({ state, close }: { state: AppState; close: () => void }) {
+  const [step, setStep] = useState<'start' | 'waiting'>('start')
+  const [error, setError] = useState('')
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false; void api.cancelLogin() } }, [])
+  const start = () => {
+    setError(''); setStep('waiting')
+    api.login().then(() => alive.current && close(), e => { if (alive.current) { setError(e.message); setStep('start') } })
+  }
+  return <Dialog title="Connexion Microsoft" close={close}>
+    {!state.canLogin ? <p>La connexion n'est pas encore activée dans cette version de Basalt. En attendant, tu peux lancer la démo de Minecraft.</p>
+      : step === 'waiting' ? <><p>Choisis ton compte dans le navigateur. Basalt se connectera tout seul.</p>
+        <div className="actions end"><button onClick={() => api.reopenLogin()}>Rouvrir la page</button></div></>
+      : <><p>Connecte le compte Microsoft avec lequel tu as acheté Minecraft. Ton mot de passe reste chez Microsoft.</p>
+        {error && <p role="alert" className="error">{error}</p>}
+        <div className="actions end"><button className="primary" onClick={start}>{error ? 'Réessayer' : 'Se connecter avec Microsoft'}</button></div></>}
+  </Dialog>
+}

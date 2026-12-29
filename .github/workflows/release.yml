@@ -1,0 +1,75 @@
+name: Versions Mac et Windows
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      publish: { description: Publier cette version pour tout le monde, type: boolean, default: false }
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: mac, app: release/mac-universal/Basalt.app/Contents/MacOS/Basalt }
+          - { os: windows-latest, target: win, app: release/win-unpacked/Basalt.exe }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist:${{ matrix.target }}
+      - name: Vérifier la signature locale
+        if: matrix.target == 'mac'
+        run: |
+          codesign --verify --deep --strict --verbose=2 release/mac-universal/Basalt.app
+          lipo release/mac-universal/Basalt.app/Contents/MacOS/Basalt -verify_arch arm64 x86_64
+      - name: Démarrer Minecraft avec l'application construite
+        run: npm run smoke -- ${{ matrix.app }}
+      - name: Se mettre à jour tout seul
+        run: node tests/update.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "essai-${{ matrix.target }}", path: smoke/, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Basalt-${{ matrix.target }}
+          path: |
+            release/*.dmg
+            release/*.exe
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: matrix.target == 'mac'
+        with: { name: Basalt-maj-mac, path: release/*.zip, if-no-files-found: error, retention-days: 7 }
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { pattern: Basalt-*, merge-multiple: true, path: files }
+      # La version existe déjà si elle a été créée depuis le site de GitHub.
+      - run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then echo "Le tag $GITHUB_REF_NAME ne correspond pas à package.json ($TAG)"; exit 1; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$GITHUB_REF_TYPE" != tag ]; then echo "$TAG est déjà publiée : change le numéro dans package.json"; exit 1; fi
+            gh release upload "$TAG" files/* --clobber
+          else
+            gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "Basalt $TAG" --generate-notes
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

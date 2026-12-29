@@ -1,0 +1,21 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { Api, Events } from '../shared/types'
+
+const METHODS: (keyof Api)[] = ['state', 'gameVersions', 'loaderVersions', 'createInstance', 'updateInstance', 'deleteInstance', 'openFolder', 'openDataFolder', 'checkApp', 'updateApp', 'play', 'stop', 'logs',
+  'search', 'installProject', 'installModpack', 'importMrpack', 'toggleContent', 'removeContent', 'saveSettings', 'login', 'reopenLogin', 'cancelLogin', 'logout', 'openExternal', 'dismissTask',
+  'duplicateInstance', 'chooseIcon', 'clearIcon', 'exportPack', 'importFiles', 'worlds', 'backupWorld', 'restoreBackup', 'deleteWorld', 'screenshots', 'screenshot',
+  'checkUpdates', 'applyUpdates', 'project', 'projectVersions', 'dismissCrash']
+contextBridge.exposeInMainWorld('basaltPath', (f: File) => webUtils.getPathForFile(f))
+
+contextBridge.exposeInMainWorld('basalt', Object.fromEntries(METHODS.map(m => [m, async (...args: unknown[]) => {
+  // Les erreurs passent en valeur : Electron ajouterait sinon un préfixe technique au message.
+  const r = await ipcRenderer.invoke('api', m, args)
+  if ('error' in r) throw new Error(r.error)
+  return r.value
+}])))
+contextBridge.exposeInMainWorld('basaltOn', (name: keyof Events, fn: (data: unknown) => void) => {
+  if (!['state', 'log'].includes(name)) return () => {}
+  const h = (_: unknown, data: unknown) => fn(data)
+  ipcRenderer.on(name, h)
+  return () => { ipcRenderer.off(name, h) }
+})

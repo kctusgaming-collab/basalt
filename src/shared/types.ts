@@ -1,0 +1,182 @@
+export type Loader = 'vanilla' | 'fabric' | 'forge' | 'neoforge'
+export interface LoaderVersion { version: string; recommended: boolean }
+export type ContentKind = 'mod' | 'resourcepack' | 'shader'
+export type ProjectKind = ContentKind | 'modpack'
+
+export interface ContentItem {
+  /** Nom du fichier sans le suffixe « .disabled ». */
+  file: string
+  kind: ContentKind
+  enabled: boolean
+  title: string
+  icon?: string
+  projectId?: string
+  versionId?: string
+  versionName?: string
+}
+
+export interface Instance {
+  id: string
+  name: string
+  mcVersion: string
+  loader: Loader
+  loaderVersion?: string
+  memoryMb: number
+  jvmArgs: string
+  created: number
+  lastPlayed?: number
+  playSeconds: number
+  content: ContentItem[]
+  /** Adresse de l'icône : Modrinth, ou image choisie par le joueur. */
+  icon?: string
+  /** Taille de la fenêtre du jeu ; absente = celle de Minecraft. */
+  width?: number
+  height?: number
+  fullscreen?: boolean
+  /** Serveur rejoint dès l'ouverture du jeu, « adresse » ou « adresse:port ». */
+  server?: string
+  /** Sauvegarde les mondes modifiés avant chaque partie. */
+  autoBackup?: boolean
+}
+
+export interface World { folder: string; name: string; modified: number; icon?: string }
+export interface Backup { file: string; world: string; created: number; size: number; auto: boolean }
+export interface Screenshot { file: string; taken: number; url: string }
+export interface ContentUpdate { kind: ContentKind; file: string; title: string; from: string; to: string; versionId: string }
+export interface Diagnosis { title: string; details: string[] }
+
+export interface GameVersion { id: string; type: string; releaseTime: string }
+
+export interface SearchHit {
+  project_id: string
+  slug: string
+  title: string
+  description: string
+  author: string
+  icon_url?: string
+  downloads: number
+  follows: number
+  categories: string[]
+}
+export interface Project {
+  id: string
+  slug: string
+  title: string
+  description: string
+  body: string
+  icon_url?: string
+  downloads: number
+  followers: number
+  updated: string
+  categories: string[]
+  license?: { id: string; name: string }
+  gallery: { url: string; title?: string; featured: boolean }[]
+  source_url?: string
+  issues_url?: string
+  wiki_url?: string
+  discord_url?: string
+}
+export interface ProjectVersion { id: string; name: string; number: string; type: 'release' | 'beta' | 'alpha'; date: string; gameVersions: string[]; loaders: string[] }
+export interface SearchResult { hits: SearchHit[]; total: number }
+export interface SearchQuery {
+  kind: ProjectKind
+  query: string
+  mcVersion?: string
+  loader?: Loader
+  category?: string
+  sort: 'relevance' | 'downloads' | 'newest' | 'updated'
+  offset: number
+}
+
+export interface Task {
+  id: string
+  title: string
+  step: string
+  done: number
+  total: number
+  status: 'running' | 'done' | 'error'
+  error?: string
+  instanceId?: string
+}
+
+export interface Settings {
+  defaultMemoryMb: number
+  theme: 'system' | 'dark' | 'light'
+  accent: 'soufre' | 'lichen' | 'lagon' | 'braise' | 'lilas'
+  hideOnLaunch: boolean
+  /** Ouvre le journal de l'instance quand on la lance. */
+  openLogs: boolean
+  /** Reprend touches, son et langue de Minecraft dans les nouvelles instances. */
+  copyOptions: boolean
+  zoom: number
+}
+export interface AccountInfo { name: string; uuid: string }
+export interface AppState {
+  instances: Instance[]
+  running: string[]
+  settings: Settings
+  account: AccountInfo | null
+  /** Faux tant que Basalt n'a pas son identifiant Azure. */
+  canLogin: boolean
+  tasks: Task[]
+  /** Nouvelle version de Basalt, si elle existe. */
+  update: { version: string; page: string } | null
+  /** Dernier plantage de chaque instance, avec son explication. */
+  crashes: Record<string, Diagnosis>
+  totalMemoryMb: number
+  dataDir: string
+  version: string
+  platform: string
+}
+
+export interface Api {
+  state(): Promise<AppState>
+  gameVersions(): Promise<GameVersion[]>
+  createInstance(o: { name: string; mcVersion: string; loader: Loader; loaderVersion?: string }): Promise<Instance>
+  loaderVersions(loader: Loader, mcVersion: string): Promise<LoaderVersion[]>
+  updateInstance(id: string, patch: Partial<Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'width' | 'height' | 'fullscreen' | 'server' | 'autoBackup' | 'loaderVersion'>>): Promise<Instance>
+  deleteInstance(id: string): Promise<boolean>
+  openFolder(id: string): Promise<void>
+  openDataFolder(): Promise<void>
+  /** Cherche une nouvelle version de Basalt. Vrai s'il y en a une. */
+  checkApp(): Promise<boolean>
+  /** Installe la nouvelle version, puis redémarre Basalt. */
+  updateApp(): Promise<void>
+  duplicateInstance(id: string): Promise<Instance>
+  chooseIcon(id: string): Promise<void>
+  clearIcon(id: string): Promise<void>
+  exportPack(id: string): Promise<string | null>
+  /** Fichiers déposés dans la fenêtre. Renvoie une instance si c'était un modpack. */
+  importFiles(paths: string[], instanceId?: string): Promise<Instance | null>
+  worlds(id: string): Promise<{ worlds: World[]; backups: Backup[] }>
+  backupWorld(id: string, folder: string): Promise<void>
+  restoreBackup(id: string, file: string): Promise<void>
+  deleteWorld(id: string, folder: string): Promise<void>
+  screenshots(id: string): Promise<Screenshot[]>
+  screenshot(id: string, file: string, action: 'open' | 'copy' | 'trash'): Promise<void>
+  checkUpdates(id: string): Promise<ContentUpdate[]>
+  applyUpdates(id: string, updates: ContentUpdate[]): Promise<void>
+  project(projectId: string): Promise<Project>
+  projectVersions(projectId: string, kind: ProjectKind, mcVersion?: string, loader?: Loader): Promise<ProjectVersion[]>
+  dismissCrash(id: string): Promise<void>
+  play(id: string, demo: boolean, world?: string): Promise<void>
+  stop(id: string): Promise<void>
+  logs(id: string): Promise<string[]>
+  search(q: SearchQuery): Promise<SearchResult>
+  installProject(instanceId: string, projectId: string, kind: ContentKind, versionId?: string): Promise<string[]>
+  installModpack(projectId: string, versionId?: string): Promise<Instance>
+  importMrpack(): Promise<Instance | null>
+  toggleContent(id: string, kind: ContentKind, file: string, enabled: boolean): Promise<void>
+  removeContent(id: string, kind: ContentKind, file: string): Promise<void>
+  saveSettings(s: Partial<Settings>): Promise<void>
+  login(): Promise<AccountInfo>
+  reopenLogin(): Promise<void>
+  cancelLogin(): Promise<void>
+  logout(): Promise<void>
+  openExternal(url: string): Promise<void>
+  dismissTask(id: string): Promise<void>
+}
+export interface Events {
+  state: AppState
+  log: { id: string; lines: string[] }
+}

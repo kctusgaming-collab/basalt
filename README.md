@@ -1,0 +1,83 @@
+# Basalt
+
+Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forge, NeoForge, et contenu de [Modrinth](https://modrinth.com).
+
+- **Contenu :** mods, modpacks, textures et shaders, avec leurs dépendances et leurs mises à jour
+- **Mondes :** sauvegarde, restauration, lancement direct (Minecraft 1.20 et plus)
+- **Captures, journal** et explication des plantages courants
+- **Partage :** import et export de modpacks `.mrpack`, copie d'instance, glisser-déposer
+- **Apparence :** thème clair ou sombre, cinq couleurs, icônes personnalisées
+
+Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.
+
+## Installer sur Mac (macOS 13 ou plus)
+
+1. Dans l'onglet **Releases** du dépôt, prends le `.dmg`. Il convient aux puces Apple et aux processeurs Intel.
+2. Ouvre-le, puis glisse **Basalt** dans **Applications**.
+3. L'application n'est pas validée par Apple (il faut un compte développeur payant), donc macOS la bloque au premier lancement. Ouvre **Réglages Système > Confidentialité et sécurité** et clique sur **Ouvrir quand même**, ou lance :
+
+```bash
+xattr -cr /Applications/Basalt.app
+```
+
+Ne fais cela que pour une application dont tu connais la provenance. Une seule fois suffit : Basalt installe ensuite ses mises à jour lui-même.
+
+Si Basalt ne s'ouvre pas, le fichier `~/Library/Application Support/Basalt/demarrage.log` indique où il s'est arrêté.
+
+Sur puce Apple, les versions de Minecraft avant la 1.19 ont besoin de Rosetta. S'il manque :
+
+```bash
+softwareupdate --install-rosetta
+```
+
+## Installer sur Windows
+
+Prends le `.exe` dans **Releases**. Si SmartScreen s'affiche, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+
+## Activer la connexion Microsoft
+
+À faire une seule fois, par le propriétaire de Basalt. Les joueurs cliquent ensuite sur **Se connecter avec Microsoft**, sans rien configurer.
+
+1. Sur [portal.azure.com](https://portal.azure.com), ouvre **App registrations**, puis **New registration**. Nom : `Basalt`. Comptes : **Personal Microsoft accounts only**.
+2. Dans **Authentication**, ajoute la plateforme **Mobile and desktop applications** avec l'adresse `http://localhost`.
+3. Copie l'**Application (client) ID** dans `src/core/config.ts`. Ce n'est pas un secret.
+4. Demande à Mojang d'approuver cet identifiant : [aka.ms/mce-reviewappid](https://aka.ms/mce-reviewappid). Avant son accord, la connexion échoue.
+
+N'utilise pas l'identifiant d'un autre launcher : il ne représente que son propre logiciel.
+
+Pour essayer un identifiant sans modifier le code, définis la variable `BASALT_CLIENT_ID`.
+
+## Développer
+
+Il faut Node.js 22 ou plus.
+
+| Commande | Effet |
+| --- | --- |
+| `npm install` | installe les dépendances |
+| `npm start` | compile et ouvre l'application |
+| `npm test` | teste le moteur |
+| `npm run smoke` | ouvre l'application et vérifie que Minecraft démarre |
+| `npm run dist:mac` | crée les `.dmg` dans `release/` (sur un Mac) |
+| `npm run dist:win` | crée l'installateur dans `release/` (sous Windows) |
+
+- `src/core` : le moteur (téléchargements, Java, Fabric, Forge, NeoForge, Modrinth, connexion, lancement), sans Electron
+- `src/main` : la fenêtre et les échanges avec l'interface
+- `src/ui` : l'interface React
+
+## Publier une version
+
+```bash
+npm version patch
+```
+
+```bash
+git push --follow-tags
+```
+
+GitHub fabrique alors les applications Mac et Windows, vérifie qu'elles démarrent Minecraft, puis les publie dans **Releases**. L'onglet **Actions** permet aussi de lancer la fabrication sans publier, ou de publier en cochant la case prévue.
+
+Basalt cherche la dernière version dans **Releases** à l'ouverture, puis toutes les six heures. Il vérifie l'empreinte du fichier avant de l'installer. Le dépôt doit être public pour que les joueurs reçoivent les mises à jour.
+
+## Limites actuelles
+
+Quilt n'est pas pris en charge. Forge fonctionne à partir de Minecraft 1.7.10, et refuse la démo jusqu'à la 1.12.2 : il faut un compte pour ces versions.

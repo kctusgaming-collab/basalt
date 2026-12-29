@@ -1,0 +1,87 @@
+import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import type { Backup, Screenshot, World } from '../shared/types'
+import type { Instances } from './instances'
+import { exists } from './net'
+import { readZip, safeJoin, writeZip } from './zip'
+
+/** Lit le nom affiché du monde dans level.dat (NBT compressé), sans décoder tout le fichier. */
+export function levelName(data: Buffer): string | undefined {
+  const nbt = data[0] === 0x1f ? gunzipSync(data) : data
+  const tag = Buffer.concat([Buffer.from([8, 0, 9]), Buffer.from('LevelName')])
+  const at = nbt.indexOf(tag)
+  if (at < 0) return undefined
+  const start = at + tag.length
+  return nbt.toString('utf8', start + 2, start + 2 + nbt.readUInt16BE(start))
+}
+
+const STAMP = / \d{4}-\d\d-\d\d \d\d-\d\d-\d\d( auto)?\.zip$/
+/** Sauvegardes automatiques gardées par monde. Celles faites à la main ne sont jamais effacées. */
+const KEEP = 5
+
+/** Mondes, sauvegardes et captures d'écran d'une instance. */
+export class Saves {
+  constructor(private instances: Instances) {}
+  private backups = (id: string) => join(this.instances.path(id), 'backups')
+
+  async list(id: string): Promise<{ worlds: World[]; backups: Backup[] }> {
+    const dir = join(this.instances.gameDir(id), 'saves')
+    const worlds = await Promise.all((await readdir(dir).catch(() => [])).map(async (folder): Promise<World | null> => {
+      const level = join(dir, folder, 'level.dat')
+      const info = await exists(level)
+      if (!info) return null
+      const icon = await readFile(join(dir, folder, 'icon.png')).catch(() => null)
+      let name = folder
+      try { name = levelName(await readFile(level)) || folder } catch { /* fichier abîmé : on garde le nom du dossier */ }
+      return { folder, name, modified: info.mtimeMs, icon: icon ? `data:image/png;base64,${icon.toString('base64')}` : undefined }
+    }))
+    const backups = await Promise.all((await readdir(this.backups(id)).catch(() => [])).filter(f => f.endsWith('.zip')).map(async file => {
+      const s = await stat(join(this.backups(id), file))
+      return { file, world: file.replace(STAMP, ''), created: s.mtimeMs, size: s.size, auto: STAMP.exec(file)?.[1] !== undefined }
+    }))
+    return { worlds: worlds.filter(w => w !== null).sort((a, b) => b.modified - a.modified), backups: backups.sort((a, b) => b.created - a.created) }
+  }
+
+  async backup(id: string, folder: string, auto = false): Promise<void> {
+    const source = this.instances.child(id, 'saves', folder)
+    if (!(await exists(join(source, 'level.dat')))) throw new Error('Monde introuvable')
+    const stamp = new Date().toISOString().slice(0, 19).replace('T', ' ').replaceAll(':', '-')
+    await writeZip(join(this.backups(id), `${folder} ${stamp}${auto ? ' auto' : ''}.zip`), [{ name: 'world', path: source }])
+  }
+
+  /** Sauvegarde les mondes joués depuis leur dernière sauvegarde automatique. */
+  async autoBackup(id: string, progress: (done: number, total: number) => void = () => {}): Promise<number> {
+    const { worlds, backups } = await this.list(id)
+    const last = (w: string) => Math.max(0, ...backups.filter(b => b.auto && b.world === w).map(b => b.created))
+    const todo = worlds.filter(w => w.modified > last(w.folder))
+    for (const [i, w] of todo.entries()) {
+      progress(i, todo.length)
+      await this.backup(id, w.folder, true)
+      const old = backups.filter(b => b.auto && b.world === w.folder).slice(KEEP - 1)
+      for (const b of old) await rm(safeJoin(this.backups(id), b.file), { force: true })
+    }
+    return todo.length
+  }
+
+  /** Restaure à côté du monde actuel, sans jamais l'écraser. */
+  async restore(id: string, file: string): Promise<string> {
+    if (/[\\/]/.test(file)) throw new Error('Sauvegarde inconnue')
+    const zip = safeJoin(this.backups(id), file)
+    const base = `${file.replace(STAMP, '')} (restauré)`
+    let folder = base
+    for (let n = 2; await exists(this.instances.child(id, 'saves', folder)); n++) folder = `${base} ${n}`
+    const target = this.instances.child(id, 'saves', folder)
+    await mkdir(target, { recursive: true })
+    try { await readZip(zip, n => n.startsWith('world/') ? safeJoin(target, n.slice(6)) : null) }
+    catch (e) { await rm(target, { recursive: true, force: true }); throw e }
+    return folder
+  }
+
+  async screenshots(id: string): Promise<Screenshot[]> {
+    const dir = join(this.instances.gameDir(id), 'screenshots')
+    const files = (await readdir(dir).catch(() => [])).filter(f => /\.png$/i.test(f))
+    const all = await Promise.all(files.map(async file => ({ file, taken: (await stat(join(dir, file))).mtimeMs, url: `basalt://app/shot/${id}/${encodeURIComponent(file)}` })))
+    return all.sort((a, b) => b.taken - a.taken)
+  }
+}

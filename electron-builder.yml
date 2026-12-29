@@ -1,0 +1,21 @@
+appId: app.basalt.launcher
+productName: Basalt
+directories: { output: release }
+files: ['dist/main/**', 'dist/ui/**', package.json]
+artifactName: 'Basalt-${version}-${os}-${arch}.${ext}'
+electronLanguages: [fr, en, en-US]
+mac:
+  category: public.app-category.games
+  # Un seul fichier pour les puces Apple et Intel : impossible de se tromper.
+  # Le zip sert aux mises à jour faites par Basalt lui-même.
+  target: [{ target: dmg, arch: [universal] }, { target: zip, arch: [universal] }]
+  # Signature locale (« ad hoc »), sans compte développeur Apple. Le mode renforcé
+  # exigerait un vrai certificat pour charger Electron.
+  identity: '-'
+  hardenedRuntime: false
+  extendInfo:
+    NSMicrophoneUsageDescription: Certains mods de discussion vocale utilisent le micro.
+win:
+  target: [{ target: nsis, arch: [x64] }]
+nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true }
+publish: null

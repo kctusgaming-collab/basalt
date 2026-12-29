@@ -1,0 +1,139 @@
+import DOMPurify from 'dompurify'
+import { ArrowLeft, Download, ExternalLink, Package, Search } from 'lucide-react'
+import { marked } from 'marked'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import type { Instance, Project, ProjectKind, ProjectVersion, SearchHit, SearchQuery } from '../shared/types'
+import { Empty, loaderName, Tabs, type Shared } from './common'
+import { ago, api, compact } from './lib'
+
+const KINDS: [ProjectKind, string][] = [['mod', 'Mods'], ['modpack', 'Modpacks'], ['resourcepack', 'Packs de textures'], ['shader', 'Shaders']]
+const CATEGORIES: Record<ProjectKind, [string, string][]> = {
+  mod: [['optimization', 'Optimisation'], ['adventure', 'Aventure'], ['decoration', 'Décoration'], ['equipment', 'Équipement'], ['food', 'Nourriture'], ['game-mechanics', 'Mécaniques de jeu'], ['library', 'Bibliothèque'], ['magic', 'Magie'], ['mobs', 'Créatures'], ['storage', 'Stockage'], ['technology', 'Technologie'], ['transportation', 'Transport'], ['utility', 'Utilitaire'], ['worldgen', 'Génération du monde']],
+  modpack: [['adventure', 'Aventure'], ['challenging', 'Difficile'], ['combat', 'Combat'], ['kitchen-sink', 'Un peu de tout'], ['lightweight', 'Léger'], ['magic', 'Magie'], ['multiplayer', 'Multijoueur'], ['optimization', 'Optimisation'], ['quests', 'Quêtes'], ['technology', 'Technologie']],
+  resourcepack: [['16x', '16x'], ['32x', '32x'], ['64x', '64x'], ['128x', '128x'], ['realistic', 'Réaliste'], ['simplistic', 'Épuré'], ['themed', 'À thème'], ['vanilla-like', 'Proche du jeu'], ['gui', 'Interface'], ['audio', 'Sons']],
+  shader: [['fantasy', 'Fantastique'], ['realistic', 'Réaliste'], ['semi-realistic', 'Semi-réaliste'], ['vanilla-like', 'Proche du jeu'], ['cartoon', 'Dessin animé'], ['potato', 'Très léger'], ['low', 'Léger'], ['high', 'Exigeant']],
+}
+const labels = Object.fromEntries(Object.values(CATEGORIES).flat())
+
+type Install = (projectId: string, versionId?: string) => Promise<void>
+
+export function Discover({ target, kind: firstKind, open: firstOpen, ...p }: Shared & { target?: string; kind?: ProjectKind; open?: string }) {
+  const { state, run, go, say } = p
+  const [kind, setKind] = useState<ProjectKind>(firstKind ?? 'mod')
+  const [open, setOpen] = useState(firstOpen)
+  const [text, setText] = useState('')
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('')
+  const [sort, setSort] = useState<SearchQuery['sort']>('relevance')
+  const [into, setInto] = useState(target ?? state.instances[0]?.id ?? '')
+  const [hits, setHits] = useState<SearchHit[]>([])
+  const [total, setTotal] = useState(0)
+  const [status, setStatus] = useState<'loading' | 'ready' | string>('loading')
+  const [busy, setBusy] = useState<string[]>([])
+  const inst = state.instances.find(i => i.id === into)
+  const mcVersion = kind === 'modpack' ? undefined : inst?.mcVersion
+  const loader = kind === 'mod' && inst?.loader !== 'vanilla' ? inst?.loader : undefined
+  const seq = useRef(0), root = useRef<HTMLDivElement>(null), scroll = useRef(0)
+
+  useEffect(() => { const t = setTimeout(() => setQuery(text), 300); return () => clearTimeout(t) }, [text])
+  const load = useCallback(async (offset: number) => {
+    const mine = ++seq.current
+    setStatus('loading')
+    if (!offset) setHits([])
+    try {
+      const r = await api.search({ kind, query, sort, mcVersion, loader, category: category || undefined, offset })
+      if (mine !== seq.current) return
+      setHits(h => offset ? [...h, ...r.hits] : r.hits); setTotal(r.total); setStatus('ready')
+    } catch (e) { if (mine === seq.current) setStatus((e as Error).message) }
+  }, [kind, query, sort, mcVersion, loader, category])
+  useEffect(() => { void load(0) }, [load])
+
+  const main = () => root.current?.closest('main')
+  const show = (id: string) => { scroll.current = main()?.scrollTop ?? 0; setOpen(id); requestAnimationFrame(() => main()?.scrollTo(0, 0)) }
+  const back = () => { setOpen(undefined); requestAnimationFrame(() => main()?.scrollTo(0, scroll.current)) }
+
+  const install: Install = async (projectId, versionId) => {
+    setBusy(b => [...b, projectId])
+    await run(async () => {
+      if (kind === 'modpack') { const i = await api.installModpack(projectId, versionId); go({ page: 'instance', id: i.id }) }
+      else { const added = await api.installProject(into, projectId, kind, versionId); say(`Ajouté à ${inst!.name} : ${added.join(', ')}`) }
+    })
+    setBusy(b => b.filter(x => x !== projectId))
+  }
+  const action = (id: string, main = false) => {
+    if (busy.includes(id)) return <button disabled>Installation…</button>
+    if (kind !== 'modpack' && inst?.content.some(c => c.projectId === id)) return <button disabled>Installé</button>
+    return <button className={main ? 'primary' : undefined} disabled={kind !== 'modpack' && !inst} title={kind === 'modpack' || inst ? undefined : "Crée d'abord une instance"} onClick={() => install(id)}><Download />{kind === 'modpack' ? 'Installer' : 'Ajouter'}</button>
+  }
+  const picker = kind !== 'modpack' && <select aria-label="Installer dans" title="Installer dans" value={into} onChange={e => setInto(e.target.value)}>
+    {!state.instances.length && <option value="">Aucune instance</option>}{state.instances.map(i => <option key={i.id} value={i.id}>{i.name} ({i.mcVersion} {loaderName(i)})</option>)}</select>
+
+  return <div ref={root} className="stack">
+    {open && <ProjectPage key={open} id={open} kind={kind} inst={inst} back={back} run={run} busy={busy.includes(open)} install={install} button={action(open, true)} picker={picker} />}
+    <div className="stack" hidden={!!open}>
+      <div className="head"><h1>Découvrir</h1></div>
+      <Tabs items={KINDS} value={kind} onChange={k => { setKind(k); setCategory('') }} />
+      <div className="toolbar">
+        <div className="search"><Search /><input type="search" aria-label="Rechercher" placeholder="Rechercher sur Modrinth" value={text} onChange={e => setText(e.target.value)} /></div>
+        <select aria-label="Catégorie" value={category} onChange={e => setCategory(e.target.value)}><option value="">Toutes catégories</option>{CATEGORIES[kind].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <select aria-label="Trier" value={sort} onChange={e => setSort(e.target.value as SearchQuery['sort'])}><option value="relevance">Pertinence</option><option value="downloads">Téléchargements</option><option value="updated">Mis à jour</option><option value="newest">Nouveautés</option></select>
+        {picker}
+      </div>
+      <ul className="rows">{hits.map(h => <li key={h.project_id}>
+        <button className="row-main" onClick={() => show(h.project_id)}>
+          {h.icon_url ? <img src={h.icon_url} alt="" width={64} height={64} loading="lazy" /> : <span className="noicon big"><Package /></span>}
+          <span className="row-text"><strong className="clip">{h.title} <em>par {h.author}</em></strong><span className="desc">{h.description}</span>
+            <small className="clip">{[`${compact(h.downloads)} téléchargements`, ...h.categories.map(c => labels[c]).filter(Boolean).slice(0, 3)].join(' · ')}</small></span></button>
+        {action(h.project_id)}</li>)}</ul>
+      {status === 'loading' ? <p className="note">Recherche…</p>
+        : status !== 'ready' ? <Empty title="Modrinth ne répond pas"><p>{status}</p><button onClick={() => load(hits.length)}>Réessayer</button></Empty>
+        : !hits.length ? <Empty title="Aucun résultat"><p>{mcVersion ? `Rien ne correspond pour Minecraft ${mcVersion}${loader ? ` avec ${loaderName({ loader })}` : ''}. Essaie un autre mot, une autre catégorie ou une autre instance.` : 'Essaie un autre mot ou une autre catégorie.'}</p></Empty>
+        : hits.length < total && <button className="more" onClick={() => load(hits.length)}>Afficher plus</button>}
+    </div>
+  </div>
+}
+
+function ProjectPage({ id, kind, inst, back, run, busy, install, button, picker }: { id: string; kind: ProjectKind; inst?: Instance; back: () => void; run: Shared['run']; busy: boolean; install: Install; button: ReactNode; picker: ReactNode }) {
+  const [project, setProject] = useState<Project | null>(null)
+  const [versions, setVersions] = useState<ProjectVersion[] | null>(null)
+  const [error, setError] = useState('')
+  const [tab, setTab] = useState<'about' | 'gallery' | 'versions'>('about')
+  const mc = kind === 'modpack' ? undefined : inst?.mcVersion, loader = inst?.loader
+  useEffect(() => { api.project(id).then(setProject, e => setError(e.message)) }, [id])
+  useEffect(() => { setVersions(null); api.projectVersions(id, kind, mc, loader).then(setVersions, () => setVersions([])) }, [id, kind, mc, loader])
+  // Le texte vient de Modrinth : il est nettoyé, et seules ses images hébergées sur Modrinth sont gardées.
+  const body = useMemo(() => {
+    if (!project) return ''
+    const dom = DOMPurify.sanitize(marked.parse(project.body, { async: false }), { RETURN_DOM_FRAGMENT: true, FORBID_TAGS: ['style', 'form', 'input', 'button', 'iframe', 'video', 'audio'], FORBID_ATTR: ['style', 'class', 'id'] })!
+    for (const img of dom.querySelectorAll('img')) if (!img.src.startsWith('https://cdn.modrinth.com/')) img.remove()
+    for (const a of dom.querySelectorAll('a')) if (!a.textContent?.trim() && !a.querySelector('img')) a.remove()
+    const box = document.createElement('div')
+    box.append(dom)
+    return box.innerHTML
+  }, [project])
+  const follow = (e: MouseEvent) => {
+    const a = (e.target as Element).closest('a')
+    if (!a) return
+    e.preventDefault()
+    const href = a.getAttribute('href') ?? ''
+    if (href.startsWith('https://')) void run(() => api.openExternal(href))
+  }
+  const top = <button className="link back" onClick={back}><ArrowLeft />Retour aux résultats</button>
+  if (error) return <>{top}<Empty title="Ce projet n'a pas pu s'ouvrir"><p>{error}</p></Empty></>
+  if (!project) return <>{top}<p className="note">Chargement…</p></>
+  const links = [['Voir sur Modrinth', `https://modrinth.com/${kind}/${project.slug}`], ['Code source', project.source_url], ['Signaler un bug', project.issues_url], ['Wiki', project.wiki_url], ['Discord', project.discord_url]].filter((l): l is [string, string] => !!l[1]?.startsWith('https://'))
+  return <>{top}
+    <div className="project-head">{project.icon_url ? <img src={project.icon_url} alt="" width={96} height={96} /> : <span className="noicon"><Package /></span>}
+      <div className="row-text"><h1>{project.title}</h1><p>{project.description}</p><small>{compact(project.downloads)} téléchargements · {compact(project.followers)} abonnés · mis à jour {ago(project.updated)}</small></div>
+      <div className="project-get">{button}{picker}</div></div>
+    <Tabs value={tab} onChange={setTab} items={[['about', 'Présentation'], ...(project.gallery.length ? [['gallery', `Galerie (${project.gallery.length})`] as ['gallery', string]] : []), ['versions', 'Versions']]} />
+    {tab === 'about' && <div className="about"><article className="prose" onClick={follow} dangerouslySetInnerHTML={{ __html: body }} />
+      <aside className="facts">{project.license && <p><small>Licence</small>{project.license.name || project.license.id}</p>}
+        {project.categories.some(c => labels[c]) && <p><small>Catégories</small>{project.categories.map(c => labels[c]).filter(Boolean).join(', ')}</p>}
+        {links.map(([l, u]) => <button key={l} className="link" onClick={() => run(() => api.openExternal(u))}><ExternalLink />{l}</button>)}</aside></div>}
+    {tab === 'gallery' && <ul className="gallery">{project.gallery.map(g => <li key={g.url}><img src={g.url} alt={g.title ?? ''} loading="lazy" />{g.title && <small>{g.title}</small>}</li>)}</ul>}
+    {tab === 'versions' && (!versions ? <p className="note">Chargement…</p> : !versions.length ? <Empty title="Aucune version compatible"><p>{mc ? `Rien pour Minecraft ${mc}${kind === 'mod' && inst ? ` avec ${loaderName(inst)}` : ''}.` : "Ce modpack n'existe pas pour Fabric, Forge ou NeoForge."}</p></Empty>
+      : <ul className="rows compact">{versions.map(v => <li key={v.id}><div className="row-main"><span className="row-text"><strong className="clip">{v.number}{v.type !== 'release' && <em> {v.type === 'beta' ? 'bêta' : 'alpha'}</em>}</strong><small className="clip">{ago(v.date)} · Minecraft {v.gameVersions.slice(-3).join(', ')}{kind === 'modpack' && ` · ${v.loaders.map(l => loaderName({ loader: l })).join(', ')}`}</small></span></div>
+        {inst?.content.some(c => c.versionId === v.id) && kind !== 'modpack' ? <button disabled>Installée</button> : <button disabled={busy || (kind !== 'modpack' && !inst)} onClick={() => install(id, v.id)}><Download />Installer</button>}</li>)}</ul>)}
+  </>
+}

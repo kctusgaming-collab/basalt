@@ -1,0 +1,371 @@
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, shell, session } from 'electron'
+import type { ChildProcess } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { release, totalmem } from 'node:os'
+import { join } from 'node:path'
+import { auth, CLIENT_ID, diagnose, findUpdate, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, setFetch, writeJson, type AppUpdate, type Progress } from '../core'
+import { finishUpdate, prepareUpdate } from './update'
+import type { Api, AppState, Diagnosis, Events, Settings, Task } from '../shared/types'
+
+if (process.env.BASALT_DATA) app.setPath('userData', process.env.BASALT_DATA)
+const root = join(app.getPath('userData'), 'data')
+
+/** Journal de démarrage, écrit sans attendre pour rester lisible même si l'application se fige. */
+const startLog = join(app.getPath('userData'), 'demarrage.log')
+const t0 = Date.now()
+const note = (text: string) => { try { appendFileSync(startLog, `${String(Date.now() - t0).padStart(6)} ms  ${text}\n`) } catch { /* disque plein ou protégé */ } }
+const mojang = new Mojang(root)
+const instances = new Instances(root)
+const saves = new Saves(instances)
+const modrinth = new Modrinth(root, instances)
+const settingsFile = join(root, 'settings.json')
+const accountFile = join(root, 'account.bin')
+
+const totalMemoryMb = Math.floor(totalmem() / 1048576)
+let settings: Settings = { theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, zoom: 1, defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
+let account: auth.Account | null = null
+let win: BrowserWindow | null = null
+let quitting = false
+let hiddenByGame = false
+let loginAbort: AbortController | null = null
+let loginUrl = ''
+const running = new Map<string, ChildProcess | null>()
+const logs = new Map<string, string[]>()
+const crashes = new Map<string, Diagnosis>()
+let update: AppUpdate | null = null
+const stopped = new Set<string>()
+const tasks = new Map<string, Task>()
+
+const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
+const state = async (): Promise<AppState> => ({
+  instances: await instances.list(), running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
+  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform,
+})
+let pending: NodeJS.Timeout | null = null
+/** Regroupe les mises à jour : au plus une toutes les 100 ms. */
+const push = () => { pending ??= setTimeout(async () => { pending = null; send('state', await state()) }, 100) }
+
+async function task<T>(title: string, instanceId: string | undefined, fn: (step: (label: string) => Progress) => Promise<T>): Promise<T> {
+  const t: Task = { id: randomUUID(), title, step: '', done: 0, total: 0, status: 'running', instanceId }
+  tasks.set(t.id, t)
+  push()
+  try {
+    const result = await fn(label => (done, total) => { Object.assign(t, { step: label, done, total }); push() })
+    t.status = 'done'
+    setTimeout(() => { tasks.delete(t.id); push() }, 2000)
+    return result
+  } catch (e) {
+    Object.assign(t, { status: 'error', error: (e as Error).message })
+    throw e
+  } finally { push() }
+}
+
+const memory = (n: unknown) => Math.min(totalMemoryMb, Math.max(512, Math.round(Number(n)) || settings.defaultMemoryMb))
+const size = (n: unknown) => Math.min(7680, Math.max(320, Math.round(Number(n)))) || undefined
+const cleanSettings = (s: Partial<Settings>): Settings => ({
+  defaultMemoryMb: memory(s.defaultMemoryMb),
+  theme: s.theme === 'system' || s.theme === 'light' ? s.theme : 'dark',
+  accent: (['soufre', 'lichen', 'lagon', 'braise', 'lilas'] as const).find(a => a === s.accent) ?? 'soufre',
+  hideOnLaunch: s.hideOnLaunch === true,
+  openLogs: s.openLogs === true,
+  copyOptions: s.copyOptions === true,
+  zoom: [0.9, 1, 1.1, 1.25].find(z => z === s.zoom) ?? 1,
+})
+const colors = () => nativeTheme.shouldUseDarkColors ? { color: '#14171b', symbolColor: '#a9b1ba' } : { color: '#e7eaed', symbolColor: '#4c5661' }
+function applyTheme() {
+  nativeTheme.themeSource = settings.theme
+  if (!win || win.isDestroyed()) return
+  win.setBackgroundColor(colors().color)
+  win.webContents.setZoomFactor(settings.zoom)
+  if (process.platform !== 'darwin') win.setTitleBarOverlay({ ...colors(), height: Math.round(40 * settings.zoom) })
+}
+const idle = (id: string) => { if (running.has(id)) throw new Error("Ferme d'abord le jeu") }
+
+async function saveAccount(a: auth.Account | null) {
+  account = a
+  if (!a) await rm(accountFile, { force: true })
+  // Sans chiffrement fourni par le système, le compte n'est gardé qu'en mémoire.
+  else if (safeStorage.isEncryptionAvailable()) { await mkdir(root, { recursive: true }); await writeFile(accountFile, safeStorage.encryptString(JSON.stringify(a))) }
+  push()
+}
+
+function addLog(id: string, lines: string[]) {
+  const all = logs.get(id) ?? []
+  all.push(...lines)
+  if (all.length > 5000) all.splice(0, all.length - 5000)
+  logs.set(id, all)
+  send('log', { id, lines })
+}
+
+const api: Api = {
+  state,
+  loaderVersions: (loader, mc) => loaderVersions(root, loader, mc),
+  gameVersions: () => mojang.versions(),
+  async createInstance({ name, mcVersion, loader, loaderVersion }) {
+    const kind = (['fabric', 'forge', 'neoforge'] as const).find(l => l === loader) ?? 'vanilla'
+    const i = await instances.create({ name: String(name), mcVersion: String(mcVersion), loader: kind, loaderVersion: kind !== 'vanilla' && loaderVersion ? String(loaderVersion) : undefined, memoryMb: settings.defaultMemoryMb })
+    if (settings.copyOptions) await instances.copyOptions(i.id)
+    push()
+    return i
+  },
+  async updateInstance(id, p) {
+    if (p.server?.trim() && !parseServer(p.server)) throw new Error('Adresse de serveur invalide. Exemple : play.exemple.fr')
+    const i = await instances.update(id, i => {
+      if (typeof p.name === 'string' && p.name.trim()) i.name = p.name.trim().slice(0, 60)
+      if (p.memoryMb !== undefined) i.memoryMb = memory(p.memoryMb)
+      if ('width' in p) i.width = p.width ? size(p.width) : undefined
+      if ('height' in p) i.height = p.height ? size(p.height) : undefined
+      if (p.fullscreen !== undefined) i.fullscreen = p.fullscreen === true
+      if (p.autoBackup !== undefined) i.autoBackup = p.autoBackup === true
+      if (p.server !== undefined) i.server = String(p.server).trim() || undefined
+      if (p.loaderVersion && i.loader !== 'vanilla') i.loaderVersion = String(p.loaderVersion)
+      if (typeof p.jvmArgs === 'string') i.jvmArgs = p.jvmArgs
+    })
+    push()
+    return i
+  },
+  async deleteInstance(id) {
+    idle(id)
+    const inst = await instances.get(id)
+    const r = await dialog.showMessageBox(win!, {
+      type: 'warning', buttons: ['Annuler', "Supprimer l'instance"], defaultId: 0, cancelId: 0,
+      message: `Supprimer « ${inst.name} » ?`, detail: 'Ses mondes, ses mods et ses réglages seront effacés définitivement.',
+    })
+    if (r.response !== 1) return false
+    await instances.remove(id)
+    push()
+    return true
+  },
+  async openFolder(id) { await shell.openPath(instances.gameDir(id)) },
+  async openDataFolder() { await mkdir(root, { recursive: true }); await shell.openPath(root) },
+  async checkApp() {
+    update = await findUpdate(app.getVersion(), process.platform)
+    push()
+    return !!update
+  },
+  async updateApp() {
+    const u = update
+    if (!u) throw new Error('Basalt est déjà à jour')
+    const ready = () => {
+      if (running.size) throw new Error('Ferme Minecraft avant de mettre à jour Basalt')
+      if ([...tasks.values()].some(t => t.status === 'running')) throw new Error('Attends la fin des téléchargements en cours')
+    }
+    ready()
+    const install = await task(`Mise à jour vers Basalt ${u.version}`, undefined, step => prepareUpdate(u, step))
+    ready()
+    note(`installation de ${u.version}`)
+    install()
+    app.quit()
+  },
+  async duplicateInstance(id) {
+    idle(id)
+    const { name } = await instances.get(id)
+    return task(`Copie de ${name}`, undefined, () => instances.duplicate(id))
+  },
+  async chooseIcon(id) {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
+    if (r.canceled) return
+    const image = nativeImage.createFromPath(r.filePaths[0])
+    if (image.isEmpty()) throw new Error('Image illisible')
+    const { width, height } = image.getSize(), side = Math.min(width, height)
+    const square = image.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 256, height: 256 })
+    await writeFile(join(instances.path(id), 'icon.png'), square.toPNG())
+    await instances.update(id, i => { i.icon = `basalt://app/icon/${id}?v=${Date.now()}` })
+    push()
+  },
+  async clearIcon(id) {
+    await instances.update(id, i => { i.icon = undefined })
+    push()
+  },
+  async exportPack(id) {
+    const inst = await instances.get(id)
+    const r = await dialog.showSaveDialog(win!, { defaultPath: `${inst.name.replace(/[\\/:*?"<>|]/g, '-')}.mrpack`, filters: [{ name: 'Modpack Modrinth', extensions: ['mrpack'] }] })
+    if (r.canceled || !r.filePath) return null
+    await task(`Export de ${inst.name}`, id, async () => modrinth.exportPack(id, r.filePath, inst.loader === 'vanilla' ? undefined : inst.loaderVersion ?? await latestLoader(root, inst.loader, inst.mcVersion)))
+    return r.filePath
+  },
+  async importFiles(paths, instanceId) {
+    const pack = paths.find(p => /\.mrpack$/i.test(p))
+    if (pack) return task('Import du modpack', undefined, step => modrinth.importPack(pack, settings.defaultMemoryMb, step))
+    if (!instanceId) throw new Error("Ouvre d'abord une instance pour y déposer des mods")
+    idle(instanceId)
+    try { for (const p of paths) await modrinth.addFile(instanceId, p) } finally { push() }
+    return null
+  },
+  worlds: id => saves.list(id),
+  async backupWorld(id, folder) { idle(id); await task(`Sauvegarde de ${folder}`, id, () => saves.backup(id, folder)) },
+  async restoreBackup(id, file) { await task('Restauration du monde', id, () => saves.restore(id, file)) },
+  async deleteWorld(id, folder) { idle(id); await shell.trashItem(instances.child(id, 'saves', folder)) },
+  screenshots: id => saves.screenshots(id),
+  async screenshot(id, file, action) {
+    const path = instances.child(id, 'screenshots', file)
+    if (action === 'copy') await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(await readFile(path))], { type: 'image/png' }) })])
+    else if (action === 'trash') await shell.trashItem(path)
+    else await shell.openPath(path)
+  },
+  checkUpdates: id => modrinth.checkUpdates(id),
+  async applyUpdates(id, updates) {
+    idle(id)
+    await task('Mise à jour du contenu', id, step => lock(`install:${id}`, () => modrinth.applyUpdates(id, updates, step('Téléchargement'))))
+  },
+  project: p => modrinth.details(p),
+  projectVersions: (p, kind, mc, loader) => modrinth.versions(p, kind, mc, loader),
+  async dismissCrash(id) { crashes.delete(id); push() },
+  async play(id, demo, world) {
+    if (running.has(id)) throw new Error('Cette instance est déjà lancée')
+    if (!demo && !account) throw new Error('Connecte ton compte Microsoft pour jouer')
+    running.set(id, null)
+    crashes.delete(id)
+    stopped.delete(id)
+    try {
+      const inst = await instances.get(id)
+      logs.set(id, [])
+      const child = await task(`Lancement de ${inst.name}`, id, async step => {
+        let session = null
+        if (!demo) {
+          await saveAccount(await auth.refresh(CLIENT_ID, account!))
+          session = account
+        }
+        if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
+        return launch({
+          inst, root, gameDir: instances.gameDir(id), mojang, session, world, step, onLog: l => addLog(id, l),
+          onLoader: v => instances.update(id, i => { i.loaderVersion = v }),
+        })
+      })
+      const start = Date.now()
+      running.set(id, child)
+      child.once('close', async code => {
+        running.delete(id)
+        addLog(id, [`Jeu fermé (code ${code ?? 'arrêt forcé'})`])
+        if (code && !stopped.has(id)) crashes.set(id, diagnose(logs.get(id) ?? []))
+        if (hiddenByGame && !running.size) { hiddenByGame = false; win?.show() }
+        await instances.update(id, i => { i.playSeconds += Math.round((Date.now() - start) / 1000) }).catch(() => {})
+        push()
+        if (!running.size && win && !win.isVisible()) app.quit()
+      })
+      await instances.update(id, i => { i.lastPlayed = start })
+      if (settings.hideOnLaunch) { hiddenByGame = true; win?.hide() }
+    } catch (e) { if (!running.get(id)) running.delete(id); throw e } finally { push() }
+  },
+  async stop(id) { stopped.add(id); running.get(id)?.kill() },
+  async logs(id) { return logs.get(id) ?? [] },
+  search: q => modrinth.search(q),
+  async installProject(instanceId, projectId, kind, versionId) {
+    idle(instanceId)
+    const inst = await instances.get(instanceId)
+    return task(`Ajout dans ${inst.name}`, instanceId, step => lock(`install:${instanceId}`, () => modrinth.install(instanceId, projectId, kind, step('Téléchargement'), versionId)))
+  },
+  installModpack: (projectId, versionId) => task('Installation du modpack', undefined, step => modrinth.installPack(projectId, settings.defaultMemoryMb, step, versionId)),
+  async importMrpack() {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Modpack Modrinth', extensions: ['mrpack'] }] })
+    if (r.canceled) return null
+    return task('Import du modpack', undefined, step => modrinth.importPack(r.filePaths[0], settings.defaultMemoryMb, step))
+  },
+  async toggleContent(id, kind, file, enabled) { idle(id); await instances.toggle(id, kind, file, enabled); push() },
+  async removeContent(id, kind, file) { idle(id); await instances.removeContent(id, kind, file); push() },
+  async saveSettings(s) {
+    settings = cleanSettings({ ...settings, ...s })
+    applyTheme()
+    await writeJson(settingsFile, settings)
+    push()
+  },
+  async login() {
+    if (!CLIENT_ID) throw new Error("La connexion Microsoft n'est pas encore activée dans cette version")
+    loginAbort?.abort()
+    const abort = loginAbort = new AbortController()
+    await saveAccount(await auth.login(CLIENT_ID, url => { loginUrl = url; void shell.openExternal(url) }, abort.signal))
+    win?.show()
+    win?.focus()
+    return { name: account!.name, uuid: account!.uuid }
+  },
+  async reopenLogin() { if (loginUrl) await shell.openExternal(loginUrl) },
+  async cancelLogin() { loginAbort?.abort() },
+  logout: () => saveAccount(null),
+  async openExternal(url) {
+    const u = new URL(url)
+    if (u.protocol !== 'https:') throw new Error('Lien refusé')
+    await shell.openExternal(u.href)
+  },
+  async dismissTask(id) { tasks.delete(id); push() },
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1240, height: 800, minWidth: 940, minHeight: 620, show: false, backgroundColor: colors().color, title: 'Basalt',
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 14 } }
+      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { ...colors(), height: Math.round(40 * settings.zoom) } }),
+    webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+  })
+  const shown = win
+  const show = (why: string) => { if (!shown.isDestroyed() && !shown.isVisible()) { shown.show(); note(`fenêtre affichée (${why})`) } }
+  win.once('ready-to-show', () => { clearTimeout(late); show('prête') })
+  win.webContents.on('did-finish-load', () => shown.webContents.setZoomFactor(settings.zoom))
+  // Si l'interface tarde ou échoue, on montre quand même la fenêtre.
+  const late = setTimeout(() => show('sans attendre'), 5000)
+  win.webContents.on('did-fail-load', (_e, code, text) => note(`interface non chargée : ${code} ${text}`))
+  win.webContents.on('render-process-gone', (_e, d) => note(`interface arrêtée : ${d.reason} ${d.exitCode}`))
+  win.on('unresponsive', () => note('interface figée'))
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', e => e.preventDefault())
+  // Tant qu'un jeu tourne, on se cache au lieu de quitter pour ne pas perdre son suivi.
+  win.on('close', e => { if (running.size && !quitting) { e.preventDefault(); win!.hide() } })
+  void win.loadFile(join(__dirname, '../ui/index.html'))
+}
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'basalt', privileges: { standard: true, secure: true } }])
+/** Images locales montrées par l'interface : icônes d'instance et captures, rien d'autre. */
+async function localImage(url: string): Promise<Response> {
+  try {
+    const [, type, id, file] = new URL(url).pathname.split('/').map(decodeURIComponent)
+    const path = type === 'icon' ? join(instances.path(id), 'icon.png') : type === 'shot' && /\.png$/i.test(file) ? instances.child(id, 'screenshots', file) : null
+    if (path) return new Response(new Uint8Array(await readFile(path)), { headers: { 'Content-Type': 'image/png' } })
+  } catch { /* introuvable */ }
+  return new Response(null, { status: 404 })
+}
+
+const first = app.requestSingleInstanceLock()
+if (!first) { note('Basalt est déjà ouvert : cette copie se ferme'); app.quit() }
+else {
+  try { mkdirSync(app.getPath('userData'), { recursive: true }); writeFileSync(startLog, '') } catch { /* sans journal */ }
+  note(`Basalt ${app.getVersion()} ${process.platform} ${process.arch}${app.runningUnderARM64Translation ? ' (Rosetta)' : ''}, système ${release()}`)
+  process.on('uncaughtException', e => { note(`erreur : ${e.stack ?? e}`); dialog.showErrorBox('Basalt a rencontré une erreur', String(e.message ?? e)) })
+  process.on('unhandledRejection', e => note(`erreur : ${(e as Error)?.stack ?? e}`))
+  app.on('child-process-gone', (_e, d) => note(`processus ${d.type} arrêté : ${d.reason} ${d.exitCode}`))
+  app.on('second-instance', () => { win?.show(); win?.focus() })
+  // Mac : un clic sur l'icône du Dock ramène la fenêtre cachée.
+  app.on('activate', () => { if (win && !win.isDestroyed()) win.show() })
+  app.on('before-quit', () => { quitting = true })
+  app.on('window-all-closed', () => app.quit())
+  void app.whenReady().then(async () => {
+    note('système prêt')
+    setFetch((u, i) => net.fetch(u, i))
+    // Les versions 0.2 gardaient chaque téléchargement en double dans ce cache.
+    void session.defaultSession.getCacheSize().then(n => { if (n > 300 * 1024 ** 2) return session.defaultSession.clearCache() }).catch(() => {})
+    try { settings = cleanSettings(JSON.parse(await readFile(settingsFile, 'utf8'))) } catch { /* premier lancement */ }
+    try { account = JSON.parse(safeStorage.decryptString(await readFile(accountFile))) } catch { /* pas de compte */ }
+    protocol.handle('basalt', r => localImage(r.url))
+    applyTheme()
+    nativeTheme.on('updated', () => { if (settings.theme === 'system') applyTheme() })
+    ipcMain.handle('api', async (e, method: keyof Api, args: unknown[]) => {
+      if (e.sender !== win?.webContents || !Object.hasOwn(api, method)) return { error: 'Appel refusé' }
+      try { return { value: await (api[method] as (...a: unknown[]) => unknown)(...args) } }
+      catch (err) { console.error(method, err); return { error: (err as Error).message } }
+    })
+    note('réglages lus')
+    createWindow()
+    note('fenêtre créée')
+    if (await finishUpdate()) tasks.set('maj', { id: 'maj', title: 'Mise à jour de Basalt', step: '', done: 0, total: 0, status: 'error', error: "macOS a refusé de remplacer l'application. Télécharge la nouvelle version à la main." })
+    if (app.isPackaged || process.env.BASALT_UPDATES) {
+      const check = () => { api.checkApp().catch(e => note(`mise à jour non vérifiée : ${(e as Error).message}`)) }
+      setTimeout(check, 3000)
+      setInterval(check, 6 * 3600_000)
+    }
+  }).catch(e => {
+    note(`erreur : ${e?.stack ?? e}`)
+    dialog.showErrorBox("Basalt n'a pas pu démarrer", String(e?.message ?? e))
+    app.quit()
+  })
+}
