@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { Api, Events } from '../shared/types'
 
-const METHODS: (keyof Api)[] = ['state', 'gameVersions', 'loaderVersions', 'createInstance', 'updateInstance', 'deleteInstance', 'openFolder', 'openDataFolder', 'checkApp', 'updateApp', 'play', 'stop', 'logs',
+const METHODS: (keyof Api)[] = ['state', 'gameVersions', 'loaderVersions', 'createInstance', 'updateInstance', 'deleteInstance', 'openFolder', 'openDataFolder', 'checkApp', 'updateApp', 'play', 'playOfficial', 'stop', 'logs',
   'search', 'installProject', 'installModpack', 'importMrpack', 'toggleContent', 'removeContent', 'saveSettings', 'login', 'reopenLogin', 'cancelLogin', 'logout', 'openExternal', 'dismissTask',
   'duplicateInstance', 'chooseIcon', 'clearIcon', 'exportPack', 'importFiles', 'worlds', 'backupWorld', 'restoreBackup', 'deleteWorld', 'screenshots', 'screenshot',
   'checkUpdates', 'applyUpdates', 'project', 'projectVersions', 'dismissCrash']

@@ -160,6 +160,8 @@ export interface Api {
   projectVersions(projectId: string, kind: ProjectKind, mcVersion?: string, loader?: Loader): Promise<ProjectVersion[]>
   dismissCrash(id: string): Promise<void>
   play(id: string, demo: boolean, world?: string): Promise<void>
+  /** Prépare l'instance dans le launcher officiel de Minecraft, puis l'ouvre. */
+  playOfficial(id: string): Promise<void>
   stop(id: string): Promise<void>
   logs(id: string): Promise<string[]>
   search(q: SearchQuery): Promise<SearchResult>

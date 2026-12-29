@@ -70,6 +70,20 @@ export async function loaderProfile(root: string, mojang: Mojang, loader: Modded
   return lock(`loader:${root}`, () => installForge(root, mojang, loader, mc, version, step))
 }
 
+/** Profil du loader, et tous les fichiers que son installateur dépose sous `libraries`. */
+export async function loaderInstall(root: string, mojang: Mojang, loader: Modded, mc: string, version: string, step: (label: string) => Progress): Promise<{ profile: LoaderProfile; files: string[] }> {
+  const read = async () => JSON.parse(await readFile(join(root, 'meta', 'loaders', `${loader}-${mc}-${version}.json`), 'utf8')) as { files: string[]; tools?: string[] }
+  let profile = await loaderProfile(root, mojang, loader, mc, version, step)
+  if (loader === 'fabric') return { profile, files: [] }
+  let saved = await read()
+  // Avant la 0.6, cette liste n'était pas gardée : on refait l'installation une fois.
+  if (!saved.tools) {
+    profile = await lock(`loader:${root}`, () => installForge(root, mojang, loader, mc, version, step, true))
+    saved = await read()
+  }
+  return { profile, files: [...new Set([...saved.files, ...saved.tools ?? []])] }
+}
+
 interface Processor { sides?: string[]; jar: string; classpath: string[]; args: string[]; outputs?: Record<string, string> }
 interface InstallProfile {
   data?: Record<string, { client: string }>
@@ -81,10 +95,10 @@ interface InstallProfile {
 }
 
 /** Installe Forge ou NeoForge comme le fait leur installateur officiel, sans ouvrir sa fenêtre. */
-async function installForge(root: string, mojang: Mojang, loader: 'forge' | 'neoforge', mc: string, version: string, step: (label: string) => Progress): Promise<LoaderProfile> {
+async function installForge(root: string, mojang: Mojang, loader: 'forge' | 'neoforge', mc: string, version: string, step: (label: string) => Progress, again = false): Promise<LoaderProfile> {
   const name = LOADER_NAMES[loader], libs = join(root, 'libraries')
   const saved = join(root, 'meta', 'loaders', `${loader}-${mc}-${version}.json`)
-  try {
+  if (!again) try {
     const known = JSON.parse(await readFile(saved, 'utf8')) as { profile: LoaderProfile; files: string[] }
     if ((await Promise.all(known.files.map(f => exists(safeJoin(libs, f))))).every(Boolean)) return known.profile
   } catch { /* pas encore installé */ }
@@ -127,7 +141,8 @@ async function installForge(root: string, mojang: Mojang, loader: 'forge' | 'neo
     const { mainClass, libraries, arguments: args, minecraftArguments } = profile
     profile = { mainClass, libraries, arguments: args, minecraftArguments }
     for (const f of files) if (!(await exists(safeJoin(libs, f)))) throw new Error(`L'installation de ${name} est incomplète. Relance l'instance pour réessayer.`)
-    await writeJson(saved, { profile, files })
+    const tools = (spec.libraries ?? []).flatMap(l => l.downloads?.artifact ? [l.downloads.artifact.path] : [])
+    await writeJson(saved, { profile, files, tools })
     return profile
   } finally { await rm(work, { recursive: true, force: true }) }
 }

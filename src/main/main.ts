@@ -5,7 +5,8 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { join } from 'node:path'
-import { auth, CLIENT_ID, diagnose, findUpdate, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, setFetch, writeJson, type AppUpdate, type Progress } from '../core'
+import { addToOfficial, auth, CLIENT_ID, diagnose, findUpdate, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, setFetch, writeJson, type AppUpdate, type Progress } from '../core'
+import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
 import type { Api, AppState, Diagnosis, Events, Settings, Task } from '../shared/types'
 
@@ -248,6 +249,17 @@ const api: Api = {
       await instances.update(id, i => { i.lastPlayed = start })
       if (settings.hideOnLaunch) { hiddenByGame = true; win?.hide() }
     } catch (e) { if (!running.get(id)) running.delete(id); throw e } finally { push() }
+  },
+  async playOfficial(id) {
+    idle(id)
+    const inst = await instances.get(id)
+    await task(`Préparation de ${inst.name}`, id, step => lock(`official:${root}`, async () => {
+      if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
+      const version = await addToOfficial({ inst, root, gameDir: instances.gameDir(id), mojang, step })
+      await instances.update(id, i => { i.loaderVersion = version; i.lastPlayed = Date.now() })
+    }))
+    push()
+    await openOfficial()
   },
   async stop(id) { stopped.add(id); running.get(id)?.kill() },
   async logs(id) { return logs.get(id) ?? [] },

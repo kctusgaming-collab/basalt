@@ -47,6 +47,7 @@ export function App() {
   }
   const play = (i: Instance, world?: string) => state.account ? start(i, false, world) : setDemoFor(i)
   const shared: Shared = { state, go: setView, run, play, say }
+  const official = (i: Instance) => void run(async () => { await api.playOfficial(i.id); say(`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
   const current = state.instances.find(i => i.id === instanceId)
   const onCreate = () => setCreating(true)
   const nav = (page: 'home' | 'library' | 'discover' | 'settings', label: string, icon: ReactNode) =>
@@ -87,10 +88,12 @@ export function App() {
       {creating && <CreateDialog run={run} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
       {signIn && <SignIn state={state} close={() => setSignIn(false)} />}
       {demoFor && <Dialog title="Aucun compte connecté" close={() => setDemoFor(null)}>
-        <p>Connecte un compte Microsoft qui possède Minecraft pour jouer normalement. Sans compte, tu peux lancer la démo officielle de Minecraft, limitée dans le temps.</p>
+        <p>Joue avec ton compte grâce au launcher officiel de Minecraft : Basalt y ajoute cette instance avec ses mods, et tu cliques sur Jouer là-bas.</p>
+        <small>Ferme d'abord le launcher officiel s'il est ouvert. Sans compte, tu peux essayer la démo, limitée dans le temps.</small>
         <div className="actions end">
           <button onClick={() => { const i = demoFor; setDemoFor(null); start(i, true) }}>Lancer la démo</button>
-          <button className="primary" onClick={() => { setDemoFor(null); setSignIn(true) }}>Connecter un compte</button>
+          {state.canLogin && <button onClick={() => { setDemoFor(null); setSignIn(true) }}>Connecter un compte</button>}
+          <button className="primary" onClick={() => { const i = demoFor; setDemoFor(null); official(i) }}>Ouvrir le launcher officiel</button>
         </div>
       </Dialog>}
       {dropping && <div className="dropzone"><p>{current ? <>Dépose pour ajouter à <strong>{current.name}</strong></> : 'Dépose un modpack .mrpack'}</p></div>}
@@ -178,7 +181,7 @@ function SignIn({ state, close }: { state: AppState; close: () => void }) {
     api.login().then(() => alive.current && close(), e => { if (alive.current) { setError(e.message); setStep('start') } })
   }
   return <Dialog title="Connexion Microsoft" close={close}>
-    {!state.canLogin ? <p>La connexion n'est pas encore activée dans cette version de Basalt. En attendant, tu peux lancer la démo de Minecraft.</p>
+    {!state.canLogin ? <p>La connexion n'est pas encore activée dans cette version de Basalt. En attendant, clique sur <strong>Jouer</strong> dans une instance : le launcher officiel de Minecraft la lancera avec ton compte.</p>
       : step === 'waiting' ? <><p>Choisis ton compte dans le navigateur. Basalt se connectera tout seul.</p>
         <div className="actions end"><button onClick={() => api.reopenLogin()}>Rouvrir la page</button></div></>
       : <><p>Connecte le compte Microsoft avec lequel tu as acheté Minecraft. Ton mot de passe reste chez Microsoft.</p>

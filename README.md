@@ -34,6 +34,10 @@ softwareupdate --install-rosetta
 
 Prends le `.exe` dans **Releases**. Si SmartScreen s'affiche, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
 
+## Jouer sans connexion Microsoft dans Basalt
+
+Basalt peut ajouter une instance au launcher officiel de Minecraft, où tu es déjà connecté. Clique sur **Jouer**, puis sur **Ouvrir le launcher officiel**, et choisis le profil « (Basalt) ». Le temps de jeu, le journal, le plein écran et le serveur au lancement ne sont pas suivis dans ce cas.
+
 ## Activer la connexion Microsoft
 
 À faire une seule fois, par le propriétaire de Basalt. Les joueurs cliquent ensuite sur **Se connecter avec Microsoft**, sans rien configurer.

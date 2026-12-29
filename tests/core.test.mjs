@@ -281,3 +281,19 @@ test('mise à jour de Basalt : version plus récente, bon fichier, empreinte exi
     assert.equal(await core.findUpdate('0.5.0', 'darwin'), null)
   } finally { core.setFetch(fetch) }
 })
+
+test('launcher officiel : profil ajouté sans toucher aux autres, fichier illisible refusé', async () => {
+  const dir = await temp(), file = join(dir, 'launcher_profiles.json')
+  const inst = { id: 'a-1', name: 'Mon pack', mcVersion: '1.21.1', loader: 'vanilla', memoryMb: 3072, jvmArgs: '-Dx=1', created: 0 }
+  const add = () => core.addToOfficial({ inst, root: dir, gameDir: '/jeu', mojang: null, dir, step: () => () => {} })
+  await assert.rejects(add(), /launcher officiel/)
+  await writeFile(file, '{abîmé')
+  await assert.rejects(add(), /illisibles/)
+  assert.equal(await readFile(file, 'utf8'), '{abîmé')
+  await writeFile(file, JSON.stringify({ profiles: { moi: { name: 'x' } }, settings: { a: 1 }, version: 3 }))
+  await add(); await add()
+  const d = JSON.parse(await readFile(file, 'utf8'))
+  assert.deepEqual([d.profiles.moi, d.settings, d.version, Object.keys(d.profiles).length], [{ name: 'x' }, { a: 1 }, 3, 2])
+  const p = d.profiles['basalt-a-1']
+  assert.deepEqual([p.lastVersionId, p.gameDir, p.javaArgs], ['1.21.1', '/jeu', '-Xmx3072M -Dx=1'])
+})
