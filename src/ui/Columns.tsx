@@ -40,8 +40,67 @@ function landscape(seed: string, width: number, height: number, W: number): stri
   return url
 }
 
+type Rgb = [number, number, number]
+interface Palette { sky: [string, string]; sun: [x: number, y: number, r: number, color: string]; rock: [string, string, string, string]; gap: number; water: string; stars?: boolean }
+/** Moments de la journée des grands décors : aube, jour, nuit, neige, lave et crépuscule. */
+const PALETTES: Palette[] = [
+  { sky: ['#2b3a67', '#f3a683'], sun: [.63, .44, 74, '#ffe3b8'], rock: ['#e8a07a', '#3a3350', '#544565', '#2a2540'], gap: .63, water: '#c98a86' },
+  { sky: ['#4fa3c7', '#d9f0ec'], sun: [.3, .2, 46, '#fffbe6'], rock: ['#8fc26a', '#3f5560', '#577280', '#2f424c'], gap: .42, water: '#7cc3cf' },
+  { sky: ['#0a1024', '#2f4a78'], sun: [.72, .2, 40, '#e9eefc'], rock: ['#6f8fd0', '#141d38', '#1f2c50', '#0d1428'], gap: .66, water: '#28406b', stars: true },
+  { sky: ['#8fb4d6', '#f1f6fa'], sun: [.7, .26, 50, '#ffffff'], rock: ['#ffffff', '#5b6f86', '#7a90a8', '#46586d'], gap: .6, water: '#c4dbe8' },
+  { sky: ['#2a0f1e', '#d9512c'], sun: [.5, .5, 96, '#ffc46b'], rock: ['#ff8a3d', '#2a1420', '#43202a', '#1b0c16'], gap: .5, water: '#ffab4a' },
+  { sky: ['#5b4a9c', '#f2c6de'], sun: [.36, .38, 58, '#fff0f4'], rock: ['#d9a7dd', '#4a3f78', '#6a5a9a', '#372e5e'], gap: .38, water: '#c79bcb' },
+]
+const rgb = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)) as Rgb
+const blend = (a: string, b: string, t: number) => { const x = rgb(a), y = rgb(b); return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}` }
+
+/** Deux graines proches donnent deux décors différents. */
+const mix = (h: number) => { h = Math.imul(h ^ h >>> 16, 0x45d9f3b); h = Math.imul(h ^ h >>> 16, 0x45d9f3b); return (h ^ h >>> 16) >>> 0 }
+
+/** Grand décor d'une instance : cinq plans de colonnes sous un ciel, du plus lointain au plus proche. */
+function scene(seed: string, scale: number, crop?: [x: number, y: number, side: number]): string {
+  const key = `scene/${seed}/${scale}/${crop}`, known = cache.get(key)
+  if (known) return known
+  const W = 1600, H = 1000, h = mix(hash(seed)), P = PALETTES[h % PALETTES.length], s = (h >>> 6) % 997 / 9, gap = P.gap + ((h >>> 14) % 9 - 4) / 60
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round((crop?.[2] ?? W) * scale); canvas.height = Math.round((crop?.[2] ?? H) * scale)
+  const g = canvas.getContext('2d')!
+  g.scale(scale, scale)
+  if (crop) g.translate(-crop[0], -crop[1])
+  const sky = g.createLinearGradient(0, 0, 0, H * .62)
+  sky.addColorStop(0, P.sky[0]); sky.addColorStop(1, P.sky[1])
+  g.fillStyle = sky; g.fillRect(0, 0, W, H)
+  const disc = (x: number, y: number, r: number, color: string) => { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill() }
+  if (P.stars) for (let i = 1; i < 70; i++) { const r = (k: number) => { const v = Math.abs(Math.sin(i * k + s) * 43758.5); return v - Math.floor(v) }; disc(r(12.9) * W, r(78.2) * H * .5, 1 + r(3.3) * 1.3, `rgb(255 255 255 / ${.3 + r(5) * .6})`) }
+  disc(gap === P.gap ? P.sun[0] * W : (P.sun[0] + gap - P.gap) * W, P.sun[1] * H, P.sun[2], P.sun[3])
+  const wave = (x: number, k: number) => Math.sin(x * .9 + k) * .5 + Math.sin(x * .37 + k * 2.1) * .7 + Math.sin(x * 2.3 + k * 3.7) * .28
+  for (let l = 0; l < 5; l++) {
+    const t = l / 4, w = 15 + t * t * 52, d = w * .36, haze = (1 - t) * .8, tone = (c: string) => blend(c, P.sky[1], haze)
+    const [left, front, right] = [tone(P.rock[1]), tone(P.rock[2]), tone(P.rock[3])]
+    for (let j = 0; j < (l < 2 ? 2 : 3); j++) for (let i = -1; i * 1.5 * w < W + w; i++) {
+      const x = i * 1.5 * w, n = wave(x / (w * 5) + l * 3 + j * .35, s + l * 1.7) + wave(i * 1.7 + j, s) * .16, amp = H * (.17 - .03 * t)
+      // Une vallée laisse voir le soleil.
+      const top = H * (.5 + t * .4) + j * 2 * d + (i % 2 ? d : 0) - (n + .75) * amp * .62 + Math.exp(-(((x / W - gap) / .23) ** 2)) * amp * 1.15 * (1 - t * .25)
+      const face = (color: string, p: number[]) => { g.fillStyle = color; g.beginPath(); for (let q = 0; q < p.length; q += 2) g.lineTo(p[q], p[q + 1]); g.fill() }
+      face(left, [x - w, top, x - w / 2 + .5, top + d, x - w / 2 + .5, H, x - w, H])
+      face(front, [x - w / 2, top + d, x + w / 2 + .5, top + d, x + w / 2 + .5, H, x - w / 2, H])
+      face(right, [x + w / 2, top + d, x + w, top, x + w, H, x + w / 2, H])
+      face(tone(blend(P.rock[0], P.rock[1], Math.max(0, Math.min(.55, .25 - n * .25)))), [x - w, top, x - w / 2, top - d, x + w / 2, top - d, x + w, top, x + w / 2, top + d, x - w / 2, top + d])
+    }
+    if (l === 1) { g.fillStyle = P.water; g.fillRect(0, H * .63, W, H) }
+  }
+  const url = canvas.toDataURL('image/webp', .9)
+  if (cache.size > 200) cache.clear()
+  cache.set(key, url)
+  return url
+}
+
+let classic = false
+/** L'interface classique garde ses paysages d'origine. */
+export const useClassicArt = (on: boolean) => { classic = on }
+
 export const Landscape = ({ seed, wide }: { seed: string; wide?: boolean }) =>
-  <img className="landscape" alt="" draggable={false} src={wide ? landscape(seed, 1200, 300, 30) : landscape(seed, 400, 200, 22)} />
+  <img className="landscape" alt="" draggable={false} src={classic ? wide ? landscape(seed, 1200, 300, 30) : landscape(seed, 400, 200, 22) : scene(seed, wide ? 1.25 : .3)} />
 
 export const Emblem = ({ inst, size }: { inst: Pick<Instance, 'id' | 'icon'>; size: number }) =>
-  <img className="emblem" alt="" draggable={false} width={size} height={size} src={inst.icon ?? landscape(inst.id, 64, 64, 12)} />
+  <img className="emblem" alt="" draggable={false} width={size} height={size} src={inst.icon ?? (classic ? landscape(inst.id, 64, 64, 12) : scene(inst.id, .2, [480, 180, 760]))} />

@@ -1,0 +1,43 @@
+import { Expand, Image, Mountain, Package, Shirt, Sparkles } from 'lucide-react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { fr } from '../shared/i18n'
+import { compareNumbers } from '../shared/ranges'
+import { Landscape } from './Columns'
+import type { Shared, View } from './common'
+import { LookPicker } from './Looks'
+
+interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
+/** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
+const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.12.0', looks: true, items: [
+    { icon: <Mountain />, title: fr`De grands décors`, text: fr`Chaque instance a son paysage de basalte : aube, plein jour, nuit étoilée, neige, lave ou crépuscule.` },
+    { icon: <Sparkles />, title: fr`Un écran pour les nouveautés`, text: fr`Il s'ouvre une fois après chaque mise à jour. Tu le retrouves en bas des réglages.` },
+  ] },
+  { version: '0.11.0', items: [
+    { icon: <Package />, title: fr`Mes mods`, text: fr`Range tes propres mods par projet, garde leurs versions et installe-les dans tes instances.`, open: [{ page: 'projects' }, fr`Ouvrir Mes mods`] },
+    { icon: <Image />, title: fr`Captures`, text: fr`Les captures d'écran de toutes tes instances, réunies sur une page.`, open: [{ page: 'shots' }, fr`Voir mes captures`] },
+    { icon: <Shirt />, title: fr`Skins`, text: fr`Garde tes skins au même endroit, regarde-les de face et de dos, et porte celui que tu veux.`, open: [{ page: 'skins' }, fr`Ouvrir Skins`] },
+    { icon: <Expand />, title: fr`Corrigé`, text: fr`Sur Mac, le titre ne se décale plus en plein écran. La fenêtre de création d'une instance reste en place quand tu changes de loader.` },
+  ] },
+]
+
+/** Nouveautés pas encore lues : celles d'après la version que le joueur utilisait avant. */
+export const unread = (now: string, seen?: string) => NEWS.some(n => isNew(n.version, now, seen))
+const isNew = (v: string, now: string, seen?: string) => compareNumbers(v, now) <= 0 && (!seen || compareNumbers(v, seen) > 0)
+
+/** Présente la version installée, et celles sautées depuis la dernière lecture. */
+export function NewsScreen({ state, go, run, seen, close }: Shared & { seen?: string; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => { if (!ref.current!.open) ref.current!.showModal() }, [])
+  const list = NEWS.filter(n => isNew(n.version, state.version, seen))
+  return <dialog ref={ref} className="whatsnew" onClose={close} aria-label={fr`Nouveautés`}>
+    <header><Landscape wide seed="nouveautés" /><div><h1>{fr`Quoi de neuf ?`}</h1><p>{fr`Basalt ${state.version} est installé.`}</p></div></header>
+    <div className="whatsnew-body">{list.map((n, k) => <section key={n.version}>
+      {k > 0 && <h2>{fr`Arrivé avec la ${n.version}`}</h2>}
+      {n.looks && <div className="choose"><h2>{fr`Choisis ton interface`}</h2><p>{fr`Basalt en a maintenant quatre. Clique pour essayer, tu pourras en changer dans les réglages.`}</p>
+        <LookPicker value={state.settings.look} save={s => run(() => window.basalt.saveSettings(s))} /></div>}
+      <ul>{n.items.map(i => <li key={i.title}>{i.icon}<div><strong>{i.title}</strong><p>{i.text}</p>
+        {i.open && <button className="link" onClick={() => { go(i.open![0]); ref.current!.close() }}>{i.open[1]}</button>}</div></li>)}</ul></section>)}</div>
+    <footer><button className="primary" autoFocus onClick={() => ref.current!.close()}>{fr`C'est parti`}</button></footer>
+  </dialog>
+}

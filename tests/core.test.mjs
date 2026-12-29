@@ -624,6 +624,11 @@ test('rapport : aucune donnée personnelle', () => {
   assert.match(out, /Java 21\.0\.7 sodium-0\.6\.13\.jar/)
 })
 
+test('nouveautés : la version publiée a les siennes', async () => {
+  const { version } = JSON.parse(await readFile('package.json', 'utf8'))
+  assert.match(await readFile('src/ui/News.tsx', 'utf8'), new RegExp(`version: '${version.replaceAll('.', '\\.')}'`))
+})
+
 test('anglais : chaque texte a sa traduction', async () => {
   // Lit un texte entre accents graves, en remplaçant ${…} par {}, même imbriqué.
   const read = (s, i) => { let key = ''; for (; s[i] !== '`'; i++) { if (s[i] === '$' && s[i + 1] === '{') { let d = 1; for (i += 2; d; i++) { if (s[i] === '`') { i = read(s, i + 1)[1] } else if (s[i] === '{') d++; else if (s[i] === '}') d-- } i--; key += '{}' } else key += s[i] } return [key, i] }

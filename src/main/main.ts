@@ -31,7 +31,7 @@ const curseFile = join(root, 'curseforge.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
-let settings: Settings = { theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, backupOnUpdate: true, language: 'system', zoom: 1, defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
+let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, backupOnUpdate: true, language: 'system', zoom: 1, defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
 let account: auth.Account | null = null
 let win: BrowserWindow | null = null
 let quitting = false
@@ -76,6 +76,7 @@ const size = (n: unknown) => Math.min(7680, Math.max(320, Math.round(Number(n)))
 const cleanSettings = (s: Partial<Settings>): Settings => ({
   defaultMemoryMb: memory(s.defaultMemoryMb),
   theme: s.theme === 'system' || s.theme === 'light' ? s.theme : 'dark',
+  look: (['panorama', 'atelier', 'orgues', 'classique'] as const).find(l => l === s.look) ?? 'panorama',
   accent: (['soufre', 'lichen', 'lagon', 'braise', 'lilas'] as const).find(a => a === s.accent) ?? 'soufre',
   hideOnLaunch: s.hideOnLaunch === true,
   openLogs: s.openLogs === true,
@@ -83,14 +84,21 @@ const cleanSettings = (s: Partial<Settings>): Settings => ({
   backupOnUpdate: s.backupOnUpdate !== false,
   language: s.language === 'fr' || s.language === 'en' ? s.language : 'system',
   zoom: [0.9, 1, 1.1, 1.25].find(z => z === s.zoom) ?? 1,
+  seen: typeof s.seen === 'string' && /^\d+(\.\d+){2}$/.test(s.seen) ? s.seen : undefined,
 })
-const colors = () => nativeTheme.shouldUseDarkColors ? { color: '#14171b', symbolColor: '#a9b1ba' } : { color: '#e7eaed', symbolColor: '#4c5661' }
+const colors = () => settings.look === 'panorama' ? { color: '#14171b', symbolColor: '#ffffff' } : settings.look === 'orgues' ? { color: '#0c414a', symbolColor: '#ffffff' }
+  : nativeTheme.shouldUseDarkColors ? { color: settings.look === 'atelier' ? '#151929' : '#14171b', symbolColor: '#a9b1ba' } : { color: settings.look === 'atelier' ? '#ffffff' : '#e7eaed', symbolColor: '#4c5661' }
+/** Barre de fenêtre de Windows : transparente, le décor passe derrière les boutons. */
+const overlay = () => ({ color: '#00000000', symbolColor: colors().symbolColor, height: Math.round(40 * settings.zoom) })
+/** Place des boutons de la fenêtre sur Mac. */
+const lights = () => settings.look === 'panorama' ? { x: 18, y: Math.round(34 * settings.zoom) - 7 } : settings.look === 'atelier' ? { x: Math.round(39 * settings.zoom) - 28, y: 14 } : { x: 16, y: 14 }
 function applyTheme() {
   nativeTheme.themeSource = settings.theme
   if (!win || win.isDestroyed()) return
   win.setBackgroundColor(colors().color)
   win.webContents.setZoomFactor(settings.zoom)
-  if (process.platform !== 'darwin') win.setTitleBarOverlay({ ...colors(), height: Math.round(40 * settings.zoom) })
+  if (process.platform === 'darwin') win.setWindowButtonPosition(lights())
+  else win.setTitleBarOverlay(overlay())
 }
 const idle = (id: string) => { if (running.has(id)) throw new Error("Ferme d'abord le jeu") }
 
@@ -536,8 +544,8 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1240, height: 800, minWidth: 940, minHeight: 620, show: false, backgroundColor: colors().color, title: 'Basalt',
     ...(process.platform === 'darwin'
-      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 14 } }
-      : { titleBarStyle: 'hidden' as const, titleBarOverlay: { ...colors(), height: Math.round(40 * settings.zoom) } }),
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: lights() }
+      : { titleBarStyle: 'hidden' as const, titleBarOverlay: overlay() }),
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   })
   const shown = win
@@ -587,7 +595,10 @@ else {
     setFetch((u, i) => net.fetch(u, i))
     // Les versions 0.2 gardaient chaque téléchargement en double dans ce cache.
     void session.defaultSession.getCacheSize().then(n => { if (n > 300 * 1024 ** 2) return session.defaultSession.clearCache() }).catch(() => {})
-    try { settings = cleanSettings(JSON.parse(await readFile(settingsFile, 'utf8'))) } catch { /* premier lancement */ }
+    try { settings = cleanSettings(JSON.parse(await readFile(settingsFile, 'utf8'))) } catch {
+      // Premier lancement : rien n'est « nouveau » pour ce joueur.
+      if (!(await instances.list()).length) { settings.seen = app.getVersion(); await writeJson(settingsFile, settings).catch(() => {}) }
+    }
     try { account = JSON.parse(safeStorage.decryptString(await readFile(accountFile))) } catch { /* pas de compte */ }
     try { curseKey = safeStorage.decryptString(await readFile(curseFile)) } catch { /* pas de clé */ }
     protocol.handle('basalt', r => localImage(r.url))

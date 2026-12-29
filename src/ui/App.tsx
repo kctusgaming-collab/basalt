@@ -2,13 +2,15 @@ import { Compass, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Settings as
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task } from '../shared/types'
-import { Emblem } from './Columns'
+import { Emblem, Landscape, useClassicArt } from './Columns'
 import { byFavorite, Dialog, loaderName, LOADERS, type Run, type Shared, type View } from './common'
 import { Discover } from './Discover'
 import { Home, Library } from './Home'
 import { ImportDialog } from './Import'
 import { InstancePage, Memory } from './Instance'
 import { api, on, translated } from './lib'
+import { Atelier, LookPicker, Orgues, Panorama } from './Looks'
+import { NewsScreen, unread } from './News'
 import { ProjectsPage } from './Projects'
 import { ShotsPage } from './Shots'
 import { SkinsPage } from './Skins'
@@ -22,6 +24,9 @@ export function App() {
   const [importing, setImporting] = useState(false)
   const [demoFor, setDemoFor] = useState<Instance | null>(null)
   const [signIn, setSignIn] = useState(false)
+  const [news, setNews] = useState<{ seen?: string } | null>(null)
+  const [leaving, setLeaving] = useState(false)
+  const [pickedId, pick] = useState('')
   const [reporting, setReporting] = useState<{ id?: string } | null>(null)
   const [skinsAdded, setSkinsAdded] = useState(0)
   const [dropping, setDropping] = useState(false)
@@ -37,6 +42,7 @@ export function App() {
   const onProjects = view.page === 'projects', project = onProjects ? view.open : undefined
   const onSkins = view.page === 'skins'
   const instanceId = view.page === 'instance' ? view.id : undefined
+  useEffect(() => { if (instanceId) pick(instanceId) }, [instanceId])
   useEffect(() => {
     const files = (e: DragEvent) => e.dataTransfer?.types.includes('Files')
     const over = (e: DragEvent) => { if (files(e)) { e.preventDefault(); setDropping(true) } }
@@ -53,6 +59,9 @@ export function App() {
     return () => { removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop) }
   }, [instanceId, onProjects, project, onSkins, run, say])
 
+  const version = state?.version
+  useEffect(() => { const seen = state?.settings.seen; if (version && unread(version, seen)) setNews({ seen }) }, [version])
+
   if (!state) return null
   const start = (i: Instance, demo: boolean, world?: string) => {
     if (state.settings.openLogs) setView({ page: 'instance', id: i.id, tab: 'logs' })
@@ -63,48 +72,68 @@ export function App() {
   const official = (i: Instance) => void run(async () => { await api.playOfficial(i.id); say(fr`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
   const current = state.instances.find(i => i.id === instanceId)
   const onCreate = () => setCreating(true)
+  const { look } = state.settings, classic = look === 'classique', { account } = state
+  useClassicArt(classic)
+  // Sans choix du joueur, l'instance jouée en dernier.
+  const picked = state.instances.find(i => i.id === pickedId) ?? state.instances[0]
+  const home = { ...shared, onCreate, onImport: () => setImporting(true), picked, pick }
+  const onHome = !classic && (view.page === 'home' || (look === 'atelier' && view.page === 'library') || (view.page === 'instance' && !current))
   const nav = (page: 'home' | 'library' | 'discover' | 'projects' | 'shots' | 'skins' | 'settings', label: string, icon: ReactNode) =>
-    <button className="nav" aria-current={view.page === page ? 'page' : undefined} onClick={() => setView({ page })}>{icon}{label}</button>
+    <button className="nav" aria-current={view.page === page || (page === 'home' && look === 'atelier' && (view.page === 'library' || view.page === 'instance')) ? 'page' : undefined} title={look === 'atelier' ? label : undefined} onClick={() => setView({ page })}>{icon}<span className="clip">{label}</span></button>
+
+  const small = look === 'atelier'
+  const brand = <strong className="brand" aria-label="Basalt">{small ? 'B' : 'Basalt'}</strong>
+  const pages = <nav>
+    {nav('home', small ? fr`Instances` : fr`Accueil`, small ? <LayoutGrid /> : <House />)}
+    {!small && nav('library', fr`Bibliothèque`, <LayoutGrid />)}
+    {nav('discover', fr`Découvrir`, <Compass />)}
+    {nav('projects', fr`Mes mods`, <Package />)}
+    {nav('shots', fr`Captures`, <Image />)}
+    {nav('skins', fr`Skins`, <Shirt />)}
+    {classic && nav('settings', fr`Réglages`, <Gear />)}
+  </nav>
+  const bottom = <div className="corner">
+    <button className="nav" title={account?.name ?? fr`Connecter un compte`} onClick={() => account ? setLeaving(true) : setSignIn(true)}><UserRound /><span className="clip">{account?.name ?? fr`Connecter un compte`}</span></button>
+    {nav('settings', fr`Réglages`, <Gear />)}
+  </div>
+  const cards = <>
+    {state.update && !state.tasks.some(t => t.status === 'running' && t.title.startsWith(fr`Mise à jour vers`)) && <div className="update" role="status">
+      <strong>Basalt {state.update.version}{' '}{fr`est disponible`}</strong>
+      <button className="primary" onClick={() => run(api.updateApp)}>{fr`Mettre à jour`}</button>
+      <button className="link" onClick={() => { const { page } = state.update!; void run(() => api.openExternal(page)) }}>{fr`Voir les nouveautés`}</button></div>}
+    <Tasks tasks={state.tasks} /></>
 
   return (
-    <div className="app" data-platform={state.platform} data-fullscreen={state.fullscreen}>
-      <header className="titlebar"><span>Basalt</span></header>
-      <aside className="side">
-        <nav>
-          {nav('home', fr`Accueil`, <House />)}
-          {nav('library', fr`Bibliothèque`, <LayoutGrid />)}
-          {nav('discover', fr`Découvrir`, <Compass />)}
-          {nav('projects', fr`Mes mods`, <Package />)}
-          {nav('shots', fr`Captures`, <Image />)}
-          {nav('skins', fr`Skins`, <Shirt />)}
-          {nav('settings', fr`Réglages`, <Gear />)}
-        </nav>
-        <div className="side-list">
+    <div className="app" data-look={look} data-page={onHome ? 'home' : 'inner'} data-platform={state.platform} data-fullscreen={state.fullscreen}>
+      {look === 'panorama' && <div className="scenery" data-dim={!onHome || undefined}><Landscape key={picked?.id} wide seed={picked?.id ?? 'basalte'} /></div>}
+      <header className="titlebar">{classic ? <span>Basalt</span> : look === 'panorama' && <>{brand}{pages}{bottom}</>}</header>
+      {look !== 'panorama' && <aside className="side">
+        {classic ? pages : <>{brand}{pages}{bottom}</>}
+        {classic && <><div className="side-list">
           {byFavorite(state.instances).map(i =>
             <button key={i.id} className="nav" aria-current={current?.id === i.id ? 'page' : undefined} onClick={() => setView({ page: 'instance', id: i.id })}>
               <Emblem inst={i} size={24} /><span className="clip">{i.name}</span>{state.running.includes(i.id) && <i className="live" title={fr`En cours`} />}
             </button>)}
         </div>
         <button className="new" onClick={onCreate}><Plus />{fr`Nouvelle instance`}</button>
-        {state.update && !state.tasks.some(t => t.status === 'running' && t.title.startsWith(fr`Mise à jour vers`)) && <div className="update" role="status">
-          <strong>Basalt {state.update.version}{' '}{fr`est disponible`}</strong>
-          <button className="primary" onClick={() => run(api.updateApp)}>{fr`Mettre à jour`}</button>
-          <button className="link" onClick={() => { const { page } = state.update!; void run(() => api.openExternal(page)) }}>{fr`Voir les nouveautés`}</button></div>}
-        <Tasks tasks={state.tasks} />
-        {state.account
-          ? <div className="account"><UserRound /><span className="clip">{state.account.name}</span><button className="link" onClick={() => run(api.logout)}>{fr`Déconnecter`}</button></div>
-          : <button className="account" onClick={() => setSignIn(true)}><UserRound />{fr`Connecter un compte`}</button>}
-      </aside>
+        {cards}
+        {account
+          ? <div className="account"><UserRound /><span className="clip">{account.name}</span><button className="link" onClick={() => run(api.logout)}>{fr`Déconnecter`}</button></div>
+          : <button className="account" onClick={() => setSignIn(true)}><UserRound />{fr`Connecter un compte`}</button>}</>}
+      </aside>}
       <main key={view.page === 'instance' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}` : view.page === 'projects' ? `p${view.open ?? ''}` : view.page}>
-        {view.page === 'home' && <Home {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
+        {onHome && (look === 'panorama' ? <Panorama {...home} /> : look === 'atelier' ? <Atelier {...home} /> : <Orgues {...home} />)}
+        {classic && view.page === 'home' && <Home {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
         {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} />}
         {view.page === 'projects' && <ProjectsPage {...shared} open={view.open} from={view.from} />}
         {view.page === 'shots' && <ShotsPage {...shared} />}
         {view.page === 'skins' && <SkinsPage {...shared} added={skinsAdded} />}
-        {view.page === 'settings' && <SettingsPage {...shared} />}
+        {view.page === 'settings' && <SettingsPage {...shared} showNews={() => setNews({})} />}
         {view.page === 'instance' && current && <InstancePage {...shared} inst={current} view={view} />}
-        {(view.page === 'library' || (view.page === 'instance' && !current)) && <Library {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
+        {!onHome && (view.page === 'library' || (view.page === 'instance' && !current)) && <Library {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
       </main>
+      {!classic && <div className="news">{cards}</div>}
+      {leaving && account && <Dialog title={account.name} close={() => setLeaving(false)}><p>{fr`Ton compte Minecraft est connecté à Basalt.`}</p><div className="actions end"><button onClick={() => { setLeaving(false); void run(api.logout) }}>{fr`Déconnecter`}</button></div></Dialog>}
       {reporting && <ReportDialog {...shared} id={reporting.id} close={() => setReporting(null)} />}
       {importing && <ImportDialog {...shared} close={() => setImporting(false)} />}
       {creating && <CreateDialog run={run} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
@@ -118,6 +147,7 @@ export function App() {
           <button className="primary" onClick={() => { const i = demoFor; setDemoFor(null); official(i) }}>{fr`Ouvrir le launcher officiel`}</button>
         </div>
       </Dialog>}
+      {news && <NewsScreen {...shared} seen={news.seen} close={() => { setNews(null); void run(() => api.saveSettings({ seen: state.version })) }} />}
       {dropping && <div className="dropzone"><p>{current ? <>{fr`Dépose pour ajouter à`}{' '}<strong>{current.name}</strong></> : onProjects ? fr`Dépose les fichiers .jar de tes mods` : onSkins ? fr`Dépose tes skins au format PNG` : fr`Dépose un modpack .mrpack, ou un .zip de CurseForge`}</p></div>}
       {toast && <div className="toast" data-error={toast.error || undefined} role={toast.error ? 'alert' : 'status'}><span>{toast.text}</span><button className="icon" aria-label={fr`Fermer`} onClick={() => setToast(null)}><X /></button></div>}
     </div>
@@ -174,7 +204,7 @@ const THEMES: [Settings['theme'], string][] = [['system', fr`Comme le système`]
 
 const LANGUAGES: [Settings['language'], string][] = [['system', fr`Comme le système`], ['fr', 'Français'], ['en', 'English']]
 
-function SettingsPage(p: Shared) {
+function SettingsPage({ showNews, ...p }: Shared & { showNews: () => void }) {
   const { state, run, say, report } = p
   const [checking, setChecking] = useState(false)
   const check = async () => { setChecking(true); await run(async () => { if (!await api.checkApp()) say(fr`Basalt est à jour`) }); setChecking(false) }
@@ -184,6 +214,7 @@ function SettingsPage(p: Shared) {
   useEffect(() => { if (memory === s.defaultMemoryMb) return; const t = setTimeout(() => save({ defaultMemoryMb: memory }), 400); return () => clearTimeout(t) }, [memory])
   return <><div className="head"><h1>{fr`Réglages`}</h1></div>
     <div className="settings">
+      <LookPicker value={s.look} save={save} />
       <fieldset><legend>{fr`Thème`}</legend><div className="segments three">{THEMES.map(([k, l]) => <label key={k}><input type="radio" name="theme" checked={s.theme === k} onChange={() => save({ theme: k })} />{l}</label>)}</div></fieldset>
       <fieldset><legend>{fr`Couleur`}</legend><div className="swatches">{ACCENTS.map(([k, l]) => <label key={k} data-accent={k}><input type="radio" name="accent" checked={s.accent === k} onChange={() => save({ accent: k })} /><span />{l}</label>)}</div></fieldset>
       <fieldset><legend>{fr`Taille de l'interface`}</legend><div className="segments four">{[0.9, 1, 1.1, 1.25].map(z => <label key={z}><input type="radio" name="zoom" checked={s.zoom === z} onChange={() => save({ zoom: z })} />{Math.round(z * 100)} %</label>)}</div></fieldset>
@@ -198,7 +229,7 @@ function SettingsPage(p: Shared) {
       <StoragePanel {...p} />
     </div>
     <div className="actions"><button onClick={() => report()}><LifeBuoy />{fr`Signaler un problème`}</button></div>
-    <p className="note">Basalt {state.version}. <button className="link" disabled={checking} onClick={check}>{checking ? fr`Vérification…` : fr`Chercher une mise à jour`}</button><br />{fr`Données :`}{' '}<code>{state.dataDir}</code> <button className="link" onClick={() => run(() => api.openDataFolder())}>{fr`Ouvrir le dossier`}</button><br />{fr`Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.`}</p></>
+    <p className="note">Basalt {state.version}. <button className="link" disabled={checking} onClick={check}>{checking ? fr`Vérification…` : fr`Chercher une mise à jour`}</button>{' '}<button className="link" onClick={showNews}>{fr`Revoir les nouveautés`}</button><br />{fr`Données :`}{' '}<code>{state.dataDir}</code> <button className="link" onClick={() => run(() => api.openDataFolder())}>{fr`Ouvrir le dossier`}</button><br />{fr`Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.`}</p></>
 }
 
 function CurseKey({ state, run, say }: Pick<Shared, 'state' | 'run' | 'say'>) {

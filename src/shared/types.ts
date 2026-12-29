@@ -139,6 +139,7 @@ export interface Task {
 export interface Settings {
   defaultMemoryMb: number
   theme: 'system' | 'dark' | 'light'
+  look: 'panorama' | 'atelier' | 'orgues' | 'classique'
   accent: 'soufre' | 'lichen' | 'lagon' | 'braise' | 'lilas'
   hideOnLaunch: boolean
   /** Ouvre le journal de l'instance quand on la lance. */
@@ -149,6 +150,8 @@ export interface Settings {
   /** Sauvegarde les mondes avant de mettre des mods à jour. */
   backupOnUpdate: boolean
   zoom: number
+  /** Dernière version dont l'écran des nouveautés a été fermé. */
+  seen?: string
 }
 export interface AccountInfo { name: string; uuid: string }
 export interface AppState {

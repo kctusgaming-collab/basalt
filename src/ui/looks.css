@@ -1,0 +1,102 @@
+/* Trois interfaces au choix. La classique reste dans style.css. */
+.app:not([data-look=classique]) { position: relative; overflow: hidden }
+.app:not([data-look=classique]) .titlebar :is(button, a) { -webkit-app-region: no-drag }
+.brand { font-stretch: 125%; font-weight: 800; font-size: 20px }
+.corner { display: flex; gap: 4px }
+.news { position: fixed; right: 20px; bottom: 20px; z-index: 5; width: 270px; display: grid; gap: 8px } .news:not(:has(.update, .task)) { display: none }
+.app:not([data-look=classique])[data-page=inner]:has(.news :is(.update, .task)) > main { padding-bottom: 150px }
+.news :is(.update, .task) { background: var(--ground); box-shadow: 0 6px 24px #0006 } .news .update { padding: 14px 12px 8px; border-radius: 11px }
+.app:not([data-look=classique]):has(.news :is(.update, .task)) .toast { right: 306px }
+.app:not([data-look=classique]) > main { min-height: 0 }
+.app[data-page=home]:not([data-look=classique]) > main { padding: 0; background: none; border-radius: 0; overflow: hidden }
+
+.looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px }
+.looks label { gap: 1px; align-content: start; font-weight: 400; cursor: pointer } .looks input { position: absolute; opacity: 0 } .looks strong { margin-top: 6px; font-weight: 640 }
+.looks svg { width: 100%; border-radius: 9px; border: 1px solid var(--line) } .looks :checked + svg { outline: 3px solid var(--accent); outline-offset: 2px } .looks :focus-visible + svg { outline: 3px solid var(--text); outline-offset: 2px }
+
+/* Panorama */
+.app[data-look=panorama] { grid-template: 68px minmax(0, 1fr) / minmax(0, 1fr) }
+.scenery { position: absolute; inset: 0; background: #14171b } .scenery .landscape { animation: appear .35s ease-out } @keyframes appear { from { opacity: 0 } }
+.scenery::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0c0f1480, #0c0f1400 20%, #0c0f1400 52%, #0c0f14c4 76%, #0c0f14f0) } .scenery[data-dim]::after { background: #0c0f14a6 }
+[data-look=panorama] > .titlebar { position: relative; padding: 0 28px; gap: 22px; color: #fff; font-stretch: 100%; font-weight: 400 }
+[data-look=panorama][data-platform=darwin][data-fullscreen=false] > .titlebar { padding-left: 100px } [data-look=panorama][data-platform=win32] > .titlebar { padding-right: 154px }
+[data-look=panorama] nav { display: flex; gap: 2px; flex: 1; min-width: 0 }
+[data-look=panorama] .titlebar .nav { width: auto; min-height: 40px; padding: 0 14px; border-radius: 20px; color: #fff; font-weight: 600; flex: 0 1 auto } [data-look=panorama] nav .nav svg { display: none }
+[data-look=panorama] .titlebar .nav:hover { background: #0c0f1480 } [data-look=panorama] .titlebar .nav[aria-current] { background: #fff; color: #14171b }
+[data-look=panorama] .corner .nav { width: 40px; padding: 0; justify-content: center; flex: none; background: #0c0f1480 } [data-look=panorama] .corner .clip { position: absolute; opacity: 0; width: 1px }
+[data-look=panorama][data-page=inner] > main { position: relative; margin: 0 20px 20px; border-radius: 16px } [data-look=panorama][data-page=inner] > main > .hero { border-radius: 16px 16px 0 0 }
+.panorama { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 24px; padding-bottom: 24px; color: #fff }
+.panorama .stage { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 0 40px }
+.panorama .intro { min-width: 0; display: grid; gap: 10px } .panorama .intro p { font-size: 17px; color: #e6e9ee }
+.panorama h1 { font-size: clamp(40px, 5.3vw, 76px); line-height: 1.02; padding-bottom: .14em; margin-bottom: -.14em; font-weight: 780; letter-spacing: -.02em; text-wrap: balance; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.stage .actions > button, .stage button.play { min-height: 60px; padding: 0 26px; border-radius: 14px; font-size: 16px; font-weight: 600 } .stage button.play { padding: 0 36px; font-size: 20px; font-weight: 750 } .stage button.play svg { width: 22px; height: 22px }
+.stage button.play.stop { background: #f2f4f6; color: #1a1f25 }
+.panorama button.glass { background: #ffffff2e } .panorama button.glass:hover:not(:disabled) { background: #ffffff47 }
+.dock { list-style: none; display: flex; gap: 12px; padding: 4px 40px 6px; overflow-x: auto; scrollbar-color: #ffffff59 transparent; flex: none } .dock li { flex: 1 0 134px; max-width: 200px }
+.dock button { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; justify-items: start; width: 100%; padding: 0; background: none; color: #fff; font-size: 13.5px; font-weight: 600; text-align: left } .dock button:hover:not(:disabled) { background: none } .dock .clip { max-width: 100% }
+.tile { position: relative; display: block; width: 100%; height: 92px; border-radius: 11px; overflow: hidden } .dock [aria-pressed=true] .tile { outline: 3px solid var(--accent) } .dock button:hover .tile { filter: brightness(1.12) }
+.tile .emblem { position: absolute; left: 9px; bottom: 9px } .tile .live { position: absolute; top: 9px; right: 9px; width: 11px; height: 11px }
+.dock .add .tile { display: grid; place-items: center; border: 2px dashed #ffffff80; background: #0c0f1466 }
+[data-look=panorama][data-page=home] > .news { top: 82px; right: 28px; bottom: auto } .app[data-look=panorama][data-page=home] > .toast { right: 50%; translate: 50% 0; bottom: auto; top: 82px }
+
+/* Atelier */
+.app[data-look=atelier] { grid-template: minmax(0, 1fr) / 78px minmax(0, 1fr); font-family: 'Instrument Sans Variable', system-ui, sans-serif
+  ; --ground: light-dark(#ffffff, #10131f); --panel: light-dark(#ffffff, #151929); --raised: light-dark(#eceffa, #242b45); --line: light-dark(#d3d9ee, #38415f); --text: light-dark(#10152e, #eceffb); --soft: light-dark(#475071, #a9b1cf); --pane: light-dark(#f0f2fb, #1b2035); --blue: light-dark(#1733c9, #a9b8ff); --pick: light-dark(#e1e7ff, #2a3564)
+  ; color: var(--text); background: var(--panel) }
+[data-look=atelier] :is(h1, h2) { font-stretch: 100%; letter-spacing: -.015em }
+[data-look=atelier] > .titlebar { position: absolute; inset: 0 0 auto 0; height: 32px; padding: 0 }
+[data-look=atelier] > .side { position: relative; padding: 14px 15px; gap: 6px; background: #1733c9; align-items: center; -webkit-app-region: drag } [data-look=atelier][data-platform=darwin][data-fullscreen=false] > .side { padding-top: 44px } [data-look=atelier] .side button { -webkit-app-region: no-drag }
+[data-look=atelier] .brand { font-size: 25px; font-stretch: 100%; color: #fff; margin-bottom: 8px }
+[data-look=atelier] .side nav, [data-look=atelier] .corner { display: grid; gap: 6px } [data-look=atelier] .corner { margin-top: auto }
+[data-look=atelier] .side .nav { width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: 12px; color: #fff } [data-look=atelier] .side .nav svg { width: 22px; height: 22px } [data-look=atelier] .side .nav .clip { position: absolute; opacity: 0; width: 1px }
+[data-look=atelier] .side .nav:hover { background: #ffffff26 } [data-look=atelier] .side .nav[aria-current] { background: #fff; color: #1733c9 } [data-look=atelier] .side :focus-visible { outline-color: #fff }
+[data-look=atelier][data-page=inner] > main { padding-top: 40px; border-radius: 0 } [data-look=atelier][data-page=inner] > main > .hero { margin-top: -40px; border-radius: 0 }
+.atelier { display: grid; grid-template-columns: minmax(0, 1fr) 312px; height: 100% } .atelier:not(:has(.inspector)) { grid-template-columns: minmax(0, 1fr) }
+.desk { padding: 38px 24px 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px } .desk .head, .desk .actions { flex-wrap: wrap } .desk .actions { flex: 0 1 auto; min-width: 0 } .desk h1 { font-size: 31px }
+.chips { display: flex; flex-wrap: wrap; gap: 8px } .chips button { border: 1px solid var(--line); background: none; color: var(--soft); font-weight: 600 } .chips button[aria-pressed=true] { border-color: var(--blue); background: var(--pick); color: var(--blue) }
+.desk table { width: 100%; border-collapse: separate; border-spacing: 0 3px; table-layout: fixed } .desk th { padding: 0 10px; text-align: left } .desk th:first-child { width: 34% } .desk th:last-child { width: 19% } .desk :is(th, td) { min-width: 0 }
+.desk th button { min-height: 30px; padding: 0; gap: 4px; background: none; color: var(--soft); font-size: 13px; font-weight: 600 } .desk th button:hover { color: var(--text) } .desk th svg { width: 14px; height: 14px }
+.desk td { height: 56px; padding: 0 10px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums } .desk td:first-child { border-radius: 10px 0 0 10px } .desk td:last-child { border-radius: 0 10px 10px 0 }
+.desk td button { width: 100%; height: 100%; padding: 0; justify-content: flex-start; gap: 12px; background: none } .desk td button:hover { background: none } .desk td strong { color: var(--text); font-size: 15px; font-weight: 620 }
+.desk tbody tr:hover td { background: var(--pane) } .desk tbody tr[data-on]:is(tr, :hover) td { background: var(--pick) } .fav { width: 14px; height: 14px; fill: currentColor; color: var(--blue) }
+.inspector { background: var(--pane); padding: 40px 22px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px } .inspector h2 { font-size: 23px; line-height: 1.15; overflow-wrap: anywhere } .inspector p { color: var(--soft) }
+.view { position: relative; display: block; height: 176px; flex: none; border-radius: 14px; overflow: hidden } .view .emblem { position: absolute; left: 12px; bottom: 12px; box-shadow: 0 3px 10px #0007 }
+.inspector button.play { min-height: 54px; border-radius: 12px; font-size: 17px; font-weight: 700 } .inspector ul { list-style: none; padding: 0 } .inspector li { border-top: 1px solid var(--line) }
+.inspector li button { width: 100%; height: auto; min-height: 58px; padding: 7px 0; justify-content: flex-start; gap: 12px; background: none; text-align: left } .inspector li button:hover strong { text-decoration: underline; text-underline-offset: 3px } .inspector li .row-text { flex: 1; white-space: normal } .inspector li strong { font-size: 14px } .inspector li svg:first-child { color: var(--blue) } .inspector li svg:last-child { color: var(--soft) } .inspector > button:not(.play) { background: var(--raised); min-height: 42px; border: 1px solid var(--line) }
+
+[data-look=atelier] .segments.three label { white-space: nowrap; padding: 0 9px; gap: 6px; font-size: 13px }
+[data-look=atelier][data-page=home] > .news { right: 332px }
+
+/* Orgues */
+.app[data-look=orgues] { grid-template: 40px minmax(0, 1fr) / 224px minmax(0, 1fr); background: #0c414a; font-family: 'Figtree Variable', system-ui, sans-serif
+  ; --ground: light-dark(#ffffff, #0c414a); --panel: light-dark(#f3faf9, #0f4b55); --raised: light-dark(#d9ecea, #1a626d); --line: light-dark(#b9d6d3, #2f7882); --text: light-dark(#0a3239, #f0fbf9); --soft: light-dark(#3a636a, #b9dedb); --red: light-dark(#b3261e, #ffb0a6)
+  ; color: var(--text) }
+[data-look=orgues] :is(h1, .brand) { font-family: 'Unbounded Variable', 'Figtree Variable', sans-serif; font-stretch: 100%; font-weight: 600 } [data-look=orgues] main h1 { font-size: 24px } [data-look=orgues] h2 { font-stretch: 100% }
+[data-look=orgues] > .side { color: #d6f2ee; padding: 0 14px 18px } [data-look=orgues] .brand { font-size: 19px; color: #fff; padding: 0 10px 14px } [data-look=orgues] .side :focus-visible { outline-color: #fff }
+[data-look=orgues] .side .nav { min-height: 42px; border-radius: 21px; padding: 0 14px; color: #d6f2ee; font-size: 15px; font-weight: 500 } [data-look=orgues] .side .nav:hover { background: #17606b } [data-look=orgues] .side .nav[aria-current] { background: #17606b; color: #fff; font-weight: 650 }
+[data-look=orgues] .side .corner { margin-top: auto; display: grid; gap: 2px } [data-look=orgues] button:is(.primary, .play:not(.small), .glass:not(.icon)) { border-radius: 30px }
+[data-look=orgues][data-page=home] { grid-template-columns: 400px minmax(0, 1fr) } [data-look=orgues][data-page=home] > .side { z-index: 2; grid-area: 2 / 1; padding: 0 0 26px 36px; pointer-events: none; justify-content: space-between } [data-look=orgues][data-page=home] > .side > * { pointer-events: auto }
+[data-look=orgues][data-page=home] .brand { padding: 0; align-self: flex-start } [data-look=orgues][data-page=home] .side nav { grid-template-columns: repeat(2, max-content); gap: 0 22px; margin-top: auto } [data-look=orgues][data-page=home] .side .corner { grid-template-columns: repeat(2, max-content); gap: 0 22px; margin: 0 }
+[data-look=orgues][data-page=home] .side .nav { padding: 0; background: none; width: auto; min-height: 36px } [data-look=orgues][data-page=home] .side .nav[aria-current] { color: var(--accent) } [data-look=orgues][data-page=home] .side .nav:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px }
+[data-look=orgues][data-page=home] > .titlebar { z-index: 1 } [data-look=orgues][data-page=home] > main { grid-area: 1 / 1 / 3 / 3 }
+.orgues { display: grid; grid-template-columns: 400px minmax(0, 1fr); height: 100%; color: #fff } .orgues .stage { display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 90px 20px 200px 36px; min-height: 0 }
+.app[data-look=orgues] .orgues h1 { font-size: 38px; line-height: 1.1; padding-bottom: .14em; margin-bottom: -.14em; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden } .orgues .intro { display: grid; gap: 14px } .orgues .intro p { color: #d6f2ee; font-size: 16px } .orgues .actions { flex-wrap: wrap }
+.orgues .stage .actions > button { min-height: 54px } .orgues button.glass { background: none; border: 2px solid #5fa3a6 } .orgues button.glass:hover:not(:disabled) { background: #17606b }
+.comb { overflow: hidden auto; min-width: 0; scrollbar-color: #2f7882 transparent } [data-look=orgues] .news :is(.update, .task) { background: var(--raised) } .app:has(.news :is(.update, .task)) .comb { padding-bottom: 200px }
+.cells { position: relative; overflow: hidden }
+.hex { --edge: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); position: absolute; padding: 0; border-radius: 0; clip-path: var(--edge); background: #0a3239; color: #fff } .hex.ghost, .hex.ghost:hover { background: #11505a }
+.hex .face { position: absolute; inset: 0; clip-path: var(--edge); overflow: hidden } .hex .face::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#04181c00 40%, #04181ce0 80%) } .hex .face .emblem { position: absolute; left: calc(50% - 22px); top: 26px }
+.hex:hover:not(:disabled) .face { filter: brightness(1.12) } .hex:hover:not(:disabled, .add) { background: #0a3239 } .hex[aria-pressed=true], .hex[aria-pressed=true]:hover:not(.add):not(:disabled) { background: var(--accent) } .hex[aria-pressed=true] .face { inset: 6px 7px } .hex:focus-visible { background: #fff; outline: 0 } .hex:focus-visible .face { inset: 6px 7px }
+.hex .label { position: absolute; inset: auto 46px 22px; display: grid; justify-items: center; gap: 1px; text-align: center; white-space: normal } .hex .label strong { font-size: 15px; line-height: 1.2; font-weight: 650; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere } .hex .label small { color: #e2f3f1 }
+.hex.add { flex-direction: column; background: #d6f2ee; color: #0a3239; font-weight: 650; font-size: 15px } .hex.add .face { display: none } .hex.add svg { width: 28px; height: 28px } .hex.add:hover:not(:disabled) { background: #fff }
+[data-look=orgues][data-page=inner] > main > .hero { border-top-left-radius: 14px }
+@media (max-width: 1080px) { [data-look=orgues][data-page=home], .orgues { grid-template-columns: 330px minmax(0, 1fr) } .app[data-look=orgues] .orgues h1 { font-size: 31px } .atelier { grid-template-columns: minmax(0, 1fr) 272px } .desk th:nth-child(4), .desk td:nth-child(4), .desk th:nth-child(3), .desk td:nth-child(3) { display: none } }
+@media (prefers-reduced-motion: reduce) { .scenery .landscape { animation: none } }
+
+/* Écran des nouveautés */
+.whatsnew { width: min(860px, calc(100vw - 48px)); height: min(720px, calc(100vh - 48px)); max-height: none; padding: 0; border: 0; border-radius: 18px; overflow: hidden } .whatsnew[open] { display: flex; flex-direction: column }
+.whatsnew header { position: relative; height: 176px; flex: none; color: #fff } .whatsnew header::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0c0f1400 20%, #0c0f14d0) }
+.whatsnew header > div { position: absolute; inset: auto 32px 22px; z-index: 1 } .app .whatsnew h1 { font-size: 36px; line-height: 1.15 } .whatsnew header p { font-size: 16px; color: #e6e9ee }
+.whatsnew-body { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 32px; display: grid; gap: 28px; align-content: start } .whatsnew section, .choose { display: grid; gap: 14px } .choose { padding-bottom: 8px; gap: 6px } .choose fieldset { margin-top: 8px } .choose legend { display: none } .whatsnew h2 { font-size: 19px } .whatsnew p { color: var(--soft) } .whatsnew header p { color: #e6e9ee }
+.whatsnew ul { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 32px } .whatsnew li { display: flex; gap: 14px; line-height: 1.45 } .whatsnew li > svg { width: 24px; height: 24px; flex: none; margin-top: 1px } .whatsnew li strong { font-size: 16px } .whatsnew li .link { padding: 0; min-height: 30px; color: var(--text); text-decoration: underline; text-underline-offset: 3px }
+.whatsnew footer { flex: none; display: flex; justify-content: flex-end; padding: 14px 32px; border-top: 1px solid var(--line) } .whatsnew footer button { min-height: 44px; padding: 0 26px; font-size: 15px }
