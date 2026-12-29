@@ -680,6 +680,50 @@ test('apparence : changements partiels, valeurs refusées, retour au départ', (
   assert.equal(m({ scene: 1, nameless: true }, null), undefined)
 })
 
+test('serveurs : état, liste de Minecraft et doublons', async () => {
+  const { createServer } = await import('node:net')
+  const answer = { version: { name: '§aPaper 1.21.11', protocol: 1 }, players: { online: 12, max: 100 }, description: { text: '§lBien', extra: [{ text: 'venue\n  §6ici' }] }, favicon: 'data:image/png;base64,AAAA' }
+  const vi = n => { const o = []; do { o.push(n > 127 ? n & 127 | 128 : n); n >>= 7 } while (n); return Buffer.from(o) }
+  let mode = 'ok', asked
+  const srv = createServer(s => { s.on('error', () => {}); s.once('data', d => {
+    asked = d
+    if (mode === 'bruit') return s.end(Buffer.from([255, 255, 255, 255, 255, 255]))
+    if (mode === 'muet') return
+    const j = Buffer.from(JSON.stringify(answer)), body = Buffer.concat([vi(0), vi(j.length), j]), all = Buffer.concat([vi(body.length), body])
+    // Coupé en deux : la réponse d'un vrai serveur arrive rarement d'un seul bloc.
+    s.write(all.subarray(0, 1)); setTimeout(() => s.write(all.subarray(1)), 20)
+  }) })
+  await new Promise(r => srv.listen(0, '127.0.0.1', r))
+  const at = `127.0.0.1:${srv.address().port}`
+  const { ping, ...r } = await core.pingServer(at)
+  assert.deepEqual(r, { online: true, players: 12, max: 100, version: 'Paper 1.21.11', motd: 'Bienvenue\nici', icon: 'data:image/png;base64,AAAA' })
+  assert.ok(ping >= 0 && asked.includes('127.0.0.1'))
+  mode = 'bruit'; assert.deepEqual(await core.pingServer(at), { online: false })
+  mode = 'muet'; assert.deepEqual(await core.pingServer(at, 200), { online: false })
+  srv.close()
+  assert.deepEqual(await core.pingServer('pas une adresse'), { online: false })
+
+  const root = await temp(), dir = join(root, 'jeu'); await mkdir(dir)
+  await core.addGameServer(dir, { name: 'Chez Zoé', address: 'zoe.fr' })
+  await core.addGameServer(dir, { name: 'Autre', address: 'autre.fr:25570' })
+  await core.addGameServer(dir, { name: 'Encore Zoé', address: 'ZOE.fr:25565' })
+  assert.deepEqual(await core.gameServers(dir), [{ name: 'Autre', address: 'autre.fr:25570' }, { name: 'Chez Zoé', address: 'zoe.fr' }])
+  // Les données inconnues de Basalt, et les noms spéciaux de Java, reviennent octet pour octet.
+  const odd = new Map([['x', [12, Buffer.concat([Buffer.from([0, 0, 0, 1]), Buffer.alloc(8, 7)])]], ['n', [8, '\xed\xa0\xbd\xed\xb8\x80']], ['servers', [9, { of: 0, items: [] }]]])
+  const bytes = core.writeNbt(odd); assert.deepEqual(core.writeNbt(core.readNbt(bytes)), bytes)
+  await writeFile(join(dir, 'servers.dat'), 'abîmé'); await core.addGameServer(dir, { name: 'a', address: 'a.fr' })
+  assert.equal(await readFile(join(dir, 'servers.dat'), 'utf8'), 'abîmé'); assert.deepEqual(await core.gameServers(dir), [])
+
+  const dir2 = join(root, 'jeu2'); await mkdir(dir2); await core.addGameServer(dir2, { name: 'Zoé', address: 'zoe.fr' }); await core.addGameServer(dir2, { name: '', address: 'b.fr' })
+  const l = new core.Servers(root), a = await l.save({ address: ' Zoe.fr ' })
+  assert.deepEqual([a.name, a.address], ['Zoe.fr', 'Zoe.fr'])
+  await assert.rejects(l.save({ address: 'zoe.fr:25565' }), /déjà dans ta liste/); await assert.rejects(l.save({ address: 'a b' }), /invalide/); await assert.rejects(l.save({ id: 'x', name: 'y' }), /inconnu/)
+  assert.equal((await l.save({ id: a.id, name: 'Zoé', instanceId: 'i' })).address, 'Zoe.fr')
+  assert.equal(await l.take([{ id: 'j2', dir: dir2 }, { id: 'j', dir }]), 1); assert.equal(await l.take([{ id: 'j2', dir: dir2 }]), 0)
+  assert.deepEqual((await l.list()).map(s => [s.name, s.instanceId]), [['Zoé', 'i'], ['b.fr', 'j2']])
+  await l.remove(a.id); assert.equal((await l.list()).length, 1)
+})
+
 test('nouveautés : la version publiée a les siennes', async () => {
   const { version } = JSON.parse(await readFile('package.json', 'utf8'))
   assert.match(await readFile('src/ui/News.tsx', 'utf8'), new RegExp(`version: '${version.replaceAll('.', '\\.')}'`))

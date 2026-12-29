@@ -1,0 +1,59 @@
+/* Animations. Tout s'arrête si le système ou le joueur le demande : voir la fin du fichier. */
+button, .nav, .tile, .hex .face, .segments label, .rows li, select, input { transition: background-color .16s, color .16s, border-color .16s, opacity .16s, filter .2s, scale .16s cubic-bezier(.3, 1.6, .5, 1) }
+button:active:not(:disabled) { scale: .965 }
+
+/* Arrivée d'une page : les blocs montent l'un après l'autre. */
+@keyframes arrive { from { opacity: 0; transform: translateY(14px) } }
+@keyframes pop { from { opacity: 0; transform: scale(.82) } }
+main > *, .sheet > * { animation: arrive .36s cubic-bezier(.2, .8, .3, 1) backwards }
+main > :nth-child(2) { animation-delay: .05s } main > :nth-child(n + 3) { animation-delay: .1s }
+main > .panorama, main > .atelier, main > .orgues, main > dialog { animation: none }
+:is(.cards, .picks, .skins, .gallery, .servers, .dock) > li { animation: arrive .4s cubic-bezier(.2, .8, .3, 1) backwards; animation-delay: .32s }
+:is(.cards, .picks, .skins, .gallery, .servers, .dock) > li:nth-child(1) { animation-delay: .04s } :is(.cards, .picks, .skins, .gallery, .servers, .dock) > li:nth-child(2) { animation-delay: .08s }
+:is(.cards, .picks, .skins, .gallery, .servers, .dock) > li:nth-child(3) { animation-delay: .12s } :is(.cards, .picks, .skins, .gallery, .servers, .dock) > li:nth-child(4) { animation-delay: .16s }
+:is(.cards, .picks, .skins, .gallery, .servers, .dock) > li:nth-child(5) { animation-delay: .2s } :is(.cards, .picks, .skins, .gallery, .servers, .dock) > li:nth-child(6) { animation-delay: .24s } :is(.cards, .picks, .skins, .gallery, .servers, .dock) > li:nth-child(7) { animation-delay: .28s }
+.desk, .inspector { animation: arrive .36s cubic-bezier(.2, .8, .3, 1) backwards } .inspector { animation-name: slide }
+@keyframes slide { from { opacity: 0; transform: translateX(18px) } }
+.stage > * { animation: arrive .45s cubic-bezier(.2, .8, .3, 1) backwards } .stage > :nth-child(2) { animation-delay: .07s } .stage > :nth-child(3) { animation-delay: .14s }
+
+/* Hexagones : ils poussent du centre, et se soulèvent sous la souris. */
+.cells .hex:not(.ghost) { animation: pop .42s cubic-bezier(.2, 1.3, .4, 1) backwards }
+.cells .hex:nth-of-type(3n) { animation-delay: .06s } .cells .hex:nth-of-type(3n + 1) { animation-delay: .12s } .cells .hex:nth-of-type(4n) { animation-delay: .18s }
+.hex .landscape { transition: scale .5s cubic-bezier(.2, .8, .3, 1) } .hex:hover .landscape { scale: 1.09 }
+
+.card { transition: translate .2s cubic-bezier(.2, .8, .3, 1), box-shadow .2s } .card:hover { box-shadow: 0 10px 26px #0004 }
+.card-art { overflow: hidden } .card-art .landscape, .tile .landscape { transition: scale .5s cubic-bezier(.2, .8, .3, 1) } .card:hover .landscape, .dock button:hover .landscape { scale: 1.07 }
+.tile { transition: translate .2s cubic-bezier(.2, .8, .3, 1), filter .2s } .dock button:hover .tile { translate: 0 -3px }
+
+/* Un reflet passe sur Jouer. */
+button.play:not(.small, .stop) { position: relative; overflow: hidden }
+button.play:not(.small, .stop)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, #fff0 38%, #ffffff8c 50%, #fff0 62%); translate: -110%; pointer-events: none }
+button.play:not(.small, .stop):hover:not(:disabled)::after { translate: 110%; transition: translate .65s ease-out }
+
+/* Fenêtres, messages et tâches */
+@keyframes open { from { opacity: 0; transform: translateY(14px) scale(.97) } } @keyframes veil { from { opacity: 0 } }
+dialog[open] { animation: open .24s cubic-bezier(.2, .9, .3, 1) } dialog[open]::backdrop { animation: veil .24s }
+.toast, .task, .update { animation: arrive .3s cubic-bezier(.2, .9, .3, 1) }
+progress::-webkit-progress-value { transition: width .25s ease-out }
+.live { animation: beat 2.4s ease-in-out infinite } @keyframes beat { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--green), transparent 78%) } }
+.tabs [role=tab] { position: relative } .tabs [aria-selected=true] { border-color: transparent } .tabs [aria-selected=true]::after { content: ''; position: absolute; inset: auto 0 -2px; height: 2px; background: var(--accent); animation: draw .25s cubic-bezier(.2, .8, .3, 1) } @keyframes draw { from { transform: scaleX(0) } }
+.dropzone { animation: veil .16s }
+
+/* Le soleil du logo se lève à l'ouverture. */
+.brand .logo circle { animation: sunrise 1.3s cubic-bezier(.2, .7, .2, 1) backwards } @keyframes sunrise { from { transform: translateY(42px) } }
+
+/* Décor de Panorama : il avance très lentement, avec des poussières de lumière. */
+.scenery { overflow: hidden } .scenery .landscape { animation: none }
+.drift { position: absolute; inset: 0; animation: appear .7s ease-out } .drift .landscape { animation: drift 46s ease-in-out infinite alternate; will-change: transform }
+@keyframes drift { from { transform: scale(1.01) } to { transform: scale(1.09) translate(-1.6%, 1.2%) } }
+.motes { position: absolute; inset: 0; transition: opacity .4s } .motes i { position: absolute; bottom: -8px; width: 5px; height: 5px; border-radius: 50%; background: radial-gradient(#fff, #ffe9c080 55%, #ffe9c000); opacity: 0; animation: mote linear infinite }
+@keyframes mote { 12% { opacity: .75 } 60% { opacity: .5 } 90%, to { opacity: 0 } to { transform: translate(46px, -72vh) } }
+.scenery[data-dim] :is(.landscape, .motes i), [data-asleep] .scenery :is(.landscape, .motes i) { animation-play-state: paused } .scenery[data-dim] .motes { opacity: 0 }
+
+/* Instance que l'on déplace */
+[data-sorting] [data-sort] { transition: transform .24s cubic-bezier(.2, .8, .3, 1) !important; animation: none !important }
+[data-sorting] [data-sort][data-held] { z-index: 4; position: relative; transition: none !important; filter: drop-shadow(0 12px 18px #0007) } [data-sorting] .hex[data-held][data-held] { position: absolute }
+[data-grabbing] * { cursor: grabbing !important } [data-sort] img { -webkit-user-drag: none } .desk tr[data-held] td { background: var(--pick) }
+
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { transition: none !important; animation: none !important } .motes { display: none } }
+[data-motion=off] :is(*, *::before, *::after):not(.spin), [data-motion=off] ::backdrop { transition: none !important; animation: none !important } [data-motion=off] .motes { display: none }

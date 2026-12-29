@@ -1,9 +1,10 @@
-import { Compass, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
+import { Compass, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Server, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task } from '../shared/types'
 import { Emblem, Landscape, useClassicArt } from './Columns'
-import { byFavorite, Dialog, loaderName, LOADERS, type Run, type Shared, type View } from './common'
+import { arrange, useArrange } from './arrange'
+import { Dialog, loaderName, LOADERS, type Run, type Shared, type View } from './common'
 import { Discover } from './Discover'
 import { Home, Library } from './Home'
 import { ImportDialog } from './Import'
@@ -13,6 +14,7 @@ import { Logo } from './Logo'
 import { Atelier, LookPicker, Orgues, Panorama } from './Looks'
 import { NewsScreen, unread } from './News'
 import { ProjectsPage, receivedText } from './Projects'
+import { ServersPage } from './Servers'
 import { ShotsPage } from './Shots'
 import { SkinsPage } from './Skins'
 import { ReportDialog, StoragePanel } from './Support'
@@ -23,7 +25,7 @@ export function App() {
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
   const [creating, setCreating] = useState(false)
   const [importing, setImporting] = useState(false)
-  const [demoFor, setDemoFor] = useState<Instance | null>(null)
+  const [demoFor, setDemoFor] = useState<{ inst: Instance; server?: string } | null>(null)
   const [signIn, setSignIn] = useState(false)
   const [news, setNews] = useState<{ seen?: string } | null>(null)
   /** Instance dont la gestion est affichée sous le décor de Panorama. */
@@ -37,6 +39,14 @@ export function App() {
   useEffect(() => { void api.state().then(s => setState(translated(s))); return on('state', s => setState(translated(s))) }, [])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.error ? 9000 : 4000); return () => clearTimeout(t) }, [toast])
   useEffect(() => { if (state) document.documentElement.dataset.accent = state.settings.accent }, [state?.settings.accent])
+  const motion = state?.settings.animations
+  useEffect(() => { document.documentElement.dataset.motion = motion === false ? 'off' : 'on' }, [motion])
+  // Rien ne bouge derrière le jeu : les décors se figent quand la fenêtre perd la main.
+  useEffect(() => {
+    const set = () => { document.documentElement.toggleAttribute('data-asleep', !document.hasFocus()) }
+    set(); addEventListener('focus', set); addEventListener('blur', set)
+    return () => { removeEventListener('focus', set); removeEventListener('blur', set) }
+  }, [])
   const run = useCallback<Run>(async fn => {
     try { await fn(); return true } catch (e) { setToast({ text: (e as Error).message, error: true }); return false }
   }, [])
@@ -78,13 +88,13 @@ export function App() {
   useEffect(() => { const seen = state?.settings.seen; if (version && unread(version, seen)) setNews({ seen }) }, [version])
 
   if (!state) return null
-  const start = (i: Instance, demo: boolean, world?: string) => {
+  const start = (i: Instance, demo: boolean, world?: string, server?: string) => {
     if (state.settings.openLogs) setView({ page: 'instance', id: i.id, tab: 'logs' })
-    void run(() => api.play(i.id, demo, world))
+    void run(() => api.play(i.id, demo, world, server))
   }
-  const play = (i: Instance, world?: string) => state.account ? start(i, false, world) : setDemoFor(i)
+  const play = (i: Instance, world?: string, server?: string) => state.account ? start(i, false, world, server) : setDemoFor({ inst: i, server })
   const shared: Shared = { state, go: setView, run, play, say, report: id => setReporting({ id }) }
-  const official = (i: Instance) => void run(async () => { await api.playOfficial(i.id); say(fr`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
+  const official = ({ inst: i, server }: { inst: Instance; server?: string }) => void run(async () => { await api.playOfficial(i.id, server); say(server ? fr`Choisis « ${i.name} (Basalt) », puis Jouer. Le serveur t'attend en haut du menu Multijoueur.` : fr`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
   const current = state.instances.find(i => i.id === instanceId), dropInto = state.instances.find(i => i.id === dropId)
   const onCreate = () => setCreating(true)
   const { look } = state.settings, classic = look === 'classique', { account } = state
@@ -93,7 +103,7 @@ export function App() {
   const picked = state.instances.find(i => i.id === pickedId) ?? state.instances[0]
   const home = { ...shared, onCreate, onImport: () => setImporting(true), picked, pick }
   const onHome = !classic && (view.page === 'home' || (look === 'atelier' && view.page === 'library') || (view.page === 'instance' && !current))
-  const nav = (page: 'home' | 'library' | 'discover' | 'projects' | 'shots' | 'skins' | 'settings', label: string, icon: ReactNode) =>
+  const nav = (page: 'home' | 'library' | 'discover' | 'projects' | 'shots' | 'skins' | 'servers' | 'settings', label: string, icon: ReactNode) =>
     <button className="nav" aria-current={view.page === page || (page === 'home' && look === 'atelier' && (view.page === 'library' || view.page === 'instance')) ? 'page' : undefined} title={look === 'atelier' ? label : undefined} onClick={() => setView({ page })}>{icon}<span className="clip">{label}</span></button>
 
   const small = look === 'atelier'
@@ -102,6 +112,7 @@ export function App() {
     {nav('home', small ? fr`Instances` : fr`Accueil`, small ? <LayoutGrid /> : <House />)}
     {!small && nav('library', fr`Bibliothèque`, <LayoutGrid />)}
     {nav('discover', fr`Découvrir`, <Compass />)}
+    {nav('servers', fr`Serveurs`, <Server />)}
     {nav('projects', fr`Mes mods`, <Package />)}
     {nav('shots', fr`Captures`, <Image />)}
     {nav('skins', fr`Skins`, <Shirt />)}
@@ -120,16 +131,11 @@ export function App() {
 
   return (
     <div className="app" data-look={look} data-page={onHome ? 'home' : 'inner'} data-managing={managing ? true : undefined} data-platform={state.platform} data-fullscreen={state.fullscreen}>
-      {look === 'panorama' && <div className="scenery" data-dim={!onHome || !!managing || undefined}><Landscape key={picked?.id} wide seed={picked?.id ?? 'basalte'} art={picked?.art} /></div>}
+      {look === 'panorama' && <div className="scenery" data-dim={!onHome || !!managing || undefined}><Scenery inst={picked} /></div>}
       <header className="titlebar">{classic ? <span className="brand"><Logo size={20} />Basalt</span> : look === 'panorama' && <>{brand}{pages}{bottom}</>}</header>
       {look !== 'panorama' && <aside className="side">
         {classic ? pages : <>{brand}{pages}{bottom}</>}
-        {classic && <><div className="side-list">
-          {byFavorite(state.instances).map(i =>
-            <button key={i.id} className="nav" aria-current={current?.id === i.id ? 'page' : undefined} onClick={() => setView({ page: 'instance', id: i.id })}>
-              <Emblem inst={i} size={24} /><span className="clip">{i.name}</span>{state.running.includes(i.id) && <i className="live" title={fr`En cours`} />}
-            </button>)}
-        </div>
+        {classic && <><SideList {...shared} current={current?.id} />
         <button className="new" onClick={onCreate}><Plus />{fr`Nouvelle instance`}</button>
         {cards}
         {account
@@ -141,6 +147,7 @@ export function App() {
         {classic && view.page === 'home' && <Home {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
         {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} />}
         {view.page === 'projects' && <ProjectsPage {...shared} open={view.open} from={view.from} />}
+        {view.page === 'servers' && <ServersPage {...shared} />}
         {view.page === 'shots' && <ShotsPage {...shared} />}
         {view.page === 'skins' && <SkinsPage {...shared} added={skinsAdded} />}
         {view.page === 'settings' && <SettingsPage {...shared} showNews={() => setNews({})} />}
@@ -155,9 +162,9 @@ export function App() {
       {signIn && <SignIn state={state} close={() => setSignIn(false)} />}
       {demoFor && <Dialog title={fr`Aucun compte connecté`} close={() => setDemoFor(null)}>
         <p>{fr`Joue avec ton compte grâce au launcher officiel de Minecraft : Basalt y ajoute cette instance avec ses mods, et tu cliques sur Jouer là-bas.`}</p>
-        <small>{fr`Ferme d'abord le launcher officiel s'il est ouvert. Sans compte, tu peux essayer la démo, limitée dans le temps.`}</small>
+        <small>{demoFor.server ? fr`Ferme d'abord le launcher officiel s'il est ouvert. Le serveur sera ajouté en haut du menu Multijoueur de cette instance.` : fr`Ferme d'abord le launcher officiel s'il est ouvert. Sans compte, tu peux essayer la démo, limitée dans le temps.`}</small>
         <div className="actions end">
-          <button onClick={() => { const i = demoFor; setDemoFor(null); start(i, true) }}>{fr`Lancer la démo`}</button>
+          {!demoFor.server && <button onClick={() => { const i = demoFor.inst; setDemoFor(null); start(i, true) }}>{fr`Lancer la démo`}</button>}
           {state.canLogin && <button onClick={() => { setDemoFor(null); setSignIn(true) }}>{fr`Connecter un compte`}</button>}
           <button className="primary" onClick={() => { const i = demoFor; setDemoFor(null); official(i) }}>{fr`Ouvrir le launcher officiel`}</button>
         </div>
@@ -167,6 +174,25 @@ export function App() {
       {toast && <div className="toast" data-error={toast.error || undefined} role={toast.error ? 'alert' : 'status'}><span>{toast.text}</span><button className="icon" aria-label={fr`Fermer`} onClick={() => setToast(null)}><X /></button></div>}
     </div>
   )
+}
+
+/** Liste des instances sur le côté de l'interface classique. */
+function SideList({ current, ...p }: Shared & { current?: string }) {
+  const { state, go } = p, box = useRef<HTMLDivElement>(null)
+  const { list, sorting } = useArrange(box, arrange(state.instances, state.settings.order), p, 'y')
+  return <div className="side-list" ref={box} {...sorting}>{list.map(i =>
+    <button key={i.id} data-sort={i.id} className="nav" aria-current={current === i.id ? 'page' : undefined} onClick={() => go({ page: 'instance', id: i.id })}>
+      <Emblem inst={i} size={24} /><span className="clip">{i.name}</span>{state.running.includes(i.id) && <i className="live" title={fr`En cours`} />}
+    </button>)}</div>
+}
+
+/** Décor de Panorama : le nouveau apparaît par-dessus l'ancien, sans passer par le noir. */
+function Scenery({ inst }: { inst?: Instance }) {
+  const key = `${inst?.id} ${inst?.art?.scene} ${inst?.art?.variant} ${inst?.art?.image}`
+  const [shown, setShown] = useState([{ key, inst }])
+  if (shown.at(-1)!.key !== key) setShown([...shown.slice(-2).filter(s => s.key !== key), { key, inst }])
+  return <>{shown.map(s => <span className="drift" key={s.key} onAnimationEnd={e => { if (e.animationName === 'appear') setShown(l => l.slice(l.findIndex(x => x.key === s.key))) }}><Landscape wide seed={s.inst?.id ?? 'basalte'} art={s.inst?.art} /></span>)}
+    <span className="motes">{Array.from({ length: 14 }, (_, n) => <i key={n} style={{ left: `${(n * 37 + 5) % 100}%`, animationDelay: `${-n * 1.9}s`, animationDuration: `${17 + n * 5 % 13}s`, scale: String(.6 + n % 4 * .3) }} />)}</span></>
 }
 
 function Tasks({ tasks }: { tasks: Task[] }) {
@@ -234,6 +260,8 @@ function SettingsPage({ showNews, ...p }: Shared & { showNews: () => void }) {
       <fieldset><legend>{fr`Couleur`}</legend><div className="swatches">{ACCENTS.map(([k, l]) => <label key={k} data-accent={k}><input type="radio" name="accent" checked={s.accent === k} onChange={() => save({ accent: k })} /><span />{l}</label>)}</div></fieldset>
       <fieldset><legend>{fr`Taille de l'interface`}</legend><div className="segments four">{[0.9, 1, 1.1, 1.25].map(z => <label key={z}><input type="radio" name="zoom" checked={s.zoom === z} onChange={() => save({ zoom: z })} />{Math.round(z * 100)} %</label>)}</div></fieldset>
       <fieldset><legend>{fr`Langue`}</legend><div className="segments three">{LANGUAGES.map(([k, l]) => <label key={k}><input type="radio" name="language" checked={s.language === k} onChange={() => save({ language: k })} />{l}</label>)}</div></fieldset>
+      <label className="line"><span>{fr`Animations`}<small>{fr`Décors qui bougent, pages et boutons animés.`}</small></span><input type="checkbox" className="switch" checked={s.animations} onChange={e => save({ animations: e.target.checked })} /></label>
+      {s.order && <div className="line"><span>{fr`Instances rangées à la main`}<small>{fr`L'ordre automatique met les favorites d'abord, puis la dernière partie.`}</small></span><button onClick={() => save({ order: undefined })}>{fr`Ordre automatique`}</button></div>}
       <label className="line"><span>{fr`Masquer Basalt pendant le jeu`}<small>{fr`La fenêtre revient quand tu fermes Minecraft.`}</small></span><input type="checkbox" className="switch" checked={s.hideOnLaunch} onChange={e => save({ hideOnLaunch: e.target.checked })} /></label>
       <label className="line"><span>{fr`Ouvrir le journal au lancement`}<small>{fr`Pour suivre ce que Minecraft écrit pendant qu'il démarre.`}</small></span><input type="checkbox" className="switch" checked={s.openLogs} onChange={e => save({ openLogs: e.target.checked })} /></label>
       <label className="line"><span>{fr`Reprendre mes réglages Minecraft`}<small>{fr`Les nouvelles instances gardent tes touches, ton volume et ta langue.`}</small></span><input type="checkbox" className="switch" checked={s.copyOptions} onChange={e => save({ copyOptions: e.target.checked })} /></label>

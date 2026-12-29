@@ -5,16 +5,14 @@ import type { AppState, ContentKind, Instance, Loader, ProjectKind } from '../sh
 import { api } from './lib'
 
 export type View =
-  | { page: 'home' | 'library' | 'shots' | 'skins' | 'settings' }
+  | { page: 'home' | 'library' | 'shots' | 'skins' | 'servers' | 'settings' }
   | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string; from?: string }
   | { page: 'projects'; open?: string; from?: string }
   /** focus : projet à retrouver dans la liste du contenu. */
   | { page: 'instance'; id: string; tab?: Tab; focus?: string }
 export type Tab = 'content' | 'worlds' | 'shots' | 'logs' | 'settings'
-/** Les favorites d'abord ; sinon l'ordre reste celui de la dernière partie. */
-export const byFavorite = (l: Instance[]) => [...l].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite))
 export type Run = (fn: () => Promise<unknown>) => Promise<boolean>
-export interface Shared { state: AppState; go: (v: View) => void; run: Run; play: (i: Instance, world?: string) => void; say: (text: string) => void; report: (id?: string) => void }
+export interface Shared { state: AppState; go: (v: View) => void; run: Run; play: (i: Instance, world?: string, server?: string) => void; say: (text: string) => void; report: (id?: string) => void }
 
 export const KIND_ONE: Record<ContentKind, string> = { mod: fr`Mod`, resourcepack: fr`Pack de textures`, shader: fr`Shader` }
 export const LOADERS: [Loader, string][] = [['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['forge', 'Forge'], ['quilt', 'Quilt'], ['vanilla', fr`Sans mods`]]
@@ -29,7 +27,8 @@ export function Dialog({ title, close, children, steady }: { title: string; clos
     if (!steady) return
     const pin = () => {
       d.style.margin = d.style.maxHeight = ''
-      const { top } = d.getBoundingClientRect()
+      // Sans getBoundingClientRect : l'animation d'ouverture fausserait la mesure.
+      const top = d.offsetTop
       d.style.margin = `${top}px auto auto`
       d.style.maxHeight = `calc(100vh - ${top + 16}px)`
     }

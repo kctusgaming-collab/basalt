@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, mergeArt, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, addGameServer, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -23,6 +23,7 @@ const instances = new Instances(root)
 const saves = new Saves(instances)
 const skins = new Skins(root)
 const pixels = (png: Buffer) => { const i = nativeImage.createFromBuffer(png); return i.isEmpty() ? null : i.toBitmap() }
+const servers = new Servers(root)
 const community = new Community(root, pixels)
 const projects = new Projects(root, instances, square)
 const modrinth = new Modrinth(root, instances)
@@ -33,7 +34,7 @@ const curseFile = join(root, 'curseforge.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
-let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, backupOnUpdate: true, language: 'system', zoom: 1, defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
+let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
 let account: auth.Account | null = null
 let win: BrowserWindow | null = null
 let quitting = false
@@ -85,6 +86,8 @@ const cleanSettings = (s: Partial<Settings>): Settings => ({
   copyOptions: s.copyOptions === true,
   backupOnUpdate: s.backupOnUpdate !== false,
   language: s.language === 'fr' || s.language === 'en' ? s.language : 'system',
+  animations: s.animations !== false,
+  order: Array.isArray(s.order) ? [...new Set(s.order.filter(x => typeof x === 'string'))].slice(0, 2000) : undefined,
   zoom: [0.9, 1, 1.1, 1.25].find(z => z === s.zoom) ?? 1,
   seen: typeof s.seen === 'string' && /^\d+(\.\d+){2}$/.test(s.seen) ? s.seen : undefined,
 })
@@ -182,6 +185,9 @@ async function setIcon(id: string, path: string): Promise<void> {
 
 let incoming: string | undefined
 const sharedFile = (args: string[]) => args.find(a => /\.basalt$/i.test(a) && isAbsolute(a))
+
+/** Ajoute le serveur au menu Multijoueur de l'instance : le launcher officiel ne sait pas le rejoindre tout seul. */
+const listServer = async (id: string, address: string) => addGameServer(instances.gameDir(id), { name: (await servers.list()).find(s => s.address === address)?.name ?? address, address }).catch(e => note(`serveur non ajouté : ${(e as Error).message}`))
 
 const api: Api = {
   state,
@@ -420,6 +426,11 @@ const api: Api = {
   },
   async removeProject(id) { await projects.remove(id); push() },
   async removeProjectVersion(id, versionId) { await projects.removeVersion(id, versionId); push() },
+  servers: () => servers.list(),
+  saveServer: o => servers.save(o),
+  removeServer: id => servers.remove(id),
+  pingServer: address => pingServer(String(address)),
+  takeServers: async () => servers.take((await instances.list()).map(i => ({ id: i.id, dir: instances.gameDir(i.id) }))),
   storage: () => storage(root, instances),
   async clean() {
     if (running.size) throw new Error("Ferme d'abord le jeu")
@@ -462,7 +473,7 @@ const api: Api = {
   project: p => isCurse(p) ? curse.details(p) : modrinth.details(p),
   projectVersions: (p, kind, mc, loader) => isOwn(p) ? projects.versions(p, mc, loader) : (isCurse(p) ? curse : modrinth).versions(p, kind, mc, loader),
   async dismissCrash(id) { crashes.delete(id); push() },
-  async play(id, demo, world) {
+  async play(id, demo, world, server) {
     if (running.has(id)) throw new Error('Cette instance est déjà lancée')
     if (!demo && !account) throw new Error('Connecte ton compte Microsoft pour jouer')
     running.set(id, null)
@@ -479,7 +490,7 @@ const api: Api = {
         }
         if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
         return launch({
-          inst, root, gameDir: instances.gameDir(id), mojang, session, world, step, onLog: l => addLog(id, l),
+          inst: server ? { ...inst, server } : inst, root, gameDir: instances.gameDir(id), mojang, session, world, step, onLog: l => addLog(id, l),
           onLoader: v => instances.update(id, i => { i.loaderVersion = v }),
         })
       })
@@ -499,11 +510,12 @@ const api: Api = {
       if (settings.hideOnLaunch) { hiddenByGame = true; win?.hide() }
     } catch (e) { if (!running.get(id)) running.delete(id); throw e } finally { push() }
   },
-  async playOfficial(id) {
+  async playOfficial(id, server) {
     idle(id)
     const inst = await instances.get(id)
     await task(`Préparation de ${inst.name}`, id, step => lock(`official:${root}`, async () => {
       if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
+      if (server) await listServer(id, server)
       const version = await addToOfficial({ inst, root, gameDir: instances.gameDir(id), mojang, step })
       await instances.update(id, i => { i.loaderVersion = version; i.lastPlayed = Date.now(); i.official ??= { since: Date.now(), seen: {} } })
       crashes.delete(id)

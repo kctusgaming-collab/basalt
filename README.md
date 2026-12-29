@@ -11,7 +11,9 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Partage :** import et export de modpacks `.mrpack`, copie d'instance, glisser-déposer
 - **Rangement :** favoris, groupes, place prise sur le disque et nettoyage des fichiers inutiles
 - **Mes mods :** un projet par mod personnel, avec ses versions lues dans les `.jar`, installé et mis à jour dans les instances, à partager avec un autre joueur dans un fichier `.basalt`
-- **Skins :** collection avec aperçu, galerie de la communauté (MineSkin) et skin de n'importe quel joueur par son pseudo, à porter en un clic avec un compte connecté, ou par le launcher officiel
+- **Serveurs :** tes serveurs préférés avec les joueurs en ligne, à rejoindre dans l'instance choisie ; reprise de ceux déjà enregistrés dans Minecraft
+- **Rangement :** instances à déplacer à la souris (ou avec Alt et une flèche) dans toutes les interfaces
+- **Skins :** collection en 3D à tourner à la souris, galerie de la communauté (MineSkin) et skin de n'importe quel joueur par son pseudo, à porter en un clic avec un compte connecté, ou par le launcher officiel
 - **Quatre interfaces** au choix dans les réglages : Panorama, Atelier, Orgues (hexagones à personnaliser d'un clic droit) et Classique
 - **Écran des nouveautés** après chaque mise à jour
 - **Apparence :** thème clair ou sombre, cinq couleurs, icônes personnalisées, en français ou en anglais

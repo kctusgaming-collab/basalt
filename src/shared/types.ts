@@ -158,9 +158,15 @@ export interface Settings {
   /** Sauvegarde les mondes avant de mettre des mods à jour. */
   backupOnUpdate: boolean
   zoom: number
+  animations: boolean
+  /** Ordre des instances choisi à la main. Absent : favorites puis dernière partie. */
+  order?: string[]
   /** Dernière version dont l'écran des nouveautés a été fermé. */
   seen?: string
 }
+/** Serveur de la page Serveurs, avec l'instance choisie pour y jouer. */
+export interface Server { id: string; name: string; address: string; instanceId?: string }
+export interface ServerStatus { online: boolean; ping?: number; players?: number; max?: number; version?: string; motd?: string; icon?: string }
 export interface AccountInfo { name: string; uuid: string }
 export interface AppState {
   projects: OwnProject[]
@@ -230,6 +236,12 @@ export interface Api {
   changeVersion(id: string, mcVersion: string, loader: Loader): Promise<string[]>
   /** L'instance ne suit plus son modpack : ses mods se mettent à jour un par un. */
   detachPack(id: string): Promise<void>
+  servers(): Promise<Server[]>
+  saveServer(o: { id?: string; name?: string; address?: string; instanceId?: string }): Promise<Server>
+  removeServer(id: string): Promise<void>
+  pingServer(address: string): Promise<ServerStatus>
+  /** Reprend les serveurs enregistrés dans Minecraft. Renvoie le nombre de nouveaux. */
+  takeServers(): Promise<number>
   storage(): Promise<Storage>
   createProject(o: { name: string; description: string }): Promise<string>
   /** Ajoute des .jar. Sans chemins, ouvre le choix de fichiers ; sans projet, chaque mod rejoint le sien. Null si le joueur annule. */
@@ -263,9 +275,9 @@ export interface Api {
   project(projectId: string): Promise<Project>
   projectVersions(projectId: string, kind: ProjectKind, mcVersion?: string, loader?: Loader): Promise<ProjectVersion[]>
   dismissCrash(id: string): Promise<void>
-  play(id: string, demo: boolean, world?: string): Promise<void>
+  play(id: string, demo: boolean, world?: string, server?: string): Promise<void>
   /** Prépare l'instance dans le launcher officiel de Minecraft, puis l'ouvre. */
-  playOfficial(id: string): Promise<void>
+  playOfficial(id: string, server?: string): Promise<void>
   stop(id: string): Promise<void>
   logs(id: string): Promise<string[]>
   search(q: SearchQuery): Promise<SearchResult>

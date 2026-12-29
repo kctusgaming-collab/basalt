@@ -1,4 +1,4 @@
-import { ChevronsDown, Expand, Hexagon, Image, Mountain, Package, Share2, Shirt, Sparkles, Users } from 'lucide-react'
+import { ChevronsDown, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,12 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.17.0', items: [
+    { icon: <Server />, title: fr`Tes serveurs`, text: fr`Vois qui est en ligne sur tes serveurs préférés et rejoins-les dans la bonne instance. Basalt peut reprendre ceux que tu as déjà dans Minecraft.`, open: [{ page: 'servers' }, fr`Ouvrir Serveurs`] },
+    { icon: <Rotate3d />, title: fr`Les skins en 3D`, text: fr`Fais tourner chaque personnage à la souris. Passe dessus et il se met à marcher.`, open: [{ page: 'skins' }, fr`Ouvrir Skins`] },
+    { icon: <Grab />, title: fr`Range tes instances`, text: fr`Fais glisser un hexagone, une carte ou une ligne pour choisir sa place. Au clavier : Alt et une flèche.` },
+    { icon: <Sparkles />, title: fr`Un launcher qui bouge`, text: fr`Les pages, les cartes et les décors sont animés. Tu peux tout arrêter dans les réglages.`, open: [{ page: 'settings' }, fr`Ouvrir les réglages`] },
+  ] },
   { version: '0.16.0', items: [
     { icon: <Hexagon />, title: fr`Tes hexagones à ton goût`, text: fr`Dans l'interface Orgues, fais un clic droit sur un hexagone : change son décor, mets ta propre image, ajoute un contour de couleur ou cache son nom.` },
     { icon: <Share2 />, title: fr`Partage tes projets`, text: fr`Ouvre un de tes mods et clique sur Partager : Basalt crée un fichier à envoyer. L'autre joueur le dépose dans son Basalt, et tes prochaines versions rejoindront le même projet.`, open: [{ page: 'projects' }, fr`Ouvrir Mes mods`] },

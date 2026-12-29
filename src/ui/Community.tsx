@@ -4,7 +4,7 @@ import { fr } from '../shared/i18n'
 import type { CommunitySkin, Skin } from '../shared/types'
 import { Empty, type Run } from './common'
 import { api } from './lib'
-import { SkinPreview } from './Skins'
+import { SkinPreview } from './Skin3D'
 
 /** Les skins ont surtout des noms anglais : ces raccourcis cherchent le bon mot. */
 const THEMES: [string, string][] = [['knight', fr`Chevaliers`], ['anime', fr`Anime`], ['wizard', fr`Sorciers`], ['robot', fr`Robots`], ['pirate', fr`Pirates`], ['fox', fr`Renards`], ['astronaut', fr`Astronautes`], ['santa', fr`Noël`]]
