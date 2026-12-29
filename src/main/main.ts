@@ -49,7 +49,7 @@ const tasks = new Map<string, Task>()
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
   instances: await instances.list(), running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
-  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform,
+  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
 /** Regroupe les mises à jour : au plus une toutes les 100 ms. */
@@ -517,6 +517,8 @@ function createWindow() {
   const late = setTimeout(() => show('sans attendre'), 5000)
   win.webContents.on('did-fail-load', (_e, code, text) => note(`interface non chargée : ${code} ${text}`))
   win.webContents.on('render-process-gone', (_e, d) => note(`interface arrêtée : ${d.reason} ${d.exitCode}`))
+  win.on('enter-full-screen', push)
+  win.on('leave-full-screen', push)
   win.on('unresponsive', () => note('interface figée'))
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', e => e.preventDefault())

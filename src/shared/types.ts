@@ -165,6 +165,8 @@ export interface AppState {
   dataDir: string
   version: string
   platform: string
+  /** Fenêtre en plein écran : sur Mac, ses boutons disparaissent. */
+  fullscreen: boolean
 }
 
 /** Instance d'un autre launcher, telle que montrée dans la liste d'import. */
