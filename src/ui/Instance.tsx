@@ -1,9 +1,10 @@
 import { Archive, ChevronDown, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Backup, ContentItem, ContentKind, ContentUpdate, Instance, LoaderVersion, ProjectVersion, Screenshot, World } from '../shared/types'
+import type { Backup, ContentItem, ContentKind, ContentUpdate, Instance, LoaderVersion, ProjectVersion, World } from '../shared/types'
 import { fr, lang } from '../shared/i18n'
 import { Emblem, Landscape } from './Columns'
 import { Dialog, Empty, KIND_ONE, loaderName, PlayButton, Tabs, type Shared, type Tab } from './common'
+import { Shots } from './Shots'
 import { MoveDialog, VersionDialog } from './Versions'
 import { ago, api, canQuickPlay, fileSize, gigas, on, playtime } from './lib'
 
@@ -130,18 +131,6 @@ function Worlds({ inst, live, run, play, state, say }: Props) {
     {removing && <Dialog title={fr`Supprimer « ${removing.name} » ?`} close={() => setRemoving(null)}><p>{fr`Le monde ira dans la corbeille de ton ordinateur. Ses sauvegardes restent ici.`}</p>
       <div className="actions end"><button onClick={() => setRemoving(null)}>{fr`Garder`}</button><button className="danger" onClick={() => { const w = removing; setRemoving(null); void act(() => api.deleteWorld(inst.id, w.folder), fr`${w.name} est dans la corbeille`) }}>{fr`Supprimer`}</button></div></Dialog>}
   </>
-}
-
-function Shots({ inst, run, live, say }: Props) {
-  const [shots, setShots] = useState<Screenshot[] | null>(null)
-  const load = useCallback(() => run(async () => setShots(await api.screenshots(inst.id))), [inst.id, run])
-  useEffect(() => { void load() }, [load, live])
-  if (!shots) return null
-  if (!shots.length) return <Empty title={fr`Aucune capture`}><p>{fr`Appuie sur F2 en jeu (Fn + F2 sur certains Mac). Tes images arriveront ici.`}</p></Empty>
-  return <ul className="gallery">{shots.map(s => <li key={s.file}>
-    <button className="shot" aria-label={fr`Ouvrir ${s.file}`} onClick={() => run(() => api.screenshot(inst.id, s.file, 'open'))}><img src={s.url} alt="" loading="lazy" /></button>
-    <div><small>{ago(s.taken)}</small><button className="icon" aria-label={fr`Copier l'image`} title={fr`Copier l'image`} onClick={() => run(async () => { await api.screenshot(inst.id, s.file, 'copy'); say(fr`Image copiée`) })}><Copy /></button>
-      <button className="icon" aria-label={fr`Mettre à la corbeille`} title={fr`Mettre à la corbeille`} onClick={() => run(async () => { await api.screenshot(inst.id, s.file, 'trash'); await load() })}><Trash2 /></button></div></li>)}</ul>
 }
 
 function Logs({ id, say, report }: { id: string } & Pick<Shared, 'say' | 'report'>) {

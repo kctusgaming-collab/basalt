@@ -521,6 +521,25 @@ test('changer de version : mods adaptés, désactivés ou ajoutés, puis annulat
   } finally { core.setFetch((u, i) => fetch(u, i)) }
 })
 
+test('skins : collection, formats refusés et envoi', async () => {
+  const png = (w, h) => { const b = Buffer.alloc(40); b.writeUInt32BE(0x89504e47, 0); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b }
+  const s = new core.Skins(await temp()), a = await s.add(' Mon skin ', png(64, 64), true), b = await s.add('Vieux', png(64, 32), true)
+  assert.deepEqual([a.name, a.slim, b.slim, b.old], ['Mon skin', true, false, true])
+  await s.update(a.id, { name: '', slim: false }); await s.update(b.id, { slim: true })
+  assert.deepEqual((await s.list()).map(x => [x.name, x.slim]), [['Vieux', false], ['Mon skin', false]])
+  await assert.rejects(s.add('x', png(128, 128), false), /128 × 128/); await assert.rejects(s.add('x', Buffer.from('non'), false), /PNG/)
+  assert.throws(() => s.path('../x'), /inconnu/)
+  await s.remove(b.id); assert.equal((await s.list()).length, 1); await assert.rejects(access(s.path(b.id)))
+  let status = 200
+  core.setFetch(async (url, init) => {
+    assert.equal(url, 'https://api.minecraftservices.com/minecraft/profile/skins')
+    const r = new Request(url, init), f = await r.formData()
+    assert.deepEqual([r.method, r.headers.get('authorization'), f.get('variant'), f.get('file').size], ['POST', 'Bearer T', 'slim', 40]); assert.match(r.headers.get('content-type'), /^multipart/)
+    return new Response('{}', { status })
+  })
+  try { await core.wearSkin('T', png(64, 64), true); status = 429; await assert.rejects(core.wearSkin('T', png(64, 64), true), /trop souvent/) } finally { core.setFetch((u, i) => fetch(u, i)) }
+})
+
 test('nettoyage : seuls les fichiers dont aucune instance ne se sert partent', async () => {
   const root = await temp(), S = new core.Instances(root), put = async (p, d = 'x') => { await mkdir(join(root, p, '..'), { recursive: true }); await writeFile(join(root, p), typeof d === 'string' ? d : JSON.stringify(d)) }
   const { id } = await S.create({ name: 'A', mcVersion: '1.21.1', loader: 'forge', loaderVersion: '52.0', memoryMb: 1024 })

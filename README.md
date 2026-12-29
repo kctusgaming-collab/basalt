@@ -6,10 +6,11 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Modpacks :** passage à la version suivante en un clic, en gardant tes mondes, tes réglages et les mods que tu as ajoutés
 - **Changement de version** de Minecraft ou de loader, avec les mods adaptés, et retour en arrière possible
 - **Mondes :** sauvegarde, restauration, lancement direct (Minecraft 1.20 et plus)
-- **Captures, journal** et explication des plantages courants, avec le mod en cause à désactiver en un clic
+- **Captures** de toutes les instances réunies, **journal** et explication des plantages courants, avec le mod en cause à désactiver en un clic
 - **Import** des instances de Modrinth App, Prism Launcher, MultiMC, CurseForge, ATLauncher, GDLauncher et du launcher officiel
 - **Partage :** import et export de modpacks `.mrpack`, copie d'instance, glisser-déposer
 - **Rangement :** favoris, groupes, place prise sur le disque et nettoyage des fichiers inutiles
+- **Skins :** collection avec aperçu, à porter en un clic avec un compte connecté, ou par le launcher officiel
 - **Apparence :** thème clair ou sombre, cinq couleurs, icônes personnalisées, en français ou en anglais
 
 **➜ [Télécharger Basalt](dist/README.md)**

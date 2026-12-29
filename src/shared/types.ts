@@ -23,6 +23,8 @@ export interface Change { id: string; at: number; items: { old: ContentItem; fil
 }
 /** Modpack d'où vient une instance. */
 export interface PackMeta { projectId: string; versionId: string; versionName: string; title: string }
+/** Skin de la collection. `old` : ancien format 64 × 32, toujours à bras larges. */
+export interface Skin { id: string; name: string; slim: boolean; old?: boolean; added: number }
 /** Place prise sur le disque, en octets. */
 export interface Storage { instances: { id: string; name: string; size: number }[]; shared: number; unused: number }
 /** Fichier que son auteur ne laisse télécharger que sur le site de CurseForge. */
@@ -205,6 +207,15 @@ export interface Api {
   /** L'instance ne suit plus son modpack : ses mods se mettent à jour un par un. */
   detachPack(id: string): Promise<void>
   storage(): Promise<Storage>
+  skins(): Promise<Skin[]>
+  /** Sans chemins, ouvre le choix de fichiers. Renvoie le nombre de skins ajoutés. */
+  addSkins(paths?: string[]): Promise<number>
+  updateSkin(id: string, p: { name?: string; slim?: boolean }): Promise<void>
+  removeSkin(id: string): Promise<void>
+  /** Change le skin du compte connecté. */
+  wearSkin(id: string): Promise<void>
+  /** Copie le skin dans Téléchargements et ouvre l'endroit où le choisir. Renvoie le nom du fichier. */
+  exportSkin(id: string, where: 'launcher' | 'web'): Promise<string>
   /** Efface les fichiers du jeu devenus inutiles. Renvoie les octets gagnés. */
   clean(): Promise<number>
   /** Rapport à joindre à un signalement, sans données personnelles. */

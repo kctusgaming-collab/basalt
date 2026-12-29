@@ -1,11 +1,11 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, shell, session } from 'electron'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
-import { join } from 'node:path'
-import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { join, parse } from 'node:path'
+import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -21,6 +21,7 @@ const note = (text: string) => { try { appendFileSync(startLog, `${String(Date.n
 const mojang = new Mojang(root)
 const instances = new Instances(root)
 const saves = new Saves(instances)
+const skins = new Skins(root)
 const modrinth = new Modrinth(root, instances)
 const settingsFile = join(root, 'settings.json')
 let curseKey = ''
@@ -311,6 +312,35 @@ const api: Api = {
     }))
   },
   async detachPack(id) { await instances.update(id, i => { i.pack = undefined }); push() },
+  skins: () => skins.list(),
+  async addSkins(paths) {
+    if (!paths) {
+      const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Skins', extensions: ['png'] }] })
+      if (r.canceled) return 0
+      paths = r.filePaths
+    }
+    for (const p of paths) {
+      const png = await readFile(p), image = skinHeight(png) === 64 ? nativeImage.createFromBuffer(png) : null
+      // Bras fins : la colonne juste après le bras droit est vide dans l'image.
+      await skins.add(parse(p).name.replace(/[_-]+/g, ' '), png, !!image && !image.isEmpty() && image.toBitmap()[(20 * 64 + 54) * 4 + 3] === 0)
+    }
+    return paths.length
+  },
+  updateSkin: (id, p) => skins.update(id, p),
+  removeSkin: id => skins.remove(id),
+  async wearSkin(id) {
+    if (!account) throw new Error('Connecte ton compte Microsoft pour changer de skin')
+    const s = await skins.get(id)
+    await saveAccount(await auth.refresh(CLIENT_ID, account))
+    await wearSkin(account.token, await readFile(skins.path(id)), s.slim)
+  },
+  async exportSkin(id, where) {
+    const s = await skins.get(id), file = `${s.name.replace(/[^\p{L}\p{N} ]+/gu, '').trim() || 'skin'} ${id.slice(0, 4)}.png`
+    await copyFile(skins.path(id), join(app.getPath('downloads'), file))
+    if (where === 'web') await shell.openExternal('https://www.minecraft.net/msaprofile')
+    else await openOfficial()
+    return file
+  },
   storage: () => storage(root, instances),
   async clean() {
     if (running.size) throw new Error("Ferme d'abord le jeu")
@@ -500,7 +530,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'basalt', privileges: { standard
 async function localImage(url: string): Promise<Response> {
   try {
     const [, type, id, file] = new URL(url).pathname.split('/').map(decodeURIComponent)
-    const path = type === 'icon' ? join(instances.path(id), 'icon.png') : type === 'shot' && /\.png$/i.test(file) ? instances.child(id, 'screenshots', file) : null
+    const path = type === 'icon' ? join(instances.path(id), 'icon.png') : type === 'skin' ? skins.path(id) : type === 'shot' && /\.png$/i.test(file) ? instances.child(id, 'screenshots', file) : null
     if (path) return new Response(new Uint8Array(await readFile(path)), { headers: { 'Content-Type': 'image/png' } })
   } catch { /* introuvable */ }
   return new Response(null, { status: 404 })
