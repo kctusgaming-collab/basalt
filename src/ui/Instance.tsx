@@ -10,17 +10,19 @@ import { ago, api, canQuickPlay, fileSize, gigas, on, playtime } from './lib'
 
 type Props = Shared & { inst: Instance; live: boolean }
 
-export function InstancePage({ inst, view, ...p }: Shared & { inst: Instance; view: { tab?: Tab; focus?: string } }) {
+export function InstancePage({ inst, view, sheet, ...p }: Shared & { inst: Instance; /** Sous le décor de Panorama, qui montre déjà l'instance en grand. */ sheet?: boolean; view: { tab?: Tab; focus?: string } }) {
   const [tab, setTab] = useState<Tab>(view.tab ?? 'content')
   useEffect(() => { if (view.tab) setTab(view.tab) }, [view])
   const [moving, setMoving] = useState(false)
   const live = p.state.running.includes(inst.id), crash = p.state.crashes[inst.id]
   const props = { ...p, inst, live }
+  const version = <button className="version" disabled={live} title={fr`Changer de version`} onClick={() => setMoving(true)}>{inst.mcVersion} · {loaderName(inst)}{inst.loaderVersion && ` ${inst.loaderVersion}`}<ChevronDown /></button>
   return <>
-    <section className="hero slim"><Landscape wide seed={inst.id} />
-      <div className="hero-text"><Emblem inst={inst} size={76} /><div><h1 className="clip">{inst.name}</h1><p><button className="version" disabled={live} title={fr`Changer de version`} onClick={() => setMoving(true)}>{inst.mcVersion} · {loaderName(inst)}{inst.loaderVersion && ` ${inst.loaderVersion}`}<ChevronDown /></button> · {playtime(inst)}</p></div>
+    {sheet ? <div className="head sheet-head"><Emblem inst={inst} size={52} /><div className="row-text"><h2 className="clip">{inst.name}</h2><p>{version}</p></div><div className="actions"><button className="icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
+      : <section className="hero slim"><Landscape wide seed={inst.id} />
+      <div className="hero-text"><Emblem inst={inst} size={76} /><div><h1 className="clip">{inst.name}</h1><p>{version} · {playtime(inst)}</p></div>
         <div className="actions"><button className="glass icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
-    </section>
+    </section>}
     {crash && <div className="crash" role="alert"><TriangleAlert /><div><strong>{crash.title}</strong>{crash.details.map(d => <p key={d}>{d}</p>)}
       {crash.mods?.map(m => inst.content.some(c => c.kind === 'mod' && c.file === m.file && c.enabled) && <button key={m.file} disabled={live} onClick={() => p.run(async () => { await api.toggleContent(inst.id, 'mod', m.file, false); await api.dismissCrash(inst.id); p.play(inst) })}><Play />{fr`Désactiver`}{' '}{m.title}{' '}{fr`et relancer`}</button>)}
       {inst.history?.[0] && <button disabled={live} onClick={() => p.run(async () => { await undo(inst, p.say); await api.dismissCrash(inst.id) })}><Undo2 />{fr`Annuler la dernière mise à jour`}</button>}

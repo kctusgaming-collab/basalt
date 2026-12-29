@@ -1,9 +1,10 @@
-import { ArrowDown, ArrowUp, ChevronRight, Download, FolderInput, FolderOpen, Globe, Image, Package, Plus, Search, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, FolderInput, FolderOpen, Globe, Image, Package, Plus, Search, Star } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { Instance, Settings } from '../shared/types'
 import { Emblem, Landscape } from './Columns'
-import { byFavorite, Empty, loaderName, PlayButton, type Shared, type Tab } from './common'
+import { byFavorite, Empty, loaderName, PlayButton, type Shared, type Tab, type View } from './common'
+import { InstancePage } from './Instance'
 import { ago, api, playtime } from './lib'
 
 export type Look = Settings['look']
@@ -18,18 +19,31 @@ const Start = ({ onCreate, onImport }: HomeProps) => <><div className="intro"><h
 const short = (s: number) => s >= 3600 ? fr`${Math.floor(s / 3600)} h` : s >= 60 ? fr`${Math.floor(s / 60)} min` : '–'
 
 /** Le décor de l'instance choisie remplit la fenêtre, les autres attendent en bas. */
-export function Panorama(p: HomeProps) {
+export function Panorama({ view, manage, ...p }: HomeProps & { view: View; manage: (id?: string) => void }) {
   const { state, picked: i, pick, go } = p
-  const dock = useRef<HTMLUListElement>(null)
-  useEffect(() => { dock.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [])
-  return <div className="panorama">
-    <div className="stage">{!i ? <Start {...p} /> : <><div className="intro"><h1>{i.name}</h1><p>Minecraft {i.mcVersion} · {loaderName(i)} · {mods(i)} · {playtime(i)}</p></div>
-      <div className="actions"><button className="glass" onClick={() => go({ page: 'instance', id: i.id })}>{fr`Gérer`}</button><PlayButton {...p} inst={i} /></div></>}</div>
-    {i && <ul className="dock" ref={dock}>{byFavorite(state.instances).map(x => <li key={x.id}><button aria-pressed={x === i} onClick={() => pick(x.id)} onDoubleClick={() => go({ page: 'instance', id: x.id })}>
+  const box = useRef<HTMLDivElement>(null), sheet = useRef<HTMLElement>(null), dock = useRef<HTMLUListElement>(null)
+  // La gestion ne se charge que si le joueur descend, pas à chaque instance regardée.
+  const [near, setNear] = useState(false)
+  const first = useRef(true)
+  useEffect(() => { dock.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); return () => manage() }, [])
+  useEffect(() => { if (first.current) first.current = false; else box.current!.scrollTo({ top: 0, behavior: 'smooth' }) }, [view])
+  useEffect(() => { if (!box.current!.scrollTop) setNear(false) }, [i?.id])
+  const scrolled = () => {
+    const { scrollTop, clientHeight } = box.current!
+    if (scrollTop > 0) setNear(true)
+    manage(i && scrollTop > clientHeight / 2 ? i.id : undefined)
+  }
+  const down = () => { setNear(true); sheet.current!.scrollIntoView({ block: 'start', behavior: 'smooth' }) }
+  return <div className="panorama" ref={box} onScroll={scrolled}>
+    <div className="front" data-alone={!i || undefined}><div className="stage">{!i ? <Start {...p} /> : <><div className="intro"><h1>{i.name}</h1><p>Minecraft {i.mcVersion} · {loaderName(i)} · {mods(i)} · {playtime(i)}</p></div>
+      <div className="actions"><button className="glass" onClick={down}>{fr`Gérer`}<ChevronDown /></button><PlayButton {...p} inst={i} /></div></>}</div>
+    {i && <ul className="dock" ref={dock}>{byFavorite(state.instances).map(x => <li key={x.id}><button aria-pressed={x === i} onClick={() => pick(x.id)} onDoubleClick={down}>
       <span className="tile"><Landscape seed={x.id} />{x.icon && <Emblem inst={x} size={38} />}{state.running.includes(x.id) && <i className="live" title={fr`En cours`} />}</span><span className="clip">{x.name}</span></button></li>)}
-      <li><button className="add" onClick={p.onCreate}><span className="tile"><Plus /></span><span className="clip">{fr`Nouvelle instance`}</span></button></li></ul>}
+      <li><button className="add" onClick={p.onCreate}><span className="tile"><Plus /></span><span className="clip">{fr`Nouvelle instance`}</span></button></li></ul>}</div>
+    {i && <section className="sheet" ref={sheet} aria-label={fr`Gérer l'instance`}>{near && <InstancePage key={i.id} {...p} go={go} inst={i} view={NO_TAB} sheet />}</section>}
   </div>
 }
+const NO_TAB = {}
 
 type Key = 'name' | 'version' | 'loader' | 'mods' | 'time' | 'last'
 const SORTS: Record<Key, (a: Instance, b: Instance) => number> = {

@@ -1,4 +1,4 @@
-import { Expand, Image, Mountain, Package, Shirt, Sparkles } from 'lucide-react'
+import { ChevronsDown, Expand, Image, Mountain, Package, Shirt, Sparkles } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -9,6 +9,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.13.0', items: [
+    { icon: <ChevronsDown />, title: fr`Gérer sans quitter Panorama`, text: fr`Dans l'interface Panorama, fais défiler vers le bas : les mods, les mondes, les captures et les réglages de l'instance sont sous le décor.` },
+  ] },
   { version: '0.12.0', looks: true, items: [
     { icon: <Mountain />, title: fr`De grands décors`, text: fr`Chaque instance a son paysage de basalte : aube, plein jour, nuit étoilée, neige, lave ou crépuscule.` },
     { icon: <Sparkles />, title: fr`Un écran pour les nouveautés`, text: fr`Il s'ouvre une fois après chaque mise à jour. Tu le retrouves en bas des réglages.` },

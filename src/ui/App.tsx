@@ -25,6 +25,8 @@ export function App() {
   const [demoFor, setDemoFor] = useState<Instance | null>(null)
   const [signIn, setSignIn] = useState(false)
   const [news, setNews] = useState<{ seen?: string } | null>(null)
+  /** Instance dont la gestion est affichée sous le décor de Panorama. */
+  const [managing, manage] = useState<string>()
   const [leaving, setLeaving] = useState(false)
   const [pickedId, pick] = useState('')
   const [reporting, setReporting] = useState<{ id?: string } | null>(null)
@@ -41,7 +43,7 @@ export function App() {
 
   const onProjects = view.page === 'projects', project = onProjects ? view.open : undefined
   const onSkins = view.page === 'skins'
-  const instanceId = view.page === 'instance' ? view.id : undefined
+  const instanceId = view.page === 'instance' ? view.id : undefined, dropId = instanceId ?? managing
   useEffect(() => { if (instanceId) pick(instanceId) }, [instanceId])
   useEffect(() => {
     const files = (e: DragEvent) => e.dataTransfer?.types.includes('Files')
@@ -53,11 +55,11 @@ export function App() {
       const paths = [...e.dataTransfer!.files].map(window.basaltPath).filter(Boolean)
       if (paths.length && onSkins) void run(async () => { try { await api.addSkins(paths) } finally { setSkinsAdded(n => n + 1) } })
       else if (paths.length && onProjects) void run(async () => { const r = await api.addToProject(project, paths); if (r) { setView(v => v.page === 'projects' && v.open === r.id ? v : { page: 'projects', open: r.id }); say(r.added > 1 ? fr`${r.added} fichiers ajoutés` : fr`Fichier ajouté`) } })
-      else if (paths.length) void run(async () => { const i = await api.importFiles(paths, instanceId); if (i) setView({ page: 'instance', id: i.id }); else say(paths.length > 1 ? fr`${paths.length} fichiers ajoutés` : fr`Fichier ajouté`) })
+      else if (paths.length) void run(async () => { const i = await api.importFiles(paths, dropId); if (i && i.id !== managing) setView({ page: 'instance', id: i.id }); else say(paths.length > 1 ? fr`${paths.length} fichiers ajoutés` : fr`Fichier ajouté`) })
     }
     addEventListener('dragover', over); addEventListener('dragleave', leave); addEventListener('drop', drop)
     return () => { removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop) }
-  }, [instanceId, onProjects, project, onSkins, run, say])
+  }, [dropId, managing, onProjects, project, onSkins, run, say])
 
   const version = state?.version
   useEffect(() => { const seen = state?.settings.seen; if (version && unread(version, seen)) setNews({ seen }) }, [version])
@@ -70,7 +72,7 @@ export function App() {
   const play = (i: Instance, world?: string) => state.account ? start(i, false, world) : setDemoFor(i)
   const shared: Shared = { state, go: setView, run, play, say, report: id => setReporting({ id }) }
   const official = (i: Instance) => void run(async () => { await api.playOfficial(i.id); say(fr`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
-  const current = state.instances.find(i => i.id === instanceId)
+  const current = state.instances.find(i => i.id === instanceId), dropInto = state.instances.find(i => i.id === dropId)
   const onCreate = () => setCreating(true)
   const { look } = state.settings, classic = look === 'classique', { account } = state
   useClassicArt(classic)
@@ -104,8 +106,8 @@ export function App() {
     <Tasks tasks={state.tasks} /></>
 
   return (
-    <div className="app" data-look={look} data-page={onHome ? 'home' : 'inner'} data-platform={state.platform} data-fullscreen={state.fullscreen}>
-      {look === 'panorama' && <div className="scenery" data-dim={!onHome || undefined}><Landscape key={picked?.id} wide seed={picked?.id ?? 'basalte'} /></div>}
+    <div className="app" data-look={look} data-page={onHome ? 'home' : 'inner'} data-managing={managing ? true : undefined} data-platform={state.platform} data-fullscreen={state.fullscreen}>
+      {look === 'panorama' && <div className="scenery" data-dim={!onHome || !!managing || undefined}><Landscape key={picked?.id} wide seed={picked?.id ?? 'basalte'} /></div>}
       <header className="titlebar">{classic ? <span>Basalt</span> : look === 'panorama' && <>{brand}{pages}{bottom}</>}</header>
       {look !== 'panorama' && <aside className="side">
         {classic ? pages : <>{brand}{pages}{bottom}</>}
@@ -122,7 +124,7 @@ export function App() {
           : <button className="account" onClick={() => setSignIn(true)}><UserRound />{fr`Connecter un compte`}</button>}</>}
       </aside>}
       <main key={view.page === 'instance' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}` : view.page === 'projects' ? `p${view.open ?? ''}` : view.page}>
-        {onHome && (look === 'panorama' ? <Panorama {...home} /> : look === 'atelier' ? <Atelier {...home} /> : <Orgues {...home} />)}
+        {onHome && (look === 'panorama' ? <Panorama {...home} view={view} manage={manage} /> : look === 'atelier' ? <Atelier {...home} /> : <Orgues {...home} />)}
         {classic && view.page === 'home' && <Home {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
         {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} />}
         {view.page === 'projects' && <ProjectsPage {...shared} open={view.open} from={view.from} />}
@@ -148,7 +150,7 @@ export function App() {
         </div>
       </Dialog>}
       {news && <NewsScreen {...shared} seen={news.seen} close={() => { setNews(null); void run(() => api.saveSettings({ seen: state.version })) }} />}
-      {dropping && <div className="dropzone"><p>{current ? <>{fr`Dépose pour ajouter à`}{' '}<strong>{current.name}</strong></> : onProjects ? fr`Dépose les fichiers .jar de tes mods` : onSkins ? fr`Dépose tes skins au format PNG` : fr`Dépose un modpack .mrpack, ou un .zip de CurseForge`}</p></div>}
+      {dropping && <div className="dropzone"><p>{dropInto ? <>{fr`Dépose pour ajouter à`}{' '}<strong>{dropInto.name}</strong></> : onProjects ? fr`Dépose les fichiers .jar de tes mods` : onSkins ? fr`Dépose tes skins au format PNG` : fr`Dépose un modpack .mrpack, ou un .zip de CurseForge`}</p></div>}
       {toast && <div className="toast" data-error={toast.error || undefined} role={toast.error ? 'alert' : 'status'}><span>{toast.text}</span><button className="icon" aria-label={fr`Fermer`} onClick={() => setToast(null)}><X /></button></div>}
     </div>
   )
