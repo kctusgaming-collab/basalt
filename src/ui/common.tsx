@@ -20,9 +20,23 @@ export const KIND_ONE: Record<ContentKind, string> = { mod: fr`Mod`, resourcepac
 export const LOADERS: [Loader, string][] = [['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['forge', 'Forge'], ['quilt', 'Quilt'], ['vanilla', fr`Sans mods`]]
 export const loaderName = (i: { loader: string }) => LOADERS.find(([l]) => l === i.loader)?.[1] ?? i.loader
 
-export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+/** `steady` : centrée à l'ouverture, puis seul le bas bouge quand le contenu change de taille. */
+export function Dialog({ title, close, children, steady }: { title: string; close: () => void; children: ReactNode; steady?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => { ref.current?.showModal() }, [])
+  useEffect(() => {
+    const d = ref.current!
+    if (!d.open) d.showModal()
+    if (!steady) return
+    const pin = () => {
+      d.style.margin = d.style.maxHeight = ''
+      const { top } = d.getBoundingClientRect()
+      d.style.margin = `${top}px auto auto`
+      d.style.maxHeight = `calc(100vh - ${top + 16}px)`
+    }
+    pin()
+    addEventListener('resize', pin)
+    return () => removeEventListener('resize', pin)
+  }, [steady])
   return <dialog ref={ref} onClose={close} aria-label={title}>
     <div className="dialog-head"><h2>{title}</h2><button className="icon" aria-label={fr`Fermer`} onClick={() => ref.current?.close()}><X /></button></div>
     {children}

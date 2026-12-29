@@ -55,7 +55,7 @@ export function MoveDialog({ inst, close, say }: { inst: Instance; close: () => 
     <p>{fr`Ces mods n'existent pas pour cette version. Ceux que tu avais sont désactivés :`}</p>
     <ul className="off-list">{off.map(t => <li key={t}>{t}</li>)}</ul>
     <div className="actions end"><button className="primary" onClick={close}>{fr`Fermer`}</button></div></Dialog>
-  return <Dialog title={fr`Changer de version`} close={close}><form onSubmit={e => { e.preventDefault(); void start() }}>
+  return <Dialog title={fr`Changer de version`} close={close} steady><form onSubmit={e => { e.preventDefault(); void start() }}>
     <label>{fr`Version de Minecraft`}<select value={mc} disabled={busy} onChange={e => setMc(e.target.value)}>{versions.length ? versions.filter(v => v.type === 'release' || v.id === inst.mcVersion || (snapshots && v.type === 'snapshot')).map(v => <option key={v.id}>{v.id}</option>) : <option>{mc}</option>}</select></label>
     <label className="check"><input type="checkbox" checked={snapshots} onChange={e => setSnapshots(e.target.checked)} />{fr`Afficher les snapshots`}</label>
     <fieldset disabled={busy}><legend>{fr`Mods`}</legend><div className="segments">{LOADERS.map(([l, label]) => <label key={l}><input type="radio" name="move-loader" checked={loader === l} onChange={() => setLoader(l)} />{label}</label>)}</div></fieldset>

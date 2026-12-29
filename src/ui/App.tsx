@@ -156,7 +156,7 @@ function CreateDialog({ run, close, done }: { run: Run; close: () => void; done:
   useEffect(() => { void run(async () => { const v = await api.gameVersions(); setVersions(v); setMc(v.find(x => x.type === 'release')!.id) }) }, [run])
   const shown = versions.filter(v => snapshots ? v.type === 'release' || v.type === 'snapshot' : v.type === 'release')
   const submit = (e: FormEvent) => { e.preventDefault(); void run(async () => done(await api.createInstance({ name, mcVersion: mc, loader, loaderVersion: build || best?.version }))) }
-  return <Dialog title={fr`Nouvelle instance`} close={close}><form onSubmit={submit}>
+  return <Dialog title={fr`Nouvelle instance`} close={close} steady><form onSubmit={submit}>
     <label>{fr`Nom`}<input autoFocus value={name} maxLength={60} placeholder={mc && fr`Minecraft ${mc}`} onChange={e => setName(e.target.value)} /></label>
     <label>{fr`Version de Minecraft`}<select value={mc} onChange={e => setMc(e.target.value)}>{shown.map(v => <option key={v.id}>{v.id}</option>)}</select></label>
     <label className="check"><input type="checkbox" checked={snapshots} onChange={e => setSnapshots(e.target.checked)} />{fr`Afficher les snapshots`}</label>
