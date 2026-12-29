@@ -1,12 +1,15 @@
 import { execFile, spawn } from 'node:child_process'
-import { access, constants, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, constants, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { app } from 'electron'
+import { promises as disk } from 'original-fs'
 import { download, type AppUpdate, type Progress } from '../core'
 
 const run = promisify(execFile)
 const dir = () => join(app.getPath('userData'), 'maj')
+/** Le module de fichiers d'Electron prend app.asar pour un dossier et ne sait pas effacer une application : il faut l'original. */
+const clear = () => disk.rm(dir(), { recursive: true, force: true, maxRetries: 3 })
 
 /** Attend la fermeture de Basalt, échange les deux applications, puis rouvre. En cas d'échec, l'ancienne revient. */
 const SWAP = `i=0
@@ -20,13 +23,13 @@ open "$2"
 /** Efface les restes de la mise à jour précédente. Renvoie vrai si elle avait échoué. */
 export async function finishUpdate(): Promise<boolean> {
   const failed = await readFile(join(dir(), 'erreur')).then(() => true, () => false)
-  await rm(dir(), { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
+  await clear().catch(() => {})
   return failed
 }
 
 /** Télécharge et vérifie la nouvelle version. La fonction renvoyée l'installe, juste avant de quitter. */
 export async function prepareUpdate(u: AppUpdate, step: (label: string) => Progress): Promise<() => void> {
-  await rm(dir(), { recursive: true, force: true })
+  await clear()
   await mkdir(dir(), { recursive: true })
   const fetch = async (name: string) => {
     const path = join(dir(), name), progress = step('Téléchargement')

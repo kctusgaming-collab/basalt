@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron } from 'playwright-core'
 
@@ -40,6 +40,9 @@ if (mac) {
   rmSync(witness)
   replaced = () => existsSync(witness)
 }
+// Ce qu'une mise à jour précédente laisse derrière elle ne doit pas bloquer la suivante.
+const old = mac && join(homedir(), 'Library/Application Support/Basalt/maj/ancien.app')
+if (old) run('ditto', '/Applications/Basalt.app', old)
 const data = readFileSync(file)
 const server = createServer((req, res) => {
   if (req.url.endsWith(name)) return res.end(data)
@@ -62,6 +65,7 @@ console.log('ok : Basalt se ferme')
 await until('application remplacée', replaced)
 await until('Basalt redémarré', () => statSync(log).birthtimeMs && /fenêtre affichée/.test(readFileSync(log, 'utf8')) && !/installation de/.test(readFileSync(log, 'utf8')) && statSync(log).mtimeMs > before)
 if (mac) {
+  await until('restes effacés', () => !existsSync(join(old, '..')))
   const pids = run('pgrep', '-f', exe).split('\n').map(Number)
   if (pids.includes(first)) throw new Error("L'ancien Basalt tourne encore")
   run('codesign', '--verify', '--deep', '--strict', '/Applications/Basalt.app')
