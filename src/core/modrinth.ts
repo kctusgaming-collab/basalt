@@ -280,6 +280,15 @@ export class Modrinth {
     }
   }
 
+  /** Retrouve les titres et icônes du contenu déjà présent dans une instance. */
+  async recognize(instanceId: string): Promise<void> {
+    const files = await this.hashes(await this.instances.get(instanceId))
+    const found = await this.identify(files.map(f => ({ path: `${FOLDERS[f.item.kind]}/${f.item.file}`, hashes: { sha1: '', sha512: f.hash }, downloads: [], fileSize: 0 })))
+    await this.instances.update(instanceId, i => {
+      for (const c of i.content) Object.assign(c, found.find(k => k.kind === c.kind && k.file === c.file), { enabled: c.enabled })
+    })
+  }
+
   /** Retrouve les titres et icônes des fichiers d'un modpack à partir de leur empreinte. */
   private async identify(files: PackIndex['files']): Promise<ContentItem[]> {
     if (!files.length) return []

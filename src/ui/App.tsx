@@ -5,6 +5,7 @@ import { Emblem } from './Columns'
 import { Dialog, loaderName, LOADERS, type Run, type Shared, type View } from './common'
 import { Discover } from './Discover'
 import { Home, Library } from './Home'
+import { ImportDialog } from './Import'
 import { InstancePage, Memory } from './Instance'
 import { api, on } from './lib'
 
@@ -13,6 +14,7 @@ export function App() {
   const [view, setView] = useState<View>({ page: 'home' })
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [demoFor, setDemoFor] = useState<Instance | null>(null)
   const [signIn, setSignIn] = useState(false)
   const [dropping, setDropping] = useState(false)
@@ -79,12 +81,13 @@ export function App() {
           : <button className="account" onClick={() => setSignIn(true)}><UserRound />Connecter un compte</button>}
       </aside>
       <main key={view.page === 'instance' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}` : view.page}>
-        {view.page === 'home' && <Home {...shared} onCreate={onCreate} />}
+        {view.page === 'home' && <Home {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
         {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} />}
         {view.page === 'settings' && <SettingsPage {...shared} />}
         {view.page === 'instance' && current && <InstancePage {...shared} inst={current} view={view} />}
-        {(view.page === 'library' || (view.page === 'instance' && !current)) && <Library {...shared} onCreate={onCreate} />}
+        {(view.page === 'library' || (view.page === 'instance' && !current)) && <Library {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
       </main>
+      {importing && <ImportDialog {...shared} close={() => setImporting(false)} />}
       {creating && <CreateDialog run={run} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
       {signIn && <SignIn state={state} close={() => setSignIn(false)} />}
       {demoFor && <Dialog title="Aucun compte connecté" close={() => setDemoFor(null)}>

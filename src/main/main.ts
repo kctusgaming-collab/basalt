@@ -5,10 +5,10 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { join } from 'node:path'
-import { addToOfficial, auth, CLIENT_ID, diagnose, findUpdate, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, setFetch, writeJson, type AppUpdate, type Progress } from '../core'
+import { addToOfficial, auth, CLIENT_ID, diagnose, findUpdate, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
-import type { Api, AppState, Diagnosis, Events, Settings, Task } from '../shared/types'
+import type { Api, AppState, Diagnosis, Events, ForeignInstance, Settings, Task } from '../shared/types'
 
 if (process.env.BASALT_DATA) app.setPath('userData', process.env.BASALT_DATA)
 const root = join(app.getPath('userData'), 'data')
@@ -100,6 +100,24 @@ function addLog(id: string, lines: string[]) {
   send('log', { id, lines })
 }
 
+/** Instances trouvées ailleurs. L'interface n'en reçoit que la clé, jamais un chemin à copier. */
+const foreign = new Map<string, Foreign>()
+const listForeign = (all: Foreign[]): ForeignInstance[] => all.map(f => {
+  const key = [...foreign].find(([, k]) => k.gameDir === f.gameDir && k.name === f.name && k.mcVersion === f.mcVersion)?.[0] ?? randomUUID()
+  foreign.set(key, f)
+  return { key, launcher: f.launcher, name: f.name, mcVersion: f.mcVersion, loader: f.loader, lastPlayed: f.lastPlayed, problem: f.problem }
+})
+
+/** Enregistre une image comme icône carrée de l'instance. */
+async function setIcon(id: string, path: string): Promise<void> {
+  const image = nativeImage.createFromPath(path)
+  if (image.isEmpty()) throw new Error('Image illisible')
+  const { width, height } = image.getSize(), side = Math.min(width, height)
+  const square = image.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 256, height: 256 })
+  await writeFile(join(instances.path(id), 'icon.png'), square.toPNG())
+  await instances.update(id, i => { i.icon = `basalt://app/icon/${id}?v=${Date.now()}` })
+}
+
 const api: Api = {
   state,
   loaderVersions: (loader, mc) => loaderVersions(root, loader, mc),
@@ -168,12 +186,7 @@ const api: Api = {
   async chooseIcon(id) {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
     if (r.canceled) return
-    const image = nativeImage.createFromPath(r.filePaths[0])
-    if (image.isEmpty()) throw new Error('Image illisible')
-    const { width, height } = image.getSize(), side = Math.min(width, height)
-    const square = image.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 256, height: 256 })
-    await writeFile(join(instances.path(id), 'icon.png'), square.toPNG())
-    await instances.update(id, i => { i.icon = `basalt://app/icon/${id}?v=${Date.now()}` })
+    await setIcon(id, r.filePaths[0])
     push()
   },
   async clearIcon(id) {
@@ -274,6 +287,25 @@ const api: Api = {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Modpack Modrinth', extensions: ['mrpack'] }] })
     if (r.canceled) return null
     return task('Import du modpack', undefined, step => modrinth.importPack(r.filePaths[0], settings.defaultMemoryMb, step))
+  },
+  findForeign: async () => listForeign(await scanLaunchers(join(root, 'tmp'))),
+  async findForeignIn() {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'showHiddenFiles'] })
+    if (r.canceled) return []
+    const found = listForeign(await scanFolder(r.filePaths[0], join(root, 'tmp')))
+    if (!found.length) throw new Error("Aucune instance reconnue ici. Choisis le dossier d'une instance, ou celui qui les contient toutes.")
+    return found
+  },
+  async importForeign(key) {
+    const from = foreign.get(key)
+    if (!from) throw new Error('Instance introuvable')
+    return task(`Import de ${from.name}`, undefined, async step => {
+      const known = (await mojang.versions()).map(v => v.id)
+      const inst = await importForeign({ from, root, instances, modrinth, memoryMb: settings.defaultMemoryMb, known, step })
+      if (from.memoryMb) await instances.update(inst.id, i => { i.memoryMb = memory(from.memoryMb) })
+      if (from.iconPath) await setIcon(inst.id, from.iconPath).catch(() => {})
+      return instances.get(inst.id)
+    })
   },
   async toggleContent(id, kind, file, enabled) { idle(id); await instances.toggle(id, kind, file, enabled); push() },
   async removeContent(id, kind, file) { idle(id); await instances.removeContent(id, kind, file); push() },

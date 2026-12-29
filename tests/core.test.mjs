@@ -297,3 +297,65 @@ test('launcher officiel : profil ajouté sans toucher aux autres, fichier illisi
   const p = d.profiles['basalt-a-1']
   assert.deepEqual([p.lastVersionId, p.gameDir, p.javaArgs], ['1.21.1', '/jeu', '-Xmx3072M -Dx=1'])
 })
+
+test('import : lit chaque launcher et copie sans rien modifier', async () => {
+  const home = await temp(), root = join(home, 'basalt'), tmp = join(root, 'tmp')
+  const put = async (path, data = '') => { const p = join(home, path); await mkdir(join(p, '..'), { recursive: true }); await writeFile(p, typeof data === 'string' ? data : JSON.stringify(data)); return p }
+  // Prism, avec des instances rangées ailleurs.
+  await put('prism/prismlauncher.cfg', '[General]\nInstanceDir=' + join(home, 'ailleurs').replaceAll('\\', '/') + '\n')
+  await put('ailleurs/A/mmc-pack.json', { formatVersion: 1, components: [{ uid: 'net.minecraft', version: '1.21.1' }, { uid: 'net.neoforged', version: '21.1.200' }] })
+  await put('ailleurs/A/instance.cfg', '[General]\nname=\\x00c9t\\x00e9\nOverrideMemory=true\nMaxMemAlloc=6144\ntotalTimePlayed=90\n')
+  await put('ailleurs/A/.minecraft/options.txt', 'fov:1')
+  await put('ailleurs/Q/mmc-pack.json', { components: [{ uid: 'net.minecraft', version: '1.20.4' }, { uid: 'org.quiltmc.quilt-loader', version: '0.26' }] })
+  await put('ailleurs/Q/minecraft/options.txt')
+  await put('ailleurs/abimee/mmc-pack.json', '{')
+  const prism = await core.scanFolder(join(home, 'prism'), tmp, 'Prism Launcher')
+  const a = prism.find(i => i.name === 'Été'), q = prism.find(i => i.name === 'Q')
+  assert.equal(prism.length, 2)
+  assert.deepEqual([a.mcVersion, a.loader, a.loaderVersion, a.memoryMb, a.playSeconds], ['1.21.1', 'neoforge', '21.1.200', 6144, 90])
+  assert.match(q.problem, /Quilt/)
+  // CurseForge, ATLauncher, GDLauncher.
+  await put('cf/Instances/Pack/minecraftinstance.json', { name: 'Pack', gameVersion: '1.20.1', baseModLoader: { name: 'forge-47.2.0' }, lastPlayed: '0001-01-01T00:00:00' })
+  await put('cf/Instances/Fab/minecraftinstance.json', { name: 'Fab', gameVersion: '1.21.1', baseModLoader: { name: 'fabric-0.16.0-1.21.1' } })
+  assert.deepEqual((await core.scanFolder(join(home, 'cf'), tmp)).map(i => [i.name, i.loader, i.loaderVersion, i.lastPlayed]), [['Fab', 'fabric', '0.16.0', undefined], ['Pack', 'forge', '47.2.0', undefined]])
+  await put('atl/instances/X/instance.json', { id: '1.20.1', launcher: { name: 'Atl', loaderVersion: { type: 'Forge', version: '1.20.1-47.2.0' } } })
+  assert.deepEqual((await core.scanFolder(join(home, 'atl'), tmp)).map(i => [i.launcher, i.name, i.loader, i.loaderVersion]), [['ATLauncher', 'Atl', 'forge', '47.2.0']])
+  await put('gdl/data/instances/G/instance.json', { name: 'Gdl', game_configuration: { version: { release: '1.21.1', modloaders: [{ type: 'Fabric', version: '0.16.0' }] } } })
+  await put('gdl/data/instances/G/instance/options.txt')
+  assert.deepEqual((await core.scanFolder(join(home, 'gdl'), tmp)).map(i => [i.launcher, i.name, i.loader]), [['GDLauncher', 'Gdl', 'fabric']])
+  // Launcher officiel : ses propres fichiers ne sont pas copiés, ceux du joueur si.
+  await put('mc/launcher_profiles.json', { profiles: {
+    v: { name: 'Vanille', type: 'custom', lastVersionId: '1.21.1' }, f: { name: 'Fabric', type: 'custom', lastVersionId: 'fabric-loader-0.16.0-1.21.1' },
+    o: { name: 'Opti', type: 'custom', lastVersionId: '1.20.1-OptiFine' }, 'basalt-x': { name: 'Moi', type: 'custom', lastVersionId: '1.21.1' } } })
+  await put('mc/versions/1.20.1-OptiFine/1.20.1-OptiFine.json', { inheritsFrom: '1.20.1' })
+  await put('mc/versions/1.21.1/1.21.1.jar', 'jar'); await put('mc/launcher_accounts.json', 'secret')
+  await put('mc/saves/Monde/level.dat', 'monde'); await put('mc/saves/Monde/session.lock'); await put('mc/options.txt', 'fov:1')
+  const mc = await core.scanFolder(join(home, 'mc'), tmp)
+  assert.deepEqual(mc.map(i => [i.name, i.loader, !!i.problem]), [['Fabric', 'fabric', false], ['Opti', 'vanilla', true], ['Vanille', 'vanilla', false]])
+  const instances = new core.Instances(root), o = { root, instances, modrinth: new core.Modrinth(root, instances), memoryMb: 2048, known: ['1.21.1'], step: () => () => {} }
+  const made = await core.importForeign({ ...o, from: mc[2] }), dir = instances.gameDir(made.id)
+  assert.equal(await readFile(join(dir, 'saves/Monde/level.dat'), 'utf8'), 'monde')
+  for (const f of ['versions', 'launcher_accounts.json', 'launcher_profiles.json', 'saves/Monde/session.lock']) await assert.rejects(access(join(dir, f)))
+  assert.equal(await readFile(join(home, 'mc/saves/Monde/level.dat'), 'utf8'), 'monde')
+  await assert.rejects(core.importForeign({ ...o, from: q }), /Quilt/)
+  await assert.rejects(core.importForeign({ ...o, known: [], from: mc[2] }), /n'existe pas/)
+  assert.equal((await instances.list()).length, 1)
+})
+
+test('import : lit la base de Modrinth App, ancienne et nouvelle', async () => {
+  const { DatabaseSync } = await import('node:sqlite')
+  for (const recent of [true, false]) {
+    const dir = await temp(), db = new DatabaseSync(join(dir, 'app.db'))
+    // Le journal reste ouvert, comme quand l'application tourne.
+    db.exec("PRAGMA journal_mode = WAL; CREATE TABLE settings (custom_dir TEXT); INSERT INTO settings VALUES (NULL)")
+    if (recent) db.exec(`CREATE TABLE instances (id, path, applied_content_set_id, name, icon_path, last_played, submitted_time_played, recent_time_played);
+      CREATE TABLE instance_content_sets (id, game_version, loader, loader_version);
+      INSERT INTO instances VALUES ('i', 'Mon pack', 's', 'Mon pack', NULL, 1780000000, 60, 5); INSERT INTO instance_content_sets VALUES ('s', '1.21.1', 'fabric', '0.16.0')`)
+    else db.exec(`CREATE TABLE profiles (path, name, icon_path, last_played, submitted_time_played, recent_time_played, game_version, mod_loader, mod_loader_version);
+      INSERT INTO profiles VALUES ('Mon pack', 'Mon pack', NULL, 1780000000, 60, 5, '1.21.1', 'fabric', '0.16.0')`)
+    await mkdir(join(dir, 'profiles', 'Mon pack'), { recursive: true })
+    const [i] = await core.scanFolder(dir, join(dir, 'tmp'))
+    db.close()
+    assert.deepEqual([i.launcher, i.name, i.mcVersion, i.loader, i.loaderVersion, i.playSeconds, i.lastPlayed], ['Modrinth App', 'Mon pack', '1.21.1', 'fabric', '0.16.0', 65, 1780000000000])
+  }
+})

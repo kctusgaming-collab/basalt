@@ -129,6 +129,9 @@ export interface AppState {
   platform: string
 }
 
+/** Instance d'un autre launcher, telle que montrée dans la liste d'import. */
+export interface ForeignInstance { key: string; launcher: string; name: string; mcVersion: string; loader: Loader; lastPlayed?: number; problem?: string }
+
 export interface Api {
   state(): Promise<AppState>
   gameVersions(): Promise<GameVersion[]>
@@ -168,6 +171,11 @@ export interface Api {
   installProject(instanceId: string, projectId: string, kind: ContentKind, versionId?: string): Promise<string[]>
   installModpack(projectId: string, versionId?: string): Promise<Instance>
   importMrpack(): Promise<Instance | null>
+  /** Instances des autres launchers installés sur cet ordinateur. */
+  findForeign(): Promise<ForeignInstance[]>
+  /** Cherche dans un dossier choisi par le joueur. Vide s'il annule. */
+  findForeignIn(): Promise<ForeignInstance[]>
+  importForeign(key: string): Promise<Instance>
   toggleContent(id: string, kind: ContentKind, file: string, enabled: boolean): Promise<void>
   removeContent(id: string, kind: ContentKind, file: string): Promise<void>
   saveSettings(s: Partial<Settings>): Promise<void>

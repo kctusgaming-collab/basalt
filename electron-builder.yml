@@ -15,6 +15,7 @@ mac:
   hardenedRuntime: false
   extendInfo:
     NSMicrophoneUsageDescription: Certains mods de discussion vocale utilisent le micro.
+    NSDocumentsFolderUsageDescription: Basalt y cherche les instances de CurseForge que tu peux importer.
 win:
   target: [{ target: nsis, arch: [x64] }]
 nsis: { oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true }

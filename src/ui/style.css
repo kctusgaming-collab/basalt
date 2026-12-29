@@ -131,3 +131,10 @@ label.line { display: flex; justify-content: space-between; align-items: center;
 .dropzone { position: fixed; inset: 14px; z-index: 5; display: grid; place-content: center; border: 2px dashed var(--accent); border-radius: 14px; background: #0c0f13d9; color: #fff; font-size: 19px; pointer-events: none }
 @keyframes rise { from { opacity: 0; translate: 0 8px } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 0s !important } }
+
+/* Import depuis un autre launcher */
+.foreign { max-height: 340px; overflow-y: auto; margin: 0 -8px 16px; padding: 0 8px }
+.foreign fieldset { border: 0; padding: 0; margin: 0 0 14px } .foreign legend { padding: 0 0 4px; color: var(--soft); font-size: 13px }
+.foreign label.check { gap: 12px; padding: 8px; margin: 0 -8px; border-radius: 7px; cursor: pointer } .foreign label.check:hover { background: var(--panel) }
+.foreign .row-text { min-width: 0 } .foreign label.off { opacity: .55; cursor: default }
+.looking { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 96px; margin-bottom: 16px; color: var(--soft) }
