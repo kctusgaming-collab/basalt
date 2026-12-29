@@ -77,3 +77,13 @@ jobs:
           fi
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Mettre à jour les liens du dossier dist
+        run: |
+          git fetch -q origin main && git checkout -q -B main origin/main
+          node scripts/releases.mjs
+          git add dist/README.md
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Liens de téléchargement à jour"
+          git push -q origin main
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -8,11 +8,13 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Partage :** import et export de modpacks `.mrpack`, copie d'instance, glisser-déposer
 - **Apparence :** thème clair ou sombre, cinq couleurs, icônes personnalisées
 
+**➜ [Télécharger Basalt](dist/README.md)**
+
 Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.
 
 ## Installer sur Mac (macOS 13 ou plus)
 
-1. Dans l'onglet **Releases** du dépôt, prends le `.dmg`. Il convient aux puces Apple et aux processeurs Intel.
+1. Dans le dossier [dist](dist/README.md), prends le `.dmg`. Il convient aux puces Apple et aux processeurs Intel.
 2. Ouvre-le, puis glisse **Basalt** dans **Applications**.
 3. L'application n'est pas validée par Apple (il faut un compte développeur payant), donc macOS la bloque au premier lancement. Ouvre **Réglages Système > Confidentialité et sécurité** et clique sur **Ouvrir quand même**, ou lance :
 
@@ -32,7 +34,7 @@ softwareupdate --install-rosetta
 
 ## Installer sur Windows
 
-Prends le `.exe` dans **Releases**. Si SmartScreen s'affiche, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+Prends l'installateur dans le dossier [dist](dist/README.md). Si SmartScreen s'affiche, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
 
 ## Jouer sans connexion Microsoft dans Basalt
 
