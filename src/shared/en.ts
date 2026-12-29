@@ -463,6 +463,7 @@ export const en: Record<string, string> = {
   "Choisis au moins une version à partager": "Choose at least one version to share",
   "Ce projet vient d'une version plus récente de Basalt. Mets Basalt à jour.": "This project comes from a newer version of Basalt. Update Basalt.",
   "{} n'est pas un projet Basalt": "{} is not a Basalt project",
+  "Dans Orgues, une notification ne fait plus bouger les hexagones. Les téléchargements et leurs erreurs s'affichent en entier dans toutes les interfaces.": "In Orgues, a notification no longer moves the hexagons. Downloads and their errors now show in full in every interface.",
   "Aucune capture": "No screenshots",
   "Appuie sur F2 en jeu (Fn + F2 sur certains Mac). Tes images arriveront ici.": "Press F2 in game (Fn + F2 on some Macs). Your pictures will show up here.",
   "Copier l'image": "Copy image",

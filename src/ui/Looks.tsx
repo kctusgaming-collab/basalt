@@ -104,15 +104,18 @@ export function Orgues(p: HomeProps) {
   const box = useRef<HTMLDivElement>(null)
   const [editing, setEditing] = useState('')
   const edited = state.instances.find(x => x.id === editing)
-  const [size, setSize] = useState({ w: 800, h: 760 })
+  const [size, setSize] = useState({ w: 800, h: 760, notice: 0 })
   useEffect(() => {
-    const seen = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
-    seen.observe(box.current!)
+    // Taille de la zone elle-même : ni la barre de défilement ni une notification ne doivent déplacer les hexagones.
+    const el = box.current!, news = document.querySelector<HTMLElement>('.news')
+    const seen = new ResizeObserver(() => setSize({ w: el.offsetWidth - 12, h: el.offsetHeight, notice: news?.offsetHeight ?? 0 }))
+    seen.observe(el)
+    if (news) seen.observe(news)
     return () => seen.disconnect()
   }, [])
   const list = byFavorite(state.instances), dx = HEX * .75 + GAP, dy = TALL + GAP
   const cols = Math.max(2, Math.floor((size.w - HEX) / dx) + 1), rows = Math.ceil((list.length + 1) / cols), tall = rows * dy + dy / 2
-  const top = Math.max(48, (size.h - tall) / 2), full = Math.max(size.h, top + tall + 24)
+  const top = Math.max(48, (size.h - tall) / 2), full = Math.max(size.h, top + tall + (size.notice ? size.notice + 36 : 24))
   const at = (c: number, r: number) => ({ left: c * dx, top: top + r * dy + (c % 2 ? dy / 2 : 0), width: HEX, height: TALL })
   const spot = (n: number) => at(n % cols, Math.floor(n / cols))
   const ghosts = []

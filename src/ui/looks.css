@@ -7,7 +7,9 @@
 .app[data-managing]:has(.news :is(.update, .task)) .sheet { padding-bottom: 150px }
 .app:not([data-look=classique])[data-page=inner]:has(.news :is(.update, .task)) > main { padding-bottom: 150px }
 .news :is(.update, .task) { background: var(--ground); box-shadow: 0 6px 24px #0006 } .news .update { padding: 14px 12px 8px; border-radius: 11px }
-.app:not([data-look=classique]):has(.news :is(.update, .task)) .toast { right: 306px }
+.app:not([data-look=classique]):has(.news :is(.update, .task)) .toast { right: 306px; max-width: min(440px, 100vw - 546px) }
+[data-look=orgues][data-page=home]:has(.news :is(.update, .task)) > .toast.toast { max-width: min(440px, 100vw - 650px) }
+.news .tasks { max-height: 40vh }
 .app:not([data-look=classique]) > main { min-height: 0 }
 .app[data-page=home]:not([data-look=classique]) > main { padding: 0; background: none; border-radius: 0; overflow: hidden }
 
@@ -86,7 +88,7 @@
 .orgues { display: grid; grid-template-columns: 400px minmax(0, 1fr); height: 100%; color: #fff } .orgues .stage { display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 90px 20px 200px 36px; min-height: 0 }
 .app[data-look=orgues] .orgues h1 { font-size: 38px; line-height: 1.1; padding-bottom: .14em; margin-bottom: -.14em; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden } .orgues .intro { display: grid; gap: 14px } .orgues .intro p { color: #d6f2ee; font-size: 16px } .orgues .actions { flex-wrap: wrap }
 .orgues .stage .actions > button { min-height: 54px } .orgues button.glass { background: none; border: 2px solid #5fa3a6 } .orgues button.glass:hover:not(:disabled) { background: #17606b }
-.comb { overflow: hidden auto; min-width: 0; scrollbar-color: #2f7882 transparent } [data-look=orgues] .news :is(.update, .task) { background: var(--raised) } .app:has(.news :is(.update, .task)) .comb { padding-bottom: 200px }
+.comb { overflow: hidden auto; min-width: 0; scrollbar-color: #2f7882 transparent } [data-look=orgues] .news :is(.update, .task) { background: var(--raised) }
 .cells { position: relative; overflow: hidden }
 .hex { --edge: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); position: absolute; padding: 0; border-radius: 0; clip-path: var(--edge); background: #0a3239; color: #fff } .hex.ghost, .hex.ghost:hover { background: #11505a }
 .hex .face { position: absolute; inset: 0; clip-path: var(--edge); overflow: hidden } .hex .face::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#04181c00 40%, #04181ce0 80%) } .hex .face .emblem { position: absolute; left: calc(50% - 22px); top: 26px }
@@ -121,3 +123,8 @@ dialog:has(.hex-editor) { width: 560px } .hex-editor { display: grid; gap: 18px 
 .hex-borders input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer } .hex-borders :is([aria-pressed=true], [data-on], label:focus-within) { outline: 3px solid var(--text); outline-offset: 2px }
 .hex-editor .actions button[aria-pressed=true] { background: var(--accent); color: var(--ink) }
 dialog .actions.end { align-items: center } .actions.end .note { margin: 0 }
+
+/* Message et cartes ne se recouvrent jamais, même dans la plus petite fenêtre. */
+[data-look=panorama][data-page=home]:not([data-managing]):has(.news :is(.update, .task)) > .toast.toast { right: 312px; translate: none }
+[data-look=panorama][data-page=home]:not([data-managing]) > .news .tasks { max-height: calc(100vh - 478px) }
+[data-look=atelier][data-page=home]:has(.news :is(.update, .task)) > .toast.toast { right: 20px; max-width: 300px }
