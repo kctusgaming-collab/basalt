@@ -65,8 +65,10 @@ export function App() {
 
   return (
     <div className="app" data-platform={state.platform}>
-      <header className="titlebar"><span>Basalt</span></header>
+      <header className="titlebar">{state.platform !== 'darwin' && <span className="brand">Basalt</span>}</header>
       <aside className="side">
+        {/* Sur Mac, les boutons de la fenêtre occupent le coin : le nom passe dessous, aligné avec le menu. */}
+        {state.platform === 'darwin' && <span className="brand">Basalt</span>}
         <nav>
           {nav('home', fr`Accueil`, <House />)}
           {nav('library', fr`Bibliothèque`, <LayoutGrid />)}
