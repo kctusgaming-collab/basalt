@@ -9,6 +9,7 @@ import { Home, Library } from './Home'
 import { ImportDialog } from './Import'
 import { InstancePage, Memory } from './Instance'
 import { api, on, translated } from './lib'
+import { Logo } from './Logo'
 import { Atelier, LookPicker, Orgues, Panorama } from './Looks'
 import { NewsScreen, unread } from './News'
 import { ProjectsPage } from './Projects'
@@ -84,7 +85,7 @@ export function App() {
     <button className="nav" aria-current={view.page === page || (page === 'home' && look === 'atelier' && (view.page === 'library' || view.page === 'instance')) ? 'page' : undefined} title={look === 'atelier' ? label : undefined} onClick={() => setView({ page })}>{icon}<span className="clip">{label}</span></button>
 
   const small = look === 'atelier'
-  const brand = <strong className="brand" aria-label="Basalt">{small ? 'B' : 'Basalt'}</strong>
+  const brand = <strong className="brand" aria-label="Basalt"><Logo size={small ? 34 : 24} />{!small && 'Basalt'}</strong>
   const pages = <nav>
     {nav('home', small ? fr`Instances` : fr`Accueil`, small ? <LayoutGrid /> : <House />)}
     {!small && nav('library', fr`Bibliothèque`, <LayoutGrid />)}
@@ -108,7 +109,7 @@ export function App() {
   return (
     <div className="app" data-look={look} data-page={onHome ? 'home' : 'inner'} data-managing={managing ? true : undefined} data-platform={state.platform} data-fullscreen={state.fullscreen}>
       {look === 'panorama' && <div className="scenery" data-dim={!onHome || !!managing || undefined}><Landscape key={picked?.id} wide seed={picked?.id ?? 'basalte'} /></div>}
-      <header className="titlebar">{classic ? <span>Basalt</span> : look === 'panorama' && <>{brand}{pages}{bottom}</>}</header>
+      <header className="titlebar">{classic ? <span className="brand"><Logo size={20} />Basalt</span> : look === 'panorama' && <>{brand}{pages}{bottom}</>}</header>
       {look !== 'panorama' && <aside className="side">
         {classic ? pages : <>{brand}{pages}{bottom}</>}
         {classic && <><div className="side-list">

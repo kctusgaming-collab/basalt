@@ -366,6 +366,8 @@ export const en: Record<string, string> = {
   "Des colonnes de basalte": "Basalt columns",
   "Chacune arrive avec son thème et sa couleur, que tu peux changer ensuite.": "Each one comes with its theme and color, which you can change afterwards.",
   "Ton compte Minecraft est connecté à Basalt.": "Your Minecraft account is connected to Basalt.",
+  "Un nouveau logo": "A new logo",
+  "Le soleil se lève derrière les colonnes de basalte. Tu le retrouves dans l'icône de l'application et en haut de la fenêtre.": "The sun rises behind the basalt columns. You'll find it in the app icon and at the top of the window.",
   "Gérer sans quitter Panorama": "Manage without leaving Panorama",
   "Dans l'interface Panorama, fais défiler vers le bas : les mods, les mondes, les captures et les réglages de l'instance sont sous le décor.": "In the Panorama interface, scroll down: the instance's mods, worlds, screenshots and settings are below the scenery.",
   "De grands décors": "Big sceneries",

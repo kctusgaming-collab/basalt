@@ -1,7 +1,7 @@
 /* Trois interfaces au choix. La classique reste dans style.css. */
 .app:not([data-look=classique]) { position: relative; overflow: hidden }
 .app:not([data-look=classique]) .titlebar :is(button, a) { -webkit-app-region: no-drag }
-.brand { font-stretch: 125%; font-weight: 800; font-size: 20px }
+.brand { display: flex; align-items: center; gap: 9px; font-stretch: 125%; font-weight: 800; font-size: 20px } .logo { flex: none } [data-look=classique] .brand { font-size: inherit; font-weight: 750; gap: 8px }
 .corner { display: flex; gap: 4px }
 .news { position: fixed; right: 20px; bottom: 20px; z-index: 5; width: 270px; display: grid; gap: 8px } .news:not(:has(.update, .task)) { display: none }
 .app[data-managing]:has(.news :is(.update, .task)) .sheet { padding-bottom: 150px }

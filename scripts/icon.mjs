@@ -1,15 +1,22 @@
-// Dessine build/icon.png (1024 px). À relancer seulement si l'icône change.
+// Dessine build/icon.png (1024 px) et build/icon.ico (Windows, avec convert d'ImageMagick). À relancer seulement si l'icône change.
+// Le logo : le soleil se lève derrière des colonnes de basalte. Sous 48 px, trois colonnes au lieu de cinq, comme dans src/ui/Logo.tsx.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 const { chromium } = createRequire(import.meta.url)('playwright')
-const hex = (x, y, w, d) => `${x - w},${y} ${x - w / 2},${y - d} ${x + w / 2},${y - d} ${x + w},${y} ${x + w / 2},${y + d} ${x - w / 2},${y + d}`
-const col = (x, t, top) => { const w = 150, d = 74, b = 1000; return `
-<polygon points="${x - w},${t} ${x - w / 2},${t + d} ${x - w / 2},${b} ${x - w},${b}" fill="#39414b"/>
-<rect x="${x - w / 2}" y="${t + d}" width="${w}" height="${b}" fill="#535e6a"/>
-<polygon points="${x + w / 2},${t + d} ${x + w},${t} ${x + w},${b} ${x + w / 2},${b}" fill="#2a3038"/>
-<polygon points="${hex(x, t, w, d)}" fill="${top}"/>` }
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><clipPath id="c"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath></defs>
-<g clip-path="url(#c)"><rect width="1024" height="1024" fill="#171b20"/>${col(512, 330, '#f0cd45')}${col(287, 520, '#8b97a4')}${col(737, 590, '#8b97a4')}${col(512, 720, '#aab4bf')}</g></svg>`
-const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1024, height: 1024 } })
-await p.setContent(`<body style="margin:0">${svg}`)
-await p.screenshot({ path: 'build/icon.png', omitBackground: true })
-await b.close()
+const face = (fill, ...p) => `<polygon points="${p.map(q => q.join()).join(' ')}" fill="${fill}"/>`
+const column = ([x, t, w, d]) => face('#4a3657', [x - w, t], [x, t], [x, 112], [x - w, 112]) + face('#352744', [x, t], [x + w, t], [x + w, 112], [x, 112]) + face('#64476b', [x - w / 2, t], [x + w / 2, t], [x + w / 2, 112], [x - w / 2, 112])
+  + face('#ff9d7a', [x - w, t], [x - w / 2, t - d], [x + w / 2, t - d], [x + w, t], [x + w / 2, t + d], [x - w / 2, t + d])
+const full = [[10, 60], [90, 50], [30, 50], [70, 66], [50, 72]].map(([x, t]) => [x, t, 13.4, 5.2]), small = [[14, 58], [86, 50], [50, 74]].map(([x, t]) => [x, t, 24, 9])
+/** margin : bord vide autour de l'icône, en centièmes, comme le veut macOS. */
+const svg = (size, margin, columns, r) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="${-margin} ${-margin} ${100 + 2 * margin} ${100 + 2 * margin}" style="display:block"><defs><clipPath id="c"><rect width="100" height="100" rx="22.5"/></clipPath><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5a3f86"/><stop offset=".62" stop-color="#f58a78"/></linearGradient></defs>
+<g clip-path="url(#c)"><rect width="100" height="100" fill="url(#g)"/><circle cx="50" cy="${columns === small ? 38 : 43}" r="${r}" fill="#ffe0a3"/>${columns.map(column).join('')}</g></svg>`
+const br = await chromium.launch(), dir = mkdtempSync(join(tmpdir(), 'icone-'))
+const draw = async (path, size, ...a) => { const p = await br.newPage({ viewport: { width: size, height: size } }); await p.setContent(`<body style="margin:0;background:none">${svg(size, ...a)}`); await p.screenshot({ path, omitBackground: true }); await p.close(); return path }
+await draw('build/icon.png', 1024, 12.14, full, 21)
+const files = []
+for (const s of [256, 128, 64, 48, 32, 24, 16]) files.push(await draw(join(dir, `${s}.png`), s, 2, ...(s < 48 ? [small, 25] : [full, 21])))
+execFileSync('convert', [...files, 'build/icon.ico'])
+await br.close()
