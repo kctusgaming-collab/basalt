@@ -5,7 +5,8 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { join } from 'node:path'
-import { addToOfficial, auth, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, officialRuns, refused, findUpdate, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { fr, lang, setLang } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
 import type { Api, AppState, Diagnosis, Events, ForeignInstance, Settings, Task } from '../shared/types'
@@ -28,7 +29,7 @@ const curseFile = join(root, 'curseforge.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
-let settings: Settings = { theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, zoom: 1, defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
+let settings: Settings = { theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, backupOnUpdate: true, language: 'system', zoom: 1, defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
 let account: auth.Account | null = null
 let win: BrowserWindow | null = null
 let quitting = false
@@ -39,6 +40,8 @@ const running = new Map<string, ChildProcess | null>()
 const logs = new Map<string, string[]>()
 const crashes = new Map<string, Diagnosis>()
 let update: AppUpdate | null = null
+/** Dernières erreurs montrées au joueur, pour le rapport de problème. */
+const errors: string[] = []
 const stopped = new Set<string>()
 const tasks = new Map<string, Task>()
 
@@ -75,6 +78,8 @@ const cleanSettings = (s: Partial<Settings>): Settings => ({
   hideOnLaunch: s.hideOnLaunch === true,
   openLogs: s.openLogs === true,
   copyOptions: s.copyOptions === true,
+  backupOnUpdate: s.backupOnUpdate !== false,
+  language: s.language === 'fr' || s.language === 'en' ? s.language : 'system',
   zoom: [0.9, 1, 1.1, 1.25].find(z => z === s.zoom) ?? 1,
 })
 const colors = () => nativeTheme.shouldUseDarkColors ? { color: '#14171b', symbolColor: '#a9b1ba' } : { color: '#e7eaed', symbolColor: '#4c5661' }
@@ -122,7 +127,7 @@ async function followOfficial() {
     const report = await crashReport(dir, since), last = runs.at(-1)
     if (last) {
       const f = followed.get(inst.id), more = f?.key === last.key
-      addLog(inst.id, more ? last.lines.slice(f.lines) : ['——— Partie dans le launcher officiel ———', ...last.lines])
+      addLog(inst.id, more ? last.lines.slice(f.lines) : [fr`——— Partie dans le launcher officiel ———`, ...last.lines])
       followed.set(inst.id, { key: last.key, lines: last.lines.length })
     }
     if (report) crashes.set(inst.id, await diagnose(instances, inst, [...(last?.lines ?? logs.get(inst.id) ?? []), ...report.lines]))
@@ -179,6 +184,8 @@ const api: Api = {
       if (p.autoBackup !== undefined) i.autoBackup = p.autoBackup === true
       if (p.server !== undefined) i.server = String(p.server).trim() || undefined
       if (p.loaderVersion && i.loader !== 'vanilla') i.loaderVersion = String(p.loaderVersion)
+      if (p.favorite !== undefined) i.favorite = p.favorite === true || undefined
+      if (p.group !== undefined) i.group = String(p.group).trim().slice(0, 40) || undefined
       if (typeof p.jvmArgs === 'string') i.jvmArgs = p.jvmArgs
     })
     push()
@@ -188,8 +195,8 @@ const api: Api = {
     idle(id)
     const inst = await instances.get(id)
     const r = await dialog.showMessageBox(win!, {
-      type: 'warning', buttons: ['Annuler', "Supprimer l'instance"], defaultId: 0, cancelId: 0,
-      message: `Supprimer « ${inst.name} » ?`, detail: 'Ses mondes, ses mods et ses réglages seront effacés définitivement.',
+      type: 'warning', buttons: [fr`Garder`, fr`Supprimer l'instance`], defaultId: 0, cancelId: 0,
+      message: fr`Supprimer « ${inst.name} » ?`, detail: fr`Ses mondes, ses mods et ses réglages seront effacés définitivement.`,
     })
     if (r.response !== 1) return false
     await instances.remove(id)
@@ -234,7 +241,7 @@ const api: Api = {
   },
   async exportPack(id) {
     const inst = await instances.get(id)
-    const r = await dialog.showSaveDialog(win!, { defaultPath: `${inst.name.replace(/[\\/:*?"<>|]/g, '-')}.mrpack`, filters: [{ name: 'Modpack Modrinth', extensions: ['mrpack'] }] })
+    const r = await dialog.showSaveDialog(win!, { defaultPath: `${inst.name.replace(/[\\/:*?"<>|]/g, '-')}.mrpack`, filters: [{ name: fr`Modpack Modrinth`, extensions: ['mrpack'] }] })
     if (r.canceled || !r.filePath) return null
     await task(`Export de ${inst.name}`, id, async () => modrinth.exportPack(id, r.filePath, inst.loader === 'vanilla' ? undefined : inst.loaderVersion ?? await latestLoader(root, inst.loader, inst.mcVersion)))
     return r.filePath
@@ -261,11 +268,55 @@ const api: Api = {
   },
   async checkUpdates(id) {
     const [a, b] = await Promise.all([modrinth.checkUpdates(id), curse.checkUpdates(id)])
-    return [...a, ...b.filter(u => !a.some(x => x.kind === u.kind && x.file === u.file))]
+    // Les mods d'un modpack changent avec lui : un par un, ils pourraient ne plus aller ensemble.
+    const { pack } = await instances.get(id), own = pack ? (await packFiles(instances, id)).files : {}
+    return [...a, ...b.filter(u => !a.some(x => x.kind === u.kind && x.file === u.file))].filter(u => !(`${FOLDERS[u.kind]}/${u.file}` in own))
+  },
+  async packUpdate(id) {
+    const { pack } = await instances.get(id)
+    if (!pack) return null
+    const list = await (isCurse(pack.projectId) ? curse : modrinth).versions(pack.projectId, 'modpack'), now = list.find(v => v.id === pack.versionId)
+    const to = list.find(v => v.type === 'release' || (now && now.type !== 'release'))
+    return to && to.id !== pack.versionId && to.date > (now?.date ?? '') ? to : null
+  },
+  async updatePack(id, versionId) {
+    idle(id)
+    const inst = await instances.get(id), { pack } = inst
+    if (!pack) throw new Error("Cette instance ne vient pas d'un modpack")
+    await task(`Mise à jour de ${pack.title}`, id, step => lock(`install:${id}`, async () => {
+      // La nouvelle version s'installe à part : tant qu'elle n'est pas complète, rien ne change.
+      const side = join(root, 'tmp', randomUUID()), fresh = new Instances(side), m = new Modrinth(root, fresh)
+      try {
+        const next = await (isCurse(pack.projectId) ? new CurseForge(root, fresh, m, () => curseKey || CURSEFORGE_KEY) : m).installPack(pack.projectId, inst.memoryMb, step, String(versionId))
+        idle(id)
+        await saves.autoBackup(id, step('Sauvegarde des mondes'))
+        step('Mise en place')(0, 1)
+        await applyPack(instances, id, fresh, next.id)
+      } finally { await rm(side, { recursive: true, force: true, maxRetries: 3 }) }
+    }))
+  },
+  async detachPack(id) { await instances.update(id, i => { i.pack = undefined }); push() },
+  storage: () => storage(root, instances),
+  async clean() {
+    if (running.size) throw new Error("Ferme d'abord le jeu")
+    if ([...tasks.values()].some(t => t.status === 'running')) throw new Error('Attends la fin des téléchargements en cours')
+    return task('Nettoyage', undefined, () => clean(root, instances))
+  },
+  async report(id) {
+    const all = await instances.list(), inst = id ? await instances.get(id) : undefined
+    const read = (p: string) => readFile(p, 'utf8').then(s => s.trim(), () => '')
+    const part = (title: string, text: string) => text ? `\n## ${title}\n\n\`\`\`\n${text}\n\`\`\`\n` : ''
+    const text = `- Basalt ${app.getVersion()}, ${process.platform} ${process.arch}, ${release()}, ${Math.round(totalMemoryMb / 1024)} Go\n- Instances : ${all.length}\n`
+      + (inst ? `- Minecraft ${inst.mcVersion}, ${inst.loader} ${inst.loaderVersion ?? ''}, ${inst.memoryMb} Mo\n${inst.pack ? `- Modpack ${inst.pack.title} ${inst.pack.versionName}\n` : ''}` : '')
+      + part('Démarrage', await read(startLog))
+      + part('Erreurs', errors.join('\n'))
+      + (inst ? part('Contenu', inst.content.map(c => `${c.enabled ? '+' : '-'} ${c.file}`).join('\n')) + part('Plantage', crashes.has(inst.id) ? [crashes.get(inst.id)!.title, ...crashes.get(inst.id)!.details].join('\n') : '') + part('Journal', (logs.get(inst.id) ?? []).slice(-300).join('\n')) : '')
+    return redact(text, account ? [account.name, account.uuid] : [])
   },
   async applyUpdates(id, updates) {
     idle(id)
     await task('Mise à jour du contenu', id, step => lock(`install:${id}`, async () => {
+      if (settings.backupOnUpdate) await saves.autoBackup(id, step('Sauvegarde des mondes'))
       const plans = await Promise.all([modrinth.plan(updates.filter(u => !isCurse(u.versionId))), curse.plan(updates.filter(u => isCurse(u.versionId)))])
       await modrinth.applyUpdates(id, plans.flat(), step('Téléchargement'))
     }))
@@ -312,7 +363,7 @@ const api: Api = {
       running.set(id, child)
       child.once('close', async code => {
         running.delete(id)
-        addLog(id, [`Jeu fermé (code ${code ?? 'arrêt forcé'})`])
+        addLog(id, [fr`Jeu fermé (code ${code ?? fr`arrêt forcé`})`])
         if (code && !stopped.has(id)) await instances.get(id).then(i => diagnose(instances, i, logs.get(id) ?? [])).then(d => crashes.set(id, d), e => note(`plantage non analysé : ${e}`))
         await skipRuns(id).catch(() => {})
         if (hiddenByGame && !running.size) { hiddenByGame = false; win?.show() }
@@ -347,7 +398,7 @@ const api: Api = {
   },
   installModpack: (projectId, versionId) => task('Installation du modpack', undefined, step => (isCurse(projectId) ? curse : modrinth).installPack(projectId, settings.defaultMemoryMb, step, versionId)),
   async importMrpack() {
-    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Modpack Modrinth ou CurseForge', extensions: ['mrpack', 'zip'] }] })
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: fr`Modpack Modrinth ou CurseForge`, extensions: ['mrpack', 'zip'] }] })
     if (r.canceled) return null
     return importPack(r.filePaths[0])
   },
@@ -373,9 +424,12 @@ const api: Api = {
   async toggleContent(id, kind, file, enabled) { idle(id); await instances.toggle(id, kind, file, enabled); push() },
   async removeContent(id, kind, file) { idle(id); await instances.removeContent(id, kind, file); push() },
   async saveSettings(s) {
+    const before = lang
     settings = cleanSettings({ ...settings, ...s })
     applyTheme()
+    applyLang()
     await writeJson(settingsFile, settings)
+    if (lang !== before) load()
     push()
   },
   async login() {
@@ -398,6 +452,10 @@ const api: Api = {
   async dismissTask(id) { tasks.delete(id); push() },
 }
 
+/** L'interface lit sa langue dans son adresse. */
+const load = () => { void win?.loadFile(join(__dirname, '../ui/index.html'), { query: { lang } }) }
+const applyLang = () => setLang(settings.language === 'system' ? app.getLocale() : settings.language)
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1240, height: 800, minWidth: 940, minHeight: 620, show: false, backgroundColor: colors().color, title: 'Basalt',
@@ -419,7 +477,7 @@ function createWindow() {
   win.webContents.on('will-navigate', e => e.preventDefault())
   // Tant qu'un jeu tourne, on se cache au lieu de quitter pour ne pas perdre son suivi.
   win.on('close', e => { if (running.size && !quitting) { e.preventDefault(); win!.hide() } })
-  void win.loadFile(join(__dirname, '../ui/index.html'))
+  load()
 }
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'basalt', privileges: { standard: true, secure: true } }])
@@ -438,7 +496,7 @@ if (!first) { note('Basalt est déjà ouvert : cette copie se ferme'); app.quit(
 else {
   try { mkdirSync(app.getPath('userData'), { recursive: true }); writeFileSync(startLog, '') } catch { /* sans journal */ }
   note(`Basalt ${app.getVersion()} ${process.platform} ${process.arch}${app.runningUnderARM64Translation ? ' (Rosetta)' : ''}, système ${release()}`)
-  process.on('uncaughtException', e => { note(`erreur : ${e.stack ?? e}`); dialog.showErrorBox('Basalt a rencontré une erreur', String(e.message ?? e)) })
+  process.on('uncaughtException', e => { note(`erreur : ${e.stack ?? e}`); dialog.showErrorBox(fr`Basalt a rencontré une erreur`, String(e.message ?? e)) })
   process.on('unhandledRejection', e => note(`erreur : ${(e as Error)?.stack ?? e}`))
   app.on('child-process-gone', (_e, d) => note(`processus ${d.type} arrêté : ${d.reason} ${d.exitCode}`))
   app.on('second-instance', () => { win?.show(); win?.focus() })
@@ -456,11 +514,12 @@ else {
     try { curseKey = safeStorage.decryptString(await readFile(curseFile)) } catch { /* pas de clé */ }
     protocol.handle('basalt', r => localImage(r.url))
     applyTheme()
+    applyLang()
     nativeTheme.on('updated', () => { if (settings.theme === 'system') applyTheme() })
     ipcMain.handle('api', async (e, method: keyof Api, args: unknown[]) => {
       if (e.sender !== win?.webContents || !Object.hasOwn(api, method)) return { error: 'Appel refusé' }
       try { return { value: await (api[method] as (...a: unknown[]) => unknown)(...args) } }
-      catch (err) { console.error(method, err); return { error: (err as Error).message } }
+      catch (err) { console.error(method, err); errors.push(`${new Date().toISOString()} ${method} : ${(err as Error).message}${(err as Error).cause ? ` (${((err as Error).cause as Error).message})` : ''}`); errors.splice(0, errors.length - 50); return { error: (err as Error).message } }
     })
     note('réglages lus')
     createWindow()

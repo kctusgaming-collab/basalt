@@ -2,8 +2,10 @@ import { randomBytes } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Change, ContentItem, ContentKind, Instance, Loader } from '../shared/types'
+import { fr } from '../shared/i18n'
 import { compareVersions } from './mojang'
 import { exists, lock, writeJson } from './net'
+import { rollback } from './packs'
 import { safeJoin } from './zip'
 
 export const FOLDERS: Record<ContentKind, string> = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' }
@@ -81,7 +83,7 @@ export class Instances {
 
   async duplicate(id: string): Promise<Instance> {
     const { name, mcVersion, loader, loaderVersion, memoryMb } = await this.get(id)
-    const copy = await this.create({ name: `${name.slice(0, 50)} (copie)`, mcVersion, loader, loaderVersion, memoryMb })
+    const copy = await this.create({ name: fr`${name.slice(0, 50)} (copie)`, mcVersion, loader, loaderVersion, memoryMb })
     try {
       await cp(this.path(id), this.path(copy.id), { recursive: true, filter: p => ![this.file(id), join(this.path(id), 'backups'), join(this.path(id), 'history')].includes(p) })
       const source = JSON.parse(await readFile(this.file(id), 'utf8')) as Instance
@@ -122,10 +124,15 @@ export class Instances {
       change.items.push({ old: { ...old }, file: item.file })
       Object.assign(old, item, { enabled: old.enabled })
     }
-    const all = [change, ...inst.history ?? []]
-    for (const h of all.slice(HISTORY)) await rm(join(this.path(id), 'history', h.id), { recursive: true, force: true })
-    inst.history = all.slice(0, HISTORY)
+    await this.pushHistory(inst, change)
   })
+
+  /** Ajoute une étape à annuler, et oublie la plus ancienne. */
+  async pushHistory(inst: Instance, change: Change) {
+    const all = [change, ...inst.history ?? []]
+    for (const h of all.slice(HISTORY)) await rm(join(this.path(inst.id), 'history', h.id), { recursive: true, force: true })
+    inst.history = all.slice(0, HISTORY)
+  }
 
   /** Remet les fichiers d'avant la dernière mise à jour, avec leur état activé ou non. */
   async undo(id: string): Promise<string[]> {
@@ -134,6 +141,7 @@ export class Instances {
       const change = inst.history?.[0]
       if (!change) throw new Error('Aucune mise à jour à annuler')
       const keep = join(this.path(id), 'history', change.id)
+      if (change.pack) { await rollback(this, inst, change); titles.push(`${change.pack.title} ${inst.pack?.versionName ?? ''}`.trim()) }
       for (const [i, { old, file }] of change.items.entries()) {
         const now = inst.content.find(c => c.kind === old.kind && c.file === file)
         // Supprimé depuis par le joueur : on ne le fait pas revenir.

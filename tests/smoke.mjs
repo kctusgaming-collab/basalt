@@ -16,6 +16,8 @@ const app = await _electron.launch({
   env: { ...process.env, BASALT_DATA: data },
 })
 const w = await app.firstWindow()
+// Les boutons sont cherchés par leur nom français, quelle que soit la langue de la machine.
+await w.evaluate(() => window.basalt.saveSettings({ language: 'fr' })).catch(() => {})
 const cases = [['Fabric', '1.21.11'], ['NeoForge', '1.21.1'], ['Forge', '1.20.1'], ['Quilt', '1.21.1'], ...(process.platform === 'linux' ? [] : [['NeoForge', '26.4.1'], ['Forge', '26.4.1']])]
 const atlas = /Created: \d+x\d+x\d+ .*atlas/
 const failed = []

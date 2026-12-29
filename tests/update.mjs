@@ -50,6 +50,8 @@ await new Promise(r => server.listen(0, '127.0.0.1', r))
 const app = await _electron.launch({ executablePath: exe, env: { ...process.env, BASALT_UPDATES: `http://127.0.0.1:${server.address().port}/` } })
 const log = join(await app.evaluate(({ app }) => app.getPath('userData')), 'demarrage.log'), first = app.process().pid
 const w = await app.firstWindow()
+// Les boutons sont cherchés par leur nom français, quelle que soit la langue de la machine.
+await w.evaluate(() => window.basalt.saveSettings({ language: 'fr' })).catch(() => {})
 await w.getByText('Basalt 99.0.0 est disponible').waitFor()
 await w.screenshot({ path: 'smoke/mise-a-jour.png' })
 const closed = new Promise(r => app.process().once('exit', r)), before = Date.now()

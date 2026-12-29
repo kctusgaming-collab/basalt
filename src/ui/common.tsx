@@ -1,5 +1,6 @@
 import { LoaderCircle, Play, Square, X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
+import { fr } from '../shared/i18n'
 import type { AppState, ContentKind, Instance, Loader, ProjectKind } from '../shared/types'
 import { api } from './lib'
 
@@ -8,18 +9,20 @@ export type View =
   | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string }
   | { page: 'instance'; id: string; tab?: Tab }
 export type Tab = 'content' | 'worlds' | 'shots' | 'logs' | 'settings'
+/** Les favorites d'abord ; sinon l'ordre reste celui de la dernière partie. */
+export const byFavorite = (l: Instance[]) => [...l].sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite))
 export type Run = (fn: () => Promise<unknown>) => Promise<boolean>
-export interface Shared { state: AppState; go: (v: View) => void; run: Run; play: (i: Instance, world?: string) => void; say: (text: string) => void }
+export interface Shared { state: AppState; go: (v: View) => void; run: Run; play: (i: Instance, world?: string) => void; say: (text: string) => void; report: (id?: string) => void }
 
-export const KIND_ONE: Record<ContentKind, string> = { mod: 'Mod', resourcepack: 'Pack de textures', shader: 'Shader' }
-export const LOADERS: [Loader, string][] = [['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['forge', 'Forge'], ['quilt', 'Quilt'], ['vanilla', 'Sans mods']]
+export const KIND_ONE: Record<ContentKind, string> = { mod: fr`Mod`, resourcepack: fr`Pack de textures`, shader: fr`Shader` }
+export const LOADERS: [Loader, string][] = [['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['forge', 'Forge'], ['quilt', 'Quilt'], ['vanilla', fr`Sans mods`]]
 export const loaderName = (i: { loader: string }) => LOADERS.find(([l]) => l === i.loader)?.[1] ?? i.loader
 
 export function Dialog({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
   return <dialog ref={ref} onClose={close} aria-label={title}>
-    <div className="dialog-head"><h2>{title}</h2><button className="icon" aria-label="Fermer" onClick={() => ref.current?.close()}><X /></button></div>
+    <div className="dialog-head"><h2>{title}</h2><button className="icon" aria-label={fr`Fermer`} onClick={() => ref.current?.close()}><X /></button></div>
     {children}
   </dialog>
 }
@@ -27,9 +30,9 @@ export function Dialog({ title, close, children }: { title: string; close: () =>
 export function PlayButton({ inst, state, play, run, small }: { inst: Instance; small?: boolean } & Shared) {
   const live = state.running.includes(inst.id)
   const preparing = live && state.tasks.some(t => t.instanceId === inst.id && t.status === 'running')
-  const [label, icon, act] = preparing ? ['Préparation…', <LoaderCircle className="spin" />, undefined] as const
-    : live ? ['Arrêter', <Square />, () => run(() => api.stop(inst.id))] as const
-    : ['Jouer', <Play />, () => play(inst)] as const
+  const [label, icon, act] = preparing ? [fr`Préparation…`, <LoaderCircle className="spin" />, undefined] as const
+    : live ? [fr`Arrêter`, <Square />, () => run(() => api.stop(inst.id))] as const
+    : [fr`Jouer`, <Play />, () => play(inst)] as const
   return <button className={`play${live ? ' stop' : ''}${small ? ' small' : ''}`} disabled={!act} onClick={act}
     aria-label={small ? `${label} : ${inst.name}` : undefined} title={small ? label : undefined}>{icon}{!small && label}</button>
 }

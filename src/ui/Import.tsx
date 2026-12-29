@@ -1,5 +1,6 @@
 import { FolderOpen, LoaderCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { fr, tr } from '../shared/i18n'
 import type { ForeignInstance } from '../shared/types'
 import { Dialog, loaderName, type Shared } from './common'
 import { ago, api } from './lib'
@@ -29,21 +30,21 @@ export function ImportDialog({ go, run, say, close }: Shared & { close: () => vo
       for (const i of chosen) try { last = await api.importForeign(i.key); count++ } catch (e) { failed = new Error(`${i.name} : ${(e as Error).message}`) }
       if (last) go(count === 1 ? { page: 'instance', id: last.id } : { page: 'library' })
       if (failed) throw failed
-      say(count === 1 ? `${last!.name} est importée` : `${count} instances importées`)
+      say(count === 1 ? fr`${last!.name} est importée` : fr`${count} instances importées`)
     })
   }
   const launchers = [...new Set(list?.map(i => i.launcher))]
-  return <Dialog title="Importer depuis un autre launcher" close={close}>
-    <p>Basalt copie les mods, les mondes et les réglages. Tes instances d'origine ne changent pas.</p>
-    {list === null ? <div className="looking"><LoaderCircle className="spin" />Recherche des launchers…</div>
-      : list.length ? <div className="foreign">{launchers.map(l => <fieldset key={l}><legend>{l}</legend>
+  return <Dialog title={fr`Importer depuis un autre launcher`} close={close}>
+    <p>{fr`Basalt copie les mods, les mondes et les réglages. Tes instances d'origine ne changent pas.`}</p>
+    {list === null ? <div className="looking"><LoaderCircle className="spin" />{fr`Recherche des launchers…`}</div>
+      : list.length ? <div className="foreign">{launchers.map(l => <fieldset key={l}><legend>{tr(l)}</legend>
         {list.filter(i => i.launcher === l).map(i => <label key={i.key} className={i.problem ? 'check off' : 'check'}>
           <input type="checkbox" disabled={!!i.problem} checked={picked.has(i.key)} onChange={() => toggle(i.key)} />
-          <span className="row-text"><strong className="clip">{i.name}</strong><small className="clip">{i.problem ?? `${i.mcVersion} · ${loaderName(i)}${i.lastPlayed ? ` · joué ${ago(i.lastPlayed)}` : ''}`}</small></span>
+          <span className="row-text"><strong className="clip">{i.name}</strong><small className="clip">{(i.problem && tr(i.problem)) ?? `${i.mcVersion} · ${loaderName(i)}${i.lastPlayed ? fr` · joué ${ago(i.lastPlayed)}` : ''}`}</small></span>
         </label>)}</fieldset>)}</div>
-      : <div className="looking">Aucune instance trouvée aux emplacements habituels.</div>}
+      : <div className="looking">{fr`Aucune instance trouvée aux emplacements habituels.`}</div>}
     {error && <p className="error" role="alert">{error}</p>}
-    <div className="actions end"><button onClick={browse}><FolderOpen />Choisir un dossier</button>
-      <button className="primary" disabled={!picked.size} onClick={start}>{picked.size > 1 ? `Importer ${picked.size} instances` : 'Importer'}</button></div>
+    <div className="actions end"><button onClick={browse}><FolderOpen />{fr`Choisir un dossier`}</button>
+      <button className="primary" disabled={!picked.size} onClick={start}>{picked.size > 1 ? fr`Importer ${picked.size} instances` : fr`Importer`}</button></div>
   </Dialog>
 }

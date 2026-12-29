@@ -110,8 +110,8 @@ export function explain(lines: string[]): Diagnosis {
     return { title: 'Un argument Java est invalide', details: ["Vide le champ « Arguments Java » dans les réglages de l'instance."] }
   }
   const mixin = /from mod ([\w-]+)/.exec(lines.find(l => /Mixin.*(failed|error)/i.test(l)) ?? '')?.[1]
-  if (mixin) return { title: `Le mod « ${mixin} » semble en cause`, details: ['Désactive-le ou mets-le à jour, puis relance.'] }
-  return { title: "Le jeu s'est fermé à cause d'une erreur", details: ['Le journal contient le détail.'] }
+  if (mixin) return { vague: true, title: `Le mod « ${mixin} » semble en cause`, details: ['Désactive-le ou mets-le à jour, puis relance.'] }
+  return { vague: true, title: "Le jeu s'est fermé à cause d'une erreur", details: ['Le journal contient le détail.'] }
 }
 
 /** Transforme la sortie XML de log4j en lignes lisibles. */

@@ -17,7 +17,14 @@ export interface ContentItem {
   curse?: number
 }
 /** Mise à jour de contenu que l'on peut annuler. Les anciens fichiers restent dans le dossier « history ». */
-export interface Change { id: string; at: number; items: { old: ContentItem; file: string }[] }
+export interface Change { id: string; at: number; items: { old: ContentItem; file: string }[]
+  /** Présent si c'est un modpack entier qui a changé de version. */
+  pack?: { title: string; before: Partial<Instance>; added: string[]; removed: string[] }
+}
+/** Modpack d'où vient une instance. */
+export interface PackMeta { projectId: string; versionId: string; versionName: string; title: string }
+/** Place prise sur le disque, en octets. */
+export interface Storage { instances: { id: string; name: string; size: number }[]; shared: number; unused: number }
 /** Fichier que son auteur ne laisse télécharger que sur le site de CurseForge. */
 export interface Missing { kind: ContentKind; file: string; title: string; url: string }
 
@@ -44,6 +51,9 @@ export interface Instance {
   /** Sauvegarde les mondes modifiés avant chaque partie. */
   autoBackup?: boolean
   history?: Change[]
+  pack?: PackMeta
+  favorite?: boolean
+  group?: string
   missing?: Missing[]
   /** Parties faites dans le launcher officiel : secondes déjà comptées pour chaque journal. */
   official?: { since: number; seen: Record<string, number> }
@@ -58,6 +68,8 @@ export interface Diagnosis {
   details: string[]
   /** Mods installés qui semblent en cause, à désactiver en un clic. */
   mods?: { file: string; title: string }[]
+  /** La cause n'est pas certaine. */
+  vague?: boolean
 }
 
 export interface GameVersion { id: string; type: string; releaseTime: string }
@@ -127,6 +139,9 @@ export interface Settings {
   openLogs: boolean
   /** Reprend touches, son et langue de Minecraft dans les nouvelles instances. */
   copyOptions: boolean
+  language: 'system' | 'fr' | 'en'
+  /** Sauvegarde les mondes avant de mettre des mods à jour. */
+  backupOnUpdate: boolean
   zoom: number
 }
 export interface AccountInfo { name: string; uuid: string }
@@ -158,7 +173,7 @@ export interface Api {
   gameVersions(): Promise<GameVersion[]>
   createInstance(o: { name: string; mcVersion: string; loader: Loader; loaderVersion?: string }): Promise<Instance>
   loaderVersions(loader: Loader, mcVersion: string): Promise<LoaderVersion[]>
-  updateInstance(id: string, patch: Partial<Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'width' | 'height' | 'fullscreen' | 'server' | 'autoBackup' | 'loaderVersion'>>): Promise<Instance>
+  updateInstance(id: string, patch: Partial<Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'width' | 'height' | 'fullscreen' | 'server' | 'autoBackup' | 'loaderVersion' | 'favorite' | 'group'>>): Promise<Instance>
   deleteInstance(id: string): Promise<boolean>
   openFolder(id: string): Promise<void>
   openDataFolder(): Promise<void>
@@ -182,6 +197,16 @@ export interface Api {
   applyUpdates(id: string, updates: ContentUpdate[]): Promise<void>
   /** Annule la dernière mise à jour de contenu. Renvoie les titres remis en place. */
   undoUpdate(id: string): Promise<string[]>
+  /** Version plus récente du modpack de l'instance, s'il y en a une. */
+  packUpdate(id: string): Promise<ProjectVersion | null>
+  updatePack(id: string, versionId: string): Promise<void>
+  /** L'instance ne suit plus son modpack : ses mods se mettent à jour un par un. */
+  detachPack(id: string): Promise<void>
+  storage(): Promise<Storage>
+  /** Efface les fichiers du jeu devenus inutiles. Renvoie les octets gagnés. */
+  clean(): Promise<number>
+  /** Rapport à joindre à un signalement, sans données personnelles. */
+  report(id?: string): Promise<string>
   ignoreMissing(id: string, file: string): Promise<void>
   /** Vérifie puis enregistre la clé CurseForge. Vide = l'oublier. */
   setCurseforgeKey(key: string): Promise<void>

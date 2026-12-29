@@ -37,6 +37,5 @@ export async function diagnose(instances: Instances, inst: Instance, lines: stri
   if (!found.length) for (const k of classes) { const m = mods.find(m => m.classes.has(k)); if (m) { found.push(m); break } }
   const list = [...new Set(found)].slice(0, 3).map(({ c }) => ({ file: c.file, title: c.title }))
   if (!list.length) return base
-  const vague = base.title === "Le jeu s'est fermé à cause d'une erreur" || base.title.startsWith('Le mod «')
-  return { ...base, ...(vague && { title: `« ${list[0].title} » semble en cause`, details: ['Désactive-le pour vérifier. Le journal contient le détail.'] }), mods: list }
+  return { ...base, ...(base.vague && { title: `« ${list[0].title} » semble en cause`, details: ['Désactive-le pour vérifier. Le journal contient le détail.'] }), mods: list }
 }

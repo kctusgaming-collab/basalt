@@ -1,3 +1,4 @@
+import { fr } from '../shared/i18n'
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -38,7 +39,7 @@ export async function login(clientId: string, open: (url: string) => void, signa
         if (q.get('state') !== state) { res.writeHead(404).end(); return }
         const value = q.get('code')
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' })
-        res.end(value ? page('Compte Microsoft reconnu', 'Tu peux fermer cet onglet et revenir dans Basalt.') : page('Connexion annulée', 'Reviens dans Basalt pour recommencer.'))
+        res.end(value ? page(fr`Compte Microsoft reconnu`, fr`Tu peux fermer cet onglet et revenir dans Basalt.`) : page(fr`Connexion annulée`, fr`Reviens dans Basalt pour recommencer.`))
         if (value) ok(value)
         else ko(new Error(q.get('error') === 'access_denied' ? 'Connexion annulée' : `Microsoft a refusé la connexion (${q.get('error')})`))
       })

@@ -2,10 +2,11 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { cp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ContentItem, ContentKind, ContentUpdate, Instance, Loader, Project, ProjectKind, ProjectVersion, SearchHit, SearchQuery, SearchResult } from '../shared/types'
+import type { ContentItem, ContentKind, ContentUpdate, Instance, Loader, PackMeta, Project, ProjectKind, ProjectVersion, SearchHit, SearchQuery, SearchResult } from '../shared/types'
 import { FOLDERS, type Instances } from './instances'
 import { download, downloadAll, getJson, type Download, type Progress } from './net'
 import { LOADER_NAMES } from './loaders'
+import { recordPack } from './packs'
 import { readZip, safeJoin, writeZip, type ZipEntry } from './zip'
 
 const API = 'https://api.modrinth.com/v2'
@@ -250,13 +251,13 @@ export class Modrinth {
     step('Téléchargement du modpack')(0, 1)
     try {
       await download({ url: file.url, sha512: file.hashes.sha512, size: file.size, path: tmp })
-      return await this.importPack(tmp, memoryMb, step, project.icon_url)
+      return await this.importPack(tmp, memoryMb, step, project.icon_url, { projectId: project.id, versionId: version.id, versionName: version.version_number, title: project.title })
     } finally { await rm(tmp, { force: true }) }
   }
 
   private latestPack = async (p: string) => bestVersion(await getJson<MVersion[]>(`${API}/project/${id(p)}/version?loaders=${id(JSON.stringify(MODDED))}`))
 
-  async importPack(path: string, memoryMb: number, step: (label: string) => Progress, icon?: string): Promise<Instance> {
+  async importPack(path: string, memoryMb: number, step: (label: string) => Progress, icon?: string, pack?: PackMeta): Promise<Instance> {
     let raw: string | undefined
     await readZip(path, n => n === 'modrinth.index.json' ? b => { raw = b.toString('utf8') } : null)
     if (!raw) throw new Error("Ce fichier n'est pas un modpack Modrinth")
@@ -280,13 +281,23 @@ export class Modrinth {
         await readZip(path, n => n.startsWith(prefix) ? safeJoin(gameDir, n.slice(prefix.length)) : null)
       }
       const content = await this.identify(files).catch(() => [])
-      return await this.instances.update(inst.id, i => {
+      // Un fichier .mrpack téléchargé à la main se reconnaît à son empreinte.
+      pack ??= await this.whichPack(path).catch(() => undefined)
+      const done = await this.instances.update(inst.id, i => {
+        i.pack = pack
         for (const c of i.content) Object.assign(c, content.find(k => k.kind === c.kind && k.file === c.file), { enabled: c.enabled })
       })
+      if (pack) await recordPack(this.instances, inst.id)
+      return done
     } catch (e) {
       await this.instances.remove(inst.id)
       throw e
     }
+  }
+
+  private async whichPack(path: string): Promise<PackMeta | undefined> {
+    const v = Object.values(await this.byHash('version_files', [await sha512(path)]))[0]
+    return v && { projectId: v.project_id, versionId: v.id, versionName: v.version_number, title: (await this.project(v.project_id)).title }
   }
 
   /** Retrouve les titres et icônes du contenu déjà présent dans une instance. */

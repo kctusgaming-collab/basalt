@@ -457,3 +457,86 @@ test('CurseForge : modpack, fichiers réservés au site, dépendances et mises �
     await assert.rejects(new core.CurseForge(root, instances, modrinth, () => '').details('cf:1'), /clé CurseForge/)
   } finally { core.setFetch((u, i) => fetch(u, i)) }
 })
+
+test('modpack : la nouvelle version respecte ce que le joueur a fait, et s\'annule', async () => {
+  const root = await temp(), S = new core.Instances(root), F = new core.Instances(join(root, 'tmp', 'x'))
+  const pack = async (store, v, files) => {
+    const { id } = await store.create({ name: 'Pack', mcVersion: v === 1 ? '1.21.1' : '1.21.4', loader: 'fabric', loaderVersion: `0.${v}`, memoryMb: 1024 }), dir = store.gameDir(id)
+    for (const [f, data] of Object.entries(files)) { await mkdir(join(dir, f, '..'), { recursive: true }); await writeFile(join(dir, f), data) }
+    await store.update(id, i => { i.pack = { projectId: 'P', versionId: `v${v}`, versionName: `${v}.0`, title: 'Pack' }; for (const c of i.content) if (c.file !== 'libre.jar') c.projectId = c.file.split('-')[0] })
+    await core.recordPack(store, id)
+    return id
+  }
+  const id = await pack(S, 1, { 'mods/a-1.jar': 'a1', 'mods/b-1.jar': 'b1', 'mods/c-1.jar': 'c1', 'mods/d-1.jar': 'd1', 'mods/e-1.jar': 'e1', 'mods/vieux-1.jar': 'v', 'mods/libre.jar': 'l1', 'config/x.txt': 'x1', 'config/y.txt': 'y1', 'options.txt': 'o1' })
+  const dir = S.gameDir(id), read = f => readFile(join(dir, f), 'utf8').catch(() => null)
+  await S.toggle(id, 'mod', 'b-1.jar', false); await S.removeContent(id, 'mod', 'c-1.jar')
+  // Le joueur a pris lui-même une autre version de d et de e, ajouté un mod, un réglage et un monde.
+  for (const x of ['d', 'e']) { await S.removeContent(id, 'mod', `${x}-1.jar`); await writeFile(join(dir, 'mods', `${x}-9.jar`), `${x}9`) }
+  await writeFile(join(dir, 'mods', 'moi.jar'), 'moi'); await writeFile(join(dir, 'config/y.txt'), 'mon y'); await mkdir(join(dir, 'saves/M'), { recursive: true }); await writeFile(join(dir, 'saves/M/level.dat'), 'monde')
+  await S.update(id, i => { for (const c of i.content) if (/^[de]-9/.test(c.file)) c.projectId = c.file[0] })
+  const seen = async () => { const out = {}; for (const f of ['mods/a-1.jar', 'mods/b-1.jar.disabled', 'mods/c-1.jar', 'mods/d-1.jar', 'mods/d-9.jar', 'mods/e-9.jar', 'mods/vieux-1.jar', 'mods/moi.jar', 'mods/libre.jar', 'config/x.txt', 'config/y.txt', 'options.txt', 'saves/M/level.dat', 'saves/N/level.dat', 'mods/a-2.jar']) out[f] = await read(f); return out }
+  const before = await seen(), fiche = (await S.get(id)).content
+  const next = await pack(F, 2, { 'mods/a-2.jar': 'a2', 'mods/b-2.jar': 'b2', 'mods/c-2.jar': 'c2', 'mods/d-1.jar': 'd1', 'mods/e-2.jar': 'e2', 'mods/neuf-1.jar': 'n', 'mods/libre.jar': 'l2', 'config/x.txt': 'x2', 'config/y.txt': 'y2', 'options.txt': 'o1', 'saves/M/level.dat': 'du pack', 'saves/N/level.dat': 'nouveau' })
+  const inst = await core.applyPack(S, id, F, next)
+  assert.deepEqual([inst.mcVersion, inst.loaderVersion, inst.pack.versionName], ['1.21.4', '0.2', '2.0'])
+  assert.deepEqual((await S.get(id)).content.map(c => [c.file, c.enabled]).sort(), [['a-2.jar', true], ['b-2.jar', false], ['d-1.jar', true], ['e-2.jar', true], ['libre.jar', true], ['moi.jar', true], ['neuf-1.jar', true]])
+  assert.deepEqual([await read('mods/libre.jar'), await read('config/x.txt'), await read('config/y.txt'), await read('saves/M/level.dat'), await read('saves/N/level.dat')], ['l2', 'x2', 'mon y', 'monde', 'nouveau'])
+  await S.undo(id)
+  assert.deepEqual(await seen(), before)
+  const back = await S.get(id)
+  assert.deepEqual([back.mcVersion, back.pack.versionName, back.history.length], ['1.21.1', '1.0', 0]); assert.deepEqual(back.content, fiche)
+  // Un échec en route ne laisse rien à moitié fait.
+  const cassé = await pack(F, 2, { 'mods/a-2.jar': 'a2', 'mods/z-1.jar': 'z' }); F.gameDir = (g => i => g(i))(F.gameDir)
+  const list = join(F.path(cassé), 'pack.json'), r = JSON.parse(await readFile(list, 'utf8')); r.files['mods/zz-absent.jar'] = 'x'; await writeFile(list, JSON.stringify(r))
+  await assert.rejects(core.applyPack(S, id, F, cassé)); assert.deepEqual(await seen(), before); assert.equal((await S.get(id)).pack.versionName, '1.0')
+})
+
+test('nettoyage : seuls les fichiers dont aucune instance ne se sert partent', async () => {
+  const root = await temp(), S = new core.Instances(root), put = async (p, d = 'x') => { await mkdir(join(root, p, '..'), { recursive: true }); await writeFile(join(root, p), typeof d === 'string' ? d : JSON.stringify(d)) }
+  const { id } = await S.create({ name: 'A', mcVersion: '1.21.1', loader: 'forge', loaderVersion: '52.0', memoryMb: 1024 })
+  await put(`instances/${id}/minecraft/saves/M/level.dat`, 'monde')
+  const lib = p => ({ name: 'a:b:1', downloads: { artifact: { path: p } } })
+  for (const [v, x] of [['1.21.1', 'garde'], ['1.20.1', 'jette']]) {
+    await put(`meta/versions/${v}-0123abcd.json`, { assetIndex: { id: x }, javaVersion: { component: `java-${x}` }, libraries: [lib(`${x}/l.jar`), { name: 'c:d:1' }] })
+    await put(`versions/${v}/${v}.jar`); await put(`natives/${v}/lwjgl/n.so`); await put(`libraries/${x}/l.jar`); await put(`java/java-${x}-linux/bin/java`)
+    const hash = (x === 'garde' ? 'aa' : 'bb').repeat(20); await put(`assets/indexes/${x}.json`, { objects: { s: { hash } } }); await put(`assets/objects/${hash.slice(0, 2)}/${hash}`)
+  }
+  await put('libraries/c/d/1/d-1.jar')
+  for (const v of ['52.0', '51.0']) { await put(`meta/loaders/forge-1.21.1-${v}.json`, { profile: { libraries: [lib(`forge/${v}.jar`)] }, files: [`outil/${v}.jar`] }); await put(`libraries/forge/${v}.jar`); await put(`libraries/outil/${v}.jar`) }
+  const there = p => access(join(root, p)).then(() => true, () => false)
+  const s = await core.storage(root, S); assert.ok(s.unused > 0 && s.shared >= s.unused && s.instances[0].size >= 5)
+  await core.clean(root, S)
+  for (const p of ['versions/1.21.1/1.21.1.jar', 'natives/1.21.1/lwjgl/n.so', 'libraries/garde/l.jar', 'libraries/c/d/1/d-1.jar', 'java/java-garde-linux/bin/java', 'assets/indexes/garde.json', `assets/objects/aa/${'aa'.repeat(20)}`, 'libraries/forge/52.0.jar', 'libraries/outil/52.0.jar', 'meta/loaders/forge-1.21.1-52.0.json', `instances/${id}/minecraft/saves/M/level.dat`]) assert.ok(await there(p), p)
+  for (const p of ['versions/1.20.1', 'natives/1.20.1', 'libraries/jette', 'java/java-jette-linux', 'assets/indexes/jette.json', 'assets/objects/bb', 'libraries/forge/51.0.jar', 'libraries/outil/51.0.jar', 'meta/loaders/forge-1.21.1-51.0.json']) assert.ok(!await there(p), p)
+  assert.equal((await core.storage(root, S)).unused, 0)
+})
+
+test('rapport : aucune donnée personnelle', () => {
+  const text = 'Setting user: Kiki_77\n/Users/marie/Library/x C:\\Users\\marie\\AppData\n--accessToken eyJab.cd.ef token: 0123456789abcdef\nmarie@exemple.fr sur MacBook-de-Marie\nConnecting to play.secret.fr, 25565\n10.1.2.3:25565 $2a$10$abcdefghijklmnopqrstuvwxyz\nJava 21.0.7 sodium-0.6.13.jar'
+  const out = core.redact(text, ['Kiki_77'], '/Users/marie', 'marie', 'MacBook-de-Marie')
+  assert.doesNotMatch(out, /kiki|marie|eyJ|0123456789abcdef|secret|10\.1\.2\.3|abcdefghij/i)
+  assert.match(out, /Java 21\.0\.7 sodium-0\.6\.13\.jar/)
+})
+
+test('anglais : chaque texte a sa traduction', async () => {
+  const { readdir } = await import('node:fs/promises')
+  // Lit un texte entre accents graves, en remplaçant ${…} par {}, même imbriqué.
+  const read = (s, i) => { let key = ''; for (; s[i] !== '`'; i++) { if (s[i] === '$' && s[i + 1] === '{') { let d = 1; for (i += 2; d; i++) { if (s[i] === '`') { i = read(s, i + 1)[1] } else if (s[i] === '{') d++; else if (s[i] === '}') d-- } i--; key += '{}' } else key += s[i] } return [key, i] }
+  const missing = []
+  for (const dir of ['ui', 'main', 'core']) for (const f of await readdir(`src/${dir}`)) {
+    if (!/\.tsx?$/.test(f)) continue
+    const s = await readFile(`src/${dir}/${f}`, 'utf8')
+    const keys = [...s.matchAll(/(?<![.\w])fr`/g)].map(m => read(s, m.index + 3)[0])
+    for (const m of s.matchAll(/(?:new Error|\bstep|\btask)\((['"`])/g)) keys.push(m[1] === '`' ? read(s, m.index + m[0].length)[0] : s.slice(m.index + m[0].length, s.indexOf(m[1], m.index + m[0].length)))
+    for (const k of keys) if (!(k in core.en) && !/^(· )?Minecraft( \{\})?$|^\{\} : \{\}$/.test(k)) missing.push(`${f} : ${k}`)
+  }
+  assert.deepEqual(missing, [])
+  for (const [k, v] of Object.entries(core.en)) assert.equal(v.split('{').length, k.split('{').length, k)
+  try {
+    core.setLang('en-US')
+    assert.equal(core.fr`Supprimer « ${'A'} » ?`, 'Delete “A”?')
+    assert.equal(core.tr('Le serveur a.b a répondu 500'), 'The server a.b answered 500')
+    assert.equal(core.tr('« x » a besoin de « y » [4,), qui manque'), '“x” needs “y” [4,), which is missing')
+    assert.equal(core.tr('Texte inconnu'), 'Texte inconnu')
+  } finally { core.setLang('fr') }
+})

@@ -1,16 +1,18 @@
-import { Download, FolderInput, Plus, Search } from 'lucide-react'
+import { Download, FolderInput, Plus, Search, Star } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { fr } from '../shared/i18n'
 import type { Instance, SearchHit } from '../shared/types'
 import { Emblem, Landscape } from './Columns'
-import { Empty, loaderName, PlayButton, type Shared } from './common'
+import { byFavorite, Empty, loaderName, PlayButton, type Shared } from './common'
 import { ago, api, compact, playtime } from './lib'
 
 export function InstanceCard({ inst, ...p }: Shared & { inst: Instance }) {
   return <li className="card">
-    <button className="card-open" onClick={() => p.go({ page: 'instance', id: inst.id })} aria-label={`Ouvrir ${inst.name}`}>
+    <button className="card-open" onClick={() => p.go({ page: 'instance', id: inst.id })} aria-label={fr`Ouvrir ${inst.name}`}>
       <span className="card-art"><Landscape seed={inst.id} />{inst.icon && <Emblem inst={inst} size={48} />}</span>
       <span className="card-text"><strong className="clip">{inst.name}</strong><small className="clip">{inst.mcVersion} · {loaderName(inst)}</small></span>
     </button>
+    <button className="star" aria-pressed={!!inst.favorite} title={inst.favorite ? fr`Retirer des favoris` : fr`Mettre en favori`} aria-label={`${inst.favorite ? fr`Retirer des favoris` : fr`Mettre en favori`} : ${inst.name}`} onClick={() => p.run(() => api.updateInstance(inst.id, { favorite: !inst.favorite }))}><Star /></button>
     <PlayButton {...p} inst={inst} small />
   </li>
 }
@@ -18,24 +20,24 @@ export function InstanceCard({ inst, ...p }: Shared & { inst: Instance }) {
 export function Home(p: Shared & { onCreate: () => void; onImport: () => void }) {
   const { state, go } = p
   const last = [...state.instances].sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0))[0]
-  const others = state.instances.filter(i => i !== last)
+  const others = byFavorite(state.instances.filter(i => i !== last))
   const [packs, setPacks] = useState<SearchHit[]>([])
   useEffect(() => { api.search({ kind: 'modpack', query: '', sort: 'downloads', offset: 0 }).then(r => setPacks(r.hits.slice(0, 6)), () => {}) }, [])
   const total = state.instances.reduce((s, i) => s + i.playSeconds, 0)
   return <>
     <section className="hero"><Landscape wide seed={last?.id ?? 'basalte'} />
       <div className="hero-text">{last
-        ? <><div><h1 className="clip">{last.name}</h1><p>{last.mcVersion} · {loaderName(last)} · {last.lastPlayed ? `joué ${ago(last.lastPlayed)}` : 'jamais joué'}</p></div>
-          <div className="actions"><button className="glass" onClick={() => go({ page: 'instance', id: last.id })}>Ouvrir</button><PlayButton {...p} inst={last} /></div></>
-        : <><div><h1>Crée ta première instance</h1><p>Chacune garde sa version de Minecraft, ses mods et ses mondes.</p></div>
-          <div className="actions"><button className="glass" onClick={p.onImport}><FolderInput />Importer</button><button className="primary" onClick={p.onCreate}><Plus />Nouvelle instance</button></div></>}</div>
+        ? <><div><h1 className="clip">{last.name}</h1><p>{last.mcVersion} · {loaderName(last)} · {last.lastPlayed ? fr`joué ${ago(last.lastPlayed)}` : fr`jamais joué`}</p></div>
+          <div className="actions"><button className="glass" onClick={() => go({ page: 'instance', id: last.id })}>{fr`Ouvrir`}</button><PlayButton {...p} inst={last} /></div></>
+        : <><div><h1>{fr`Crée ta première instance`}</h1><p>{fr`Chacune garde sa version de Minecraft, ses mods et ses mondes.`}</p></div>
+          <div className="actions"><button className="glass" onClick={p.onImport}><FolderInput />{fr`Importer`}</button><button className="primary" onClick={p.onCreate}><Plus />{fr`Nouvelle instance`}</button></div></>}</div>
     </section>
-    {others.length > 0 && <section><div className="head"><h2>Tes autres instances</h2>{total >= 60 && <small>{playtime({ playSeconds: total, lastPlayed: 1 } as Instance)} au total</small>}</div>
+    {others.length > 0 && <section><div className="head"><h2>{fr`Tes autres instances`}</h2>{total >= 60 && <small>{playtime({ playSeconds: total, lastPlayed: 1 } as Instance)}{' '}{fr`au total`}</small>}</div>
       <ul className="cards">{others.slice(0, 4).map(i => <InstanceCard key={i.id} {...p} inst={i} />)}</ul></section>}
-    {packs.length > 0 && <section><div className="head"><h2>Modpacks populaires</h2><button className="link" onClick={() => go({ page: 'discover', kind: 'modpack' })}>Tout voir</button></div>
+    {packs.length > 0 && <section><div className="head"><h2>{fr`Modpacks populaires`}</h2><button className="link" onClick={() => go({ page: 'discover', kind: 'modpack' })}>{fr`Tout voir`}</button></div>
       <ul className="picks">{packs.map(h => <li key={h.project_id}><button onClick={() => go({ page: 'discover', kind: 'modpack', open: h.project_id })}>
         {h.icon_url && <img src={h.icon_url} alt="" width={52} height={52} />}
-        <span className="row-text"><strong className="clip">{h.title}</strong><small className="clip">{compact(h.downloads)} téléchargements</small></span></button></li>)}</ul></section>}
+        <span className="row-text"><strong className="clip">{h.title}</strong><small className="clip">{compact(h.downloads)}{' '}{fr`téléchargements`}</small></span></button></li>)}</ul></section>}
   </>
 }
 
@@ -43,18 +45,19 @@ export function Library(p: Shared & { onCreate: () => void; onImport: () => void
   const [filter, setFilter] = useState('')
   const [sort, setSort] = useState<'recent' | 'name' | 'time'>('recent')
   const all = p.state.instances
-  const list = all.filter(i => `${i.name} ${i.mcVersion}`.toLowerCase().includes(filter.toLowerCase()))
+  const list = all.filter(i => `${i.name} ${i.mcVersion} ${i.group ?? ''}`.toLowerCase().includes(filter.toLowerCase()))
   if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name))
   if (sort === 'time') list.sort((a, b) => b.playSeconds - a.playSeconds)
+  const groups = [...new Set(list.map(i => i.group ?? ''))].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b))
   const importPack = () => p.run(async () => { const i = await api.importMrpack(); if (i) p.go({ page: 'instance', id: i.id }) })
   return <>
-    <div className="head"><h1>Bibliothèque</h1><div className="actions">
-      <button onClick={p.onImport}><FolderInput />Depuis un autre launcher</button>
-      <button onClick={importPack}><Download />Importer un modpack</button>
-      <button className="primary" onClick={p.onCreate}><Plus />Nouvelle instance</button></div></div>
-    {!all.length ? <Empty title="Aucune instance"><p>Crée une instance, installe un modpack, ou dépose un fichier .mrpack ou un .zip de CurseForge dans cette fenêtre.</p></Empty> : <>
-      <div className="toolbar"><div className="search"><Search /><input type="search" aria-label="Filtrer" placeholder="Filtrer les instances" value={filter} onChange={e => setFilter(e.target.value)} /></div>
-        <select aria-label="Trier" value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="recent">Dernière partie</option><option value="name">Nom</option><option value="time">Temps de jeu</option></select></div>
-      {list.length ? <ul className="cards">{list.map(i => <InstanceCard key={i.id} {...p} inst={i} />)}</ul> : <Empty title="Aucune instance ne correspond" />}</>}
+    <div className="head"><h1>{fr`Bibliothèque`}</h1><div className="actions">
+      <button onClick={p.onImport}><FolderInput />{fr`Depuis un autre launcher`}</button>
+      <button onClick={importPack}><Download />{fr`Importer un modpack`}</button>
+      <button className="primary" onClick={p.onCreate}><Plus />{fr`Nouvelle instance`}</button></div></div>
+    {!all.length ? <Empty title={fr`Aucune instance`}><p>{fr`Crée une instance, installe un modpack, ou dépose un fichier .mrpack ou un .zip de CurseForge dans cette fenêtre.`}</p></Empty> : <>
+      <div className="toolbar"><div className="search"><Search /><input type="search" aria-label={fr`Filtrer`} placeholder={fr`Filtrer les instances`} value={filter} onChange={e => setFilter(e.target.value)} /></div>
+        <select aria-label={fr`Trier`} value={sort} onChange={e => setSort(e.target.value as typeof sort)}><option value="recent">{fr`Dernière partie`}</option><option value="name">{fr`Nom`}</option><option value="time">{fr`Temps de jeu`}</option></select></div>
+      {list.length ? groups.map(g => <section key={g}>{groups.length > 1 && <h2>{g || fr`Sans groupe`}</h2>}<ul className="cards">{byFavorite(list).filter(i => (i.group ?? '') === g).map(i => <InstanceCard key={i.id} {...p} inst={i} />)}</ul></section>) : <Empty title={fr`Aucune instance ne correspond`} />}</>}
   </>
 }

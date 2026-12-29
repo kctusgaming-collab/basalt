@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ContentItem, ContentKind, ContentUpdate, Instance, Loader, Missing, Project, ProjectKind, ProjectVersion, SearchQuery, SearchResult } from '../shared/types'
+import type { ContentItem, ContentKind, ContentUpdate, Instance, Loader, Missing, PackMeta, Project, ProjectKind, ProjectVersion, SearchQuery, SearchResult } from '../shared/types'
 import { loaderOf } from './foreign'
 import { type Instances } from './instances'
 import { NO_MODS, type Modrinth, type Plan } from './modrinth'
 import { download, downloadAll, getJson, HttpError, type Download, type Progress } from './net'
+import { recordPack } from './packs'
 import { readZip, safeJoin } from './zip'
 
 const API = 'https://api.curseforge.com/v1'
@@ -187,11 +188,11 @@ export class CurseForge {
     step('Téléchargement du modpack')(0, 1)
     try {
       await download({ ...this.from(url), sha1: sha1Of(f), size: f.fileLength, path: tmp })
-      return await this.importPack(tmp, memoryMb, step, m.logo?.url || undefined)
+      return await this.importPack(tmp, memoryMb, step, m.logo?.url || undefined, { projectId, versionId: String(f.id), versionName: f.displayName, title: m.name })
     } finally { await rm(tmp, { force: true }) }
   }
 
-  async importPack(path: string, memoryMb: number, step: (label: string) => Progress, icon?: string): Promise<Instance> {
+  async importPack(path: string, memoryMb: number, step: (label: string) => Progress, icon?: string, pack?: PackMeta): Promise<Instance> {
     const man = await curseManifest(path)
     if (!man) throw new Error("Ce fichier n'est pas un modpack CurseForge")
     const mc = man.minecraft.version, main = man.minecraft.modLoaders?.find(l => l.primary) ?? man.minecraft.modLoaders?.[0]
@@ -215,8 +216,10 @@ export class CurseForge {
       await this.instances.update(inst.id, i => {
         for (const c of i.content) { const p = ok.find(p => p.kind === c.kind && p.f.fileName === c.file); if (p) Object.assign(c, this.item(p.m, p.f, p.kind), { enabled: c.enabled }) }
         i.missing = closed.map(p => this.missing(p.m, p.f, p.kind))
+        i.pack = pack
       })
       await this.modrinth.recognize(inst.id).catch(() => {})
+      if (pack) await recordPack(this.instances, inst.id)
       return await this.instances.get(inst.id)
     } catch (e) { await this.instances.remove(inst.id); throw e }
   }

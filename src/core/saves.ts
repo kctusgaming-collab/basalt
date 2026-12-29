@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import type { Backup, Screenshot, World } from '../shared/types'
+import { fr } from '../shared/i18n'
 import type { Instances } from './instances'
 import { exists } from './net'
 import { readZip, safeJoin, writeZip } from './zip'
@@ -68,7 +69,7 @@ export class Saves {
   async restore(id: string, file: string): Promise<string> {
     if (/[\\/]/.test(file)) throw new Error('Sauvegarde inconnue')
     const zip = safeJoin(this.backups(id), file)
-    const base = `${file.replace(STAMP, '')} (restauré)`
+    const base = fr`${file.replace(STAMP, '')} (restauré)`
     let folder = base
     for (let n = 2; await exists(this.instances.child(id, 'saves', folder)); n++) folder = `${base} ${n}`
     const target = this.instances.child(id, 'saves', folder)

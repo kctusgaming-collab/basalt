@@ -2,16 +2,17 @@ import DOMPurify from 'dompurify'
 import { ArrowLeft, Download, ExternalLink, Package, Search } from 'lucide-react'
 import { marked } from 'marked'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { fr } from '../shared/i18n'
 import type { Instance, Project, ProjectKind, ProjectVersion, SearchHit, SearchQuery, Source } from '../shared/types'
 import { Empty, loaderName, Tabs, type Shared } from './common'
 import { ago, api, compact } from './lib'
 
-const KINDS: [ProjectKind, string][] = [['mod', 'Mods'], ['modpack', 'Modpacks'], ['resourcepack', 'Packs de textures'], ['shader', 'Shaders']]
+const KINDS: [ProjectKind, string][] = [['mod', fr`Mods`], ['modpack', fr`Modpacks`], ['resourcepack', fr`Packs de textures`], ['shader', fr`Shaders`]]
 const CATEGORIES: Record<ProjectKind, [string, string][]> = {
-  mod: [['optimization', 'Optimisation'], ['adventure', 'Aventure'], ['decoration', 'Décoration'], ['equipment', 'Équipement'], ['food', 'Nourriture'], ['game-mechanics', 'Mécaniques de jeu'], ['library', 'Bibliothèque'], ['magic', 'Magie'], ['mobs', 'Créatures'], ['storage', 'Stockage'], ['technology', 'Technologie'], ['transportation', 'Transport'], ['utility', 'Utilitaire'], ['worldgen', 'Génération du monde']],
-  modpack: [['adventure', 'Aventure'], ['challenging', 'Difficile'], ['combat', 'Combat'], ['kitchen-sink', 'Un peu de tout'], ['lightweight', 'Léger'], ['magic', 'Magie'], ['multiplayer', 'Multijoueur'], ['optimization', 'Optimisation'], ['quests', 'Quêtes'], ['technology', 'Technologie']],
-  resourcepack: [['16x', '16x'], ['32x', '32x'], ['64x', '64x'], ['128x', '128x'], ['realistic', 'Réaliste'], ['simplistic', 'Épuré'], ['themed', 'À thème'], ['vanilla-like', 'Proche du jeu'], ['gui', 'Interface'], ['audio', 'Sons']],
-  shader: [['fantasy', 'Fantastique'], ['realistic', 'Réaliste'], ['semi-realistic', 'Semi-réaliste'], ['vanilla-like', 'Proche du jeu'], ['cartoon', 'Dessin animé'], ['potato', 'Très léger'], ['low', 'Léger'], ['high', 'Exigeant']],
+  mod: [['optimization', fr`Optimisation`], ['adventure', fr`Aventure`], ['decoration', fr`Décoration`], ['equipment', fr`Équipement`], ['food', fr`Nourriture`], ['game-mechanics', fr`Mécaniques de jeu`], ['library', fr`Bibliothèque`], ['magic', fr`Magie`], ['mobs', fr`Créatures`], ['storage', fr`Stockage`], ['technology', fr`Technologie`], ['transportation', fr`Transport`], ['utility', fr`Utilitaire`], ['worldgen', fr`Génération du monde`]],
+  modpack: [['adventure', fr`Aventure`], ['challenging', fr`Difficile`], ['combat', fr`Combat`], ['kitchen-sink', fr`Un peu de tout`], ['lightweight', fr`Léger`], ['magic', fr`Magie`], ['multiplayer', fr`Multijoueur`], ['optimization', fr`Optimisation`], ['quests', fr`Quêtes`], ['technology', fr`Technologie`]],
+  resourcepack: [['16x', '16x'], ['32x', '32x'], ['64x', '64x'], ['128x', '128x'], ['realistic', fr`Réaliste`], ['simplistic', fr`Épuré`], ['themed', fr`À thème`], ['vanilla-like', fr`Proche du jeu`], ['gui', fr`Interface`], ['audio', fr`Sons`]],
+  shader: [['fantasy', fr`Fantastique`], ['realistic', fr`Réaliste`], ['semi-realistic', fr`Semi-réaliste`], ['vanilla-like', fr`Proche du jeu`], ['cartoon', fr`Dessin animé`], ['potato', fr`Très léger`], ['low', fr`Léger`], ['high', fr`Exigeant`]],
 }
 const labels = Object.fromEntries(Object.values(CATEGORIES).flat())
 
@@ -59,40 +60,40 @@ export function Discover({ target, kind: firstKind, open: firstOpen, ...p }: Sha
     setBusy(b => [...b, projectId])
     await run(async () => {
       if (kind === 'modpack') { const i = await api.installModpack(projectId, versionId); go({ page: 'instance', id: i.id }) }
-      else { const added = await api.installProject(into, projectId, kind, versionId); say(added.length ? `Ajouté à ${inst!.name} : ${added.join(', ')}` : `À télécharger sur CurseForge : ouvre ${inst!.name} pour voir le lien`) }
+      else { const added = await api.installProject(into, projectId, kind, versionId); say(added.length ? fr`Ajouté à ${inst!.name} : ${added.join(', ')}` : fr`À télécharger sur CurseForge : ouvre ${inst!.name} pour voir le lien`) }
     })
     setBusy(b => b.filter(x => x !== projectId))
   }
   const action = (id: string, main = false) => {
-    if (busy.includes(id)) return <button disabled>Installation…</button>
-    if (kind !== 'modpack' && inst?.content.some(c => c.projectId === id || `cf:${c.curse}` === id)) return <button disabled>Installé</button>
-    return <button className={main ? 'primary' : undefined} disabled={kind !== 'modpack' && !inst} title={kind === 'modpack' || inst ? undefined : "Crée d'abord une instance"} onClick={() => install(id)}><Download />{kind === 'modpack' ? 'Installer' : 'Ajouter'}</button>
+    if (busy.includes(id)) return <button disabled>{fr`Installation…`}</button>
+    if (kind !== 'modpack' && inst?.content.some(c => c.projectId === id || `cf:${c.curse}` === id)) return <button disabled>{fr`Installé`}</button>
+    return <button className={main ? 'primary' : undefined} disabled={kind !== 'modpack' && !inst} title={kind === 'modpack' || inst ? undefined : fr`Crée d'abord une instance`} onClick={() => install(id)}><Download />{kind === 'modpack' ? fr`Installer` : fr`Ajouter`}</button>
   }
-  const picker = kind !== 'modpack' && <select aria-label="Installer dans" title="Installer dans" value={into} onChange={e => setInto(e.target.value)}>
-    {!state.instances.length && <option value="">Aucune instance</option>}{state.instances.map(i => <option key={i.id} value={i.id}>{i.name} ({i.mcVersion} {loaderName(i)})</option>)}</select>
+  const picker = kind !== 'modpack' && <select aria-label={fr`Installer dans`} title={fr`Installer dans`} value={into} onChange={e => setInto(e.target.value)}>
+    {!state.instances.length && <option value="">{fr`Aucune instance`}</option>}{state.instances.map(i => <option key={i.id} value={i.id}>{i.name} ({i.mcVersion} {loaderName(i)})</option>)}</select>
 
   return <div ref={root} className="stack">
     {open && <ProjectPage key={open} id={open} kind={kind} inst={inst} back={back} run={run} busy={busy.includes(open)} install={install} button={action(open, true)} picker={picker} />}
     <div className="stack" hidden={!!open}>
-      <div className="head"><h1>Découvrir</h1><div className="segments two" role="radiogroup" aria-label="Site">{(['modrinth', 'curseforge'] as const).map(s => <label key={s}><input type="radio" name="source" checked={source === s} onChange={() => setSource(s)} />{s === 'modrinth' ? 'Modrinth' : 'CurseForge'}</label>)}</div></div>
+      <div className="head"><h1>{fr`Découvrir`}</h1><div className="segments two" role="radiogroup" aria-label={fr`Site`}>{(['modrinth', 'curseforge'] as const).map(s => <label key={s}><input type="radio" name="source" checked={source === s} onChange={() => setSource(s)} />{s === 'modrinth' ? 'Modrinth' : 'CurseForge'}</label>)}</div></div>
       <Tabs items={KINDS} value={kind} onChange={k => { setKind(k); setCategory('') }} />
       <div className="toolbar">
-        <div className="search"><Search /><input type="search" aria-label="Rechercher" placeholder={`Rechercher sur ${site}`} value={text} onChange={e => setText(e.target.value)} /></div>
-        {source === 'modrinth' && <select aria-label="Catégorie" value={category} onChange={e => setCategory(e.target.value)}><option value="">Toutes catégories</option>{CATEGORIES[kind].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
-        <select aria-label="Trier" value={sort} onChange={e => setSort(e.target.value as SearchQuery['sort'])}><option value="relevance">Pertinence</option><option value="downloads">Téléchargements</option><option value="updated">Mis à jour</option><option value="newest">Nouveautés</option></select>
+        <div className="search"><Search /><input type="search" aria-label={fr`Rechercher`} placeholder={fr`Rechercher sur ${site}`} value={text} onChange={e => setText(e.target.value)} /></div>
+        {source === 'modrinth' && <select aria-label={fr`Catégorie`} value={category} onChange={e => setCategory(e.target.value)}><option value="">{fr`Toutes catégories`}</option>{CATEGORIES[kind].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
+        <select aria-label={fr`Trier`} value={sort} onChange={e => setSort(e.target.value as SearchQuery['sort'])}><option value="relevance">{fr`Pertinence`}</option><option value="downloads">{fr`Téléchargements`}</option><option value="updated">{fr`Mis à jour`}</option><option value="newest">{fr`Nouveautés`}</option></select>
         {picker}
       </div>
       <ul className="rows">{hits.map(h => <li key={h.project_id}>
         <button className="row-main" onClick={() => show(h.project_id)}>
           {h.icon_url ? <img src={h.icon_url} alt="" width={64} height={64} loading="lazy" /> : <span className="noicon big"><Package /></span>}
-          <span className="row-text"><strong className="clip">{h.title} <em>par {h.author}</em></strong><span className="desc">{h.description}</span>
-            <small className="clip">{[`${compact(h.downloads)} téléchargements`, ...h.categories.map(c => labels[c]).filter(Boolean).slice(0, 3)].join(' · ')}</small></span></button>
+          <span className="row-text"><strong className="clip">{h.title} <em>{fr`par`}{' '}{h.author}</em></strong><span className="desc">{h.description}</span>
+            <small className="clip">{[fr`${compact(h.downloads)} téléchargements`, ...h.categories.map(c => labels[c]).filter(Boolean).slice(0, 3)].join(' · ')}</small></span></button>
         {action(h.project_id)}</li>)}</ul>
-      {locked ? <Empty title="CurseForge demande une clé"><p>Elle est gratuite. Crée-la sur le site de CurseForge, puis colle-la dans les réglages de Basalt.</p><button className="primary" onClick={() => go({ page: 'settings' })}>Ouvrir les réglages</button></Empty>
-        : status === 'loading' ? <p className="note">Recherche…</p>
-        : status !== 'ready' ? <Empty title={`${site} ne répond pas`}><p>{status}</p><button onClick={() => load(hits.length)}>Réessayer</button></Empty>
-        : !hits.length ? <Empty title="Aucun résultat"><p>{mcVersion ? `Rien ne correspond pour Minecraft ${mcVersion}${loader ? ` avec ${loaderName({ loader })}` : ''}. Essaie un autre mot, une autre catégorie ou une autre instance.` : 'Essaie un autre mot ou une autre catégorie.'}</p></Empty>
-        : hits.length < total && <button className="more" onClick={() => load(hits.length)}>Afficher plus</button>}
+      {locked ? <Empty title={fr`CurseForge demande une clé`}><p>{fr`Elle est gratuite. Crée-la sur le site de CurseForge, puis colle-la dans les réglages de Basalt.`}</p><button className="primary" onClick={() => go({ page: 'settings' })}>{fr`Ouvrir les réglages`}</button></Empty>
+        : status === 'loading' ? <p className="note">{fr`Recherche…`}</p>
+        : status !== 'ready' ? <Empty title={fr`${site} ne répond pas`}><p>{status}</p><button onClick={() => load(hits.length)}>{fr`Réessayer`}</button></Empty>
+        : !hits.length ? <Empty title={fr`Aucun résultat`}><p>{mcVersion ? fr`Rien ne correspond pour Minecraft ${mcVersion}${loader ? fr` avec ${loaderName({ loader })}` : ''}. Essaie un autre mot, une autre catégorie ou une autre instance.` : fr`Essaie un autre mot ou une autre catégorie.`}</p></Empty>
+        : hits.length < total && <button className="more" onClick={() => load(hits.length)}>{fr`Afficher plus`}</button>}
     </div>
   </div>
 }
@@ -122,22 +123,22 @@ function ProjectPage({ id, kind, inst, back, run, busy, install, button, picker 
     const href = a.getAttribute('href') ?? ''
     if (href.startsWith('https://')) void run(() => api.openExternal(href))
   }
-  const top = <button className="link back" onClick={back}><ArrowLeft />Retour aux résultats</button>
-  if (error) return <>{top}<Empty title="Ce projet n'a pas pu s'ouvrir"><p>{error}</p></Empty></>
-  if (!project) return <>{top}<p className="note">Chargement…</p></>
-  const links = [id.startsWith('cf:') ? ['Voir sur CurseForge', project.page] : ['Voir sur Modrinth', `https://modrinth.com/${kind}/${project.slug}`], ['Code source', project.source_url], ['Signaler un bug', project.issues_url], ['Wiki', project.wiki_url], ['Discord', project.discord_url]].filter((l): l is [string, string] => !!l[1]?.startsWith('https://'))
+  const top = <button className="link back" onClick={back}><ArrowLeft />{fr`Retour aux résultats`}</button>
+  if (error) return <>{top}<Empty title={fr`Ce projet n'a pas pu s'ouvrir`}><p>{error}</p></Empty></>
+  if (!project) return <>{top}<p className="note">{fr`Chargement…`}</p></>
+  const links = [id.startsWith('cf:') ? [fr`Voir sur CurseForge`, project.page] : [fr`Voir sur Modrinth`, `https://modrinth.com/${kind}/${project.slug}`], [fr`Code source`, project.source_url], [fr`Signaler un bug`, project.issues_url], ['Wiki', project.wiki_url], ['Discord', project.discord_url]].filter((l): l is [string, string] => !!l[1]?.startsWith('https://'))
   return <>{top}
     <div className="project-head">{project.icon_url ? <img src={project.icon_url} alt="" width={96} height={96} /> : <span className="noicon"><Package /></span>}
-      <div className="row-text"><h1>{project.title}</h1><p>{project.description}</p><small>{compact(project.downloads)} téléchargements · {compact(project.followers)} abonnés · mis à jour {ago(project.updated)}</small></div>
+      <div className="row-text"><h1>{project.title}</h1><p>{project.description}</p><small>{compact(project.downloads)}{' '}{fr`téléchargements ·`}{' '}{compact(project.followers)}{' '}{fr`abonnés · mis à jour`}{' '}{ago(project.updated)}</small></div>
       <div className="project-get">{button}{picker}</div></div>
-    <Tabs value={tab} onChange={setTab} items={[['about', 'Présentation'], ...(project.gallery.length ? [['gallery', `Galerie (${project.gallery.length})`] as ['gallery', string]] : []), ['versions', 'Versions']]} />
+    <Tabs value={tab} onChange={setTab} items={[['about', fr`Présentation`], ...(project.gallery.length ? [['gallery', fr`Galerie (${project.gallery.length})`] as ['gallery', string]] : []), ['versions', fr`Versions`]]} />
     {tab === 'about' && <div className="about"><article className="prose" onClick={follow} dangerouslySetInnerHTML={{ __html: body }} />
-      <aside className="facts">{project.license && <p><small>Licence</small>{project.license.name || project.license.id}</p>}
-        {project.categories.some(c => labels[c]) && <p><small>Catégories</small>{project.categories.map(c => labels[c]).filter(Boolean).join(', ')}</p>}
+      <aside className="facts">{project.license && <p><small>{fr`Licence`}</small>{project.license.name || project.license.id}</p>}
+        {project.categories.some(c => labels[c]) && <p><small>{fr`Catégories`}</small>{project.categories.map(c => labels[c]).filter(Boolean).join(', ')}</p>}
         {links.map(([l, u]) => <button key={l} className="link" onClick={() => run(() => api.openExternal(u))}><ExternalLink />{l}</button>)}</aside></div>}
     {tab === 'gallery' && <ul className="gallery">{project.gallery.map(g => <li key={g.url}><img src={g.url} alt={g.title ?? ''} loading="lazy" />{g.title && <small>{g.title}</small>}</li>)}</ul>}
-    {tab === 'versions' && (!versions ? <p className="note">Chargement…</p> : !versions.length ? <Empty title="Aucune version compatible"><p>{mc ? `Rien pour Minecraft ${mc}${kind === 'mod' && inst ? ` avec ${loaderName(inst)}` : ''}.` : "Ce modpack n'a aucune version que Basalt peut lancer."}</p></Empty>
-      : <ul className="rows compact">{versions.map(v => <li key={v.id}><div className="row-main"><span className="row-text"><strong className="clip">{v.number}{v.type !== 'release' && <em> {v.type === 'beta' ? 'bêta' : 'alpha'}</em>}</strong><small className="clip">{ago(v.date)} · Minecraft {v.gameVersions.slice(-3).join(', ')}{kind === 'modpack' && ` · ${v.loaders.map(l => loaderName({ loader: l })).join(', ')}`}</small></span></div>
-        {inst?.content.some(c => c.versionId === v.id) && kind !== 'modpack' ? <button disabled>Installée</button> : <button disabled={busy || (kind !== 'modpack' && !inst)} onClick={() => install(id, v.id)}><Download />Installer</button>}</li>)}</ul>)}
+    {tab === 'versions' && (!versions ? <p className="note">{fr`Chargement…`}</p> : !versions.length ? <Empty title={fr`Aucune version compatible`}><p>{mc ? fr`Rien pour Minecraft ${mc}${kind === 'mod' && inst ? fr` avec ${loaderName(inst)}` : ''}.` : fr`Ce modpack n'a aucune version que Basalt peut lancer.`}</p></Empty>
+      : <ul className="rows compact">{versions.map(v => <li key={v.id}><div className="row-main"><span className="row-text"><strong className="clip">{v.number}{v.type !== 'release' && <em> {v.type === 'beta' ? fr`bêta` : fr`alpha`}</em>}</strong><small className="clip">{ago(v.date)}{' '}{fr`· Minecraft`}{' '}{v.gameVersions.slice(-3).join(', ')}{kind === 'modpack' && ` · ${v.loaders.map(l => loaderName({ loader: l })).join(', ')}`}</small></span></div>
+        {inst?.content.some(c => c.versionId === v.id) && kind !== 'modpack' ? <button disabled>{fr`Installée`}</button> : <button disabled={busy || (kind !== 'modpack' && !inst)} onClick={() => install(id, v.id)}><Download />{fr`Installer`}</button>}</li>)}</ul>)}
   </>
 }
