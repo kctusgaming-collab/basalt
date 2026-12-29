@@ -1,4 +1,4 @@
-import { Compass, House, Image, LayoutGrid, LifeBuoy, Plus, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
+import { Compass, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task } from '../shared/types'
@@ -9,6 +9,7 @@ import { Home, Library } from './Home'
 import { ImportDialog } from './Import'
 import { InstancePage, Memory } from './Instance'
 import { api, on, translated } from './lib'
+import { ProjectsPage } from './Projects'
 import { ShotsPage } from './Shots'
 import { SkinsPage } from './Skins'
 import { ReportDialog, StoragePanel } from './Support'
@@ -33,6 +34,7 @@ export function App() {
   }, [])
   const say = useCallback((text: string) => setToast({ text, error: false }), [])
 
+  const onProjects = view.page === 'projects', project = onProjects ? view.open : undefined
   const onSkins = view.page === 'skins'
   const instanceId = view.page === 'instance' ? view.id : undefined
   useEffect(() => {
@@ -44,11 +46,12 @@ export function App() {
       e.preventDefault(); setDropping(false)
       const paths = [...e.dataTransfer!.files].map(window.basaltPath).filter(Boolean)
       if (paths.length && onSkins) void run(async () => { try { await api.addSkins(paths) } finally { setSkinsAdded(n => n + 1) } })
+      else if (paths.length && onProjects) void run(async () => { const r = await api.addToProject(project, paths); if (r) { setView(v => v.page === 'projects' && v.open === r.id ? v : { page: 'projects', open: r.id }); say(r.added > 1 ? fr`${r.added} fichiers ajoutés` : fr`Fichier ajouté`) } })
       else if (paths.length) void run(async () => { const i = await api.importFiles(paths, instanceId); if (i) setView({ page: 'instance', id: i.id }); else say(paths.length > 1 ? fr`${paths.length} fichiers ajoutés` : fr`Fichier ajouté`) })
     }
     addEventListener('dragover', over); addEventListener('dragleave', leave); addEventListener('drop', drop)
     return () => { removeEventListener('dragover', over); removeEventListener('dragleave', leave); removeEventListener('drop', drop) }
-  }, [instanceId, onSkins, run, say])
+  }, [instanceId, onProjects, project, onSkins, run, say])
 
   if (!state) return null
   const start = (i: Instance, demo: boolean, world?: string) => {
@@ -60,7 +63,7 @@ export function App() {
   const official = (i: Instance) => void run(async () => { await api.playOfficial(i.id); say(fr`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
   const current = state.instances.find(i => i.id === instanceId)
   const onCreate = () => setCreating(true)
-  const nav = (page: 'home' | 'library' | 'discover' | 'shots' | 'skins' | 'settings', label: string, icon: ReactNode) =>
+  const nav = (page: 'home' | 'library' | 'discover' | 'projects' | 'shots' | 'skins' | 'settings', label: string, icon: ReactNode) =>
     <button className="nav" aria-current={view.page === page ? 'page' : undefined} onClick={() => setView({ page })}>{icon}{label}</button>
 
   return (
@@ -71,6 +74,7 @@ export function App() {
           {nav('home', fr`Accueil`, <House />)}
           {nav('library', fr`Bibliothèque`, <LayoutGrid />)}
           {nav('discover', fr`Découvrir`, <Compass />)}
+          {nav('projects', fr`Mes mods`, <Package />)}
           {nav('shots', fr`Captures`, <Image />)}
           {nav('skins', fr`Skins`, <Shirt />)}
           {nav('settings', fr`Réglages`, <Gear />)}
@@ -91,9 +95,10 @@ export function App() {
           ? <div className="account"><UserRound /><span className="clip">{state.account.name}</span><button className="link" onClick={() => run(api.logout)}>{fr`Déconnecter`}</button></div>
           : <button className="account" onClick={() => setSignIn(true)}><UserRound />{fr`Connecter un compte`}</button>}
       </aside>
-      <main key={view.page === 'instance' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}` : view.page}>
+      <main key={view.page === 'instance' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}` : view.page === 'projects' ? `p${view.open ?? ''}` : view.page}>
         {view.page === 'home' && <Home {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
         {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} />}
+        {view.page === 'projects' && <ProjectsPage {...shared} open={view.open} from={view.from} />}
         {view.page === 'shots' && <ShotsPage {...shared} />}
         {view.page === 'skins' && <SkinsPage {...shared} added={skinsAdded} />}
         {view.page === 'settings' && <SettingsPage {...shared} />}
@@ -113,7 +118,7 @@ export function App() {
           <button className="primary" onClick={() => { const i = demoFor; setDemoFor(null); official(i) }}>{fr`Ouvrir le launcher officiel`}</button>
         </div>
       </Dialog>}
-      {dropping && <div className="dropzone"><p>{current ? <>{fr`Dépose pour ajouter à`}{' '}<strong>{current.name}</strong></> : onSkins ? fr`Dépose tes skins au format PNG` : fr`Dépose un modpack .mrpack, ou un .zip de CurseForge`}</p></div>}
+      {dropping && <div className="dropzone"><p>{current ? <>{fr`Dépose pour ajouter à`}{' '}<strong>{current.name}</strong></> : onProjects ? fr`Dépose les fichiers .jar de tes mods` : onSkins ? fr`Dépose tes skins au format PNG` : fr`Dépose un modpack .mrpack, ou un .zip de CurseForge`}</p></div>}
       {toast && <div className="toast" data-error={toast.error || undefined} role={toast.error ? 'alert' : 'status'}><span>{toast.text}</span><button className="icon" aria-label={fr`Fermer`} onClick={() => setToast(null)}><X /></button></div>}
     </div>
   )

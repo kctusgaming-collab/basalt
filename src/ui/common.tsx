@@ -7,6 +7,7 @@ import { api } from './lib'
 export type View =
   | { page: 'home' | 'library' | 'shots' | 'skins' | 'settings' }
   | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string; from?: string }
+  | { page: 'projects'; open?: string; from?: string }
   /** focus : projet à retrouver dans la liste du contenu. */
   | { page: 'instance'; id: string; tab?: Tab; focus?: string }
 export type Tab = 'content' | 'worlds' | 'shots' | 'logs' | 'settings'

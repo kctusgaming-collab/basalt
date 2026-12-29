@@ -100,7 +100,7 @@ function Content(p: Props & { focus?: string }) {
     <ul className="rows compact" ref={list}>{items.map(c => {
       const u = updates.find(u => u.kind === c.kind && u.file === c.file)
       return <li key={c.kind + c.file} data-project={c.projectId} data-off={!c.enabled || undefined}>
-        <button className="row-main" disabled={!c.projectId} onClick={() => go({ page: 'discover', target: inst.id, kind: c.kind, open: c.projectId, from: inst.id })}>{c.icon ? <img src={c.icon} alt="" width={40} height={40} /> : <span className="noicon"><Package /></span>}
+        <button className="row-main" disabled={!c.projectId} onClick={() => go(c.projectId!.startsWith('own:') ? { page: 'projects', open: c.projectId, from: inst.id } : { page: 'discover', target: inst.id, kind: c.kind, open: c.projectId, from: inst.id })}>{c.icon ? <img src={c.icon} alt="" width={40} height={40} /> : <span className="noicon"><Package /></span>}
           <span className="row-text"><strong className="clip">{c.title}</strong><small className="clip">{KIND_ONE[c.kind]} · {c.versionName ?? c.file}{u && ` → ${u.to}`}</small></span></button>
         {u && <button disabled={busy || live} onClick={() => apply([u])}><Download />{fr`Mettre à jour`}</button>}
         {c.projectId && <button className="icon" aria-label={fr`Changer la version de ${c.title}`} title={fr`Changer de version`} disabled={live || busy} onClick={() => setChoosing(c)}><History /></button>}

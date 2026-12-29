@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { join, parse } from 'node:path'
-import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Projects, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -22,6 +22,7 @@ const mojang = new Mojang(root)
 const instances = new Instances(root)
 const saves = new Saves(instances)
 const skins = new Skins(root)
+const projects = new Projects(root, instances, square)
 const modrinth = new Modrinth(root, instances)
 const settingsFile = join(root, 'settings.json')
 let curseKey = ''
@@ -48,7 +49,7 @@ const tasks = new Map<string, Task>()
 
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
-  instances: await instances.list(), running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
+  instances: await instances.list(), projects: await projects.list(), running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
   account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
@@ -154,12 +155,18 @@ const listForeign = (all: Foreign[]): ForeignInstance[] => all.map(f => {
 })
 
 /** Enregistre une image comme icône carrée de l'instance. */
-async function setIcon(id: string, path: string): Promise<void> {
-  const image = nativeImage.createFromPath(path)
-  if (image.isEmpty()) throw new Error('Image illisible')
+/** Image carrée de 256 pixels au format PNG, ou null si elle est illisible. */
+function square(data: Buffer): Buffer | null {
+  const image = nativeImage.createFromBuffer(data)
+  if (image.isEmpty()) return null
   const { width, height } = image.getSize(), side = Math.min(width, height)
-  const square = image.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 256, height: 256 })
-  await writeFile(join(instances.path(id), 'icon.png'), square.toPNG())
+  return image.crop({ x: Math.floor((width - side) / 2), y: Math.floor((height - side) / 2), width: side, height: side }).resize({ width: 256, height: 256 }).toPNG()
+}
+
+async function setIcon(id: string, path: string): Promise<void> {
+  const png = square(await readFile(path))
+  if (!png) throw new Error('Image illisible')
+  await writeFile(join(instances.path(id), 'icon.png'), png)
   await instances.update(id, i => { i.icon = `basalt://app/icon/${id}?v=${Date.now()}` })
 }
 
@@ -268,10 +275,11 @@ const api: Api = {
     else await shell.openPath(path)
   },
   async checkUpdates(id) {
-    const [a, b] = await Promise.all([modrinth.checkUpdates(id), curse.checkUpdates(id)])
+    const mine = await projects.checkUpdates(id), others = (await instances.get(id)).content.some(c => !isOwn(c.projectId))
+    const [a, b] = others ? await Promise.all([modrinth.checkUpdates(id), curse.checkUpdates(id)]) : [[], []]
     // Les mods d'un modpack changent avec lui : un par un, ils pourraient ne plus aller ensemble.
     const { pack } = await instances.get(id), own = pack ? (await packFiles(instances, id)).files : {}
-    return [...a, ...b.filter(u => !a.some(x => x.kind === u.kind && x.file === u.file))].filter(u => !(`${FOLDERS[u.kind]}/${u.file}` in own))
+    return [...mine, ...a, ...b.filter(u => !a.some(x => x.kind === u.kind && x.file === u.file))].filter(u => !(`${FOLDERS[u.kind]}/${u.file}` in own))
   },
   async packUpdate(id) {
     const { pack } = await instances.get(id)
@@ -304,11 +312,11 @@ const api: Api = {
     return task(`Passage de ${inst.name} en ${mc}`, id, step => lock(`install:${id}`, async () => {
       step('Recherche des mods')(0, 0)
       const loaderVersion = loader === 'vanilla' ? undefined : await latestLoader(root, loader, mc)
-      const [a, b] = await Promise.all([modrinth.planMove(inst, mc, loader), curse.planMove(inst, mc, loader)])
+      const found = await Promise.all([modrinth.planMove(inst, mc, loader), curse.planMove(inst, mc, loader), projects.planMove(inst, mc, loader)])
       idle(id)
       await saves.autoBackup(id, step('Sauvegarde des mondes'))
       crashes.delete(id)
-      return modrinth.move(id, { mcVersion: mc, loader, loaderVersion }, { plans: [...a.plans, ...b.plans], off: [...a.off, ...b.off] }, step('Téléchargement'))
+      return modrinth.move(id, { mcVersion: mc, loader, loaderVersion }, { plans: found.flatMap(f => f.plans), off: found.flatMap(f => f.off) }, step('Téléchargement'))
     }))
   },
   async detachPack(id) { await instances.update(id, i => { i.pack = undefined }); push() },
@@ -341,6 +349,24 @@ const api: Api = {
     else await openOfficial()
     return file
   },
+  async createProject(o) { const { id } = await projects.create(o); push(); return id },
+  async addToProject(id, paths) {
+    if (!paths) {
+      const r = await dialog.showOpenDialog(win!, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Mods', extensions: ['jar'] }] })
+      if (r.canceled) return null
+      paths = r.filePaths
+    }
+    try { return await projects.add(paths, id) } finally { push() }
+  },
+  async updateProject(id, o) { await projects.update(id, o); push() },
+  async chooseProjectIcon(id) {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
+    if (r.canceled) return
+    await projects.setIcon(id, await readFile(r.filePaths[0]))
+    push()
+  },
+  async removeProject(id) { await projects.remove(id); push() },
+  async removeProjectVersion(id, versionId) { await projects.removeVersion(id, versionId); push() },
   storage: () => storage(root, instances),
   async clean() {
     if (running.size) throw new Error("Ferme d'abord le jeu")
@@ -362,7 +388,7 @@ const api: Api = {
     idle(id)
     await task('Mise à jour du contenu', id, step => lock(`install:${id}`, async () => {
       if (settings.backupOnUpdate) await saves.autoBackup(id, step('Sauvegarde des mondes'))
-      const plans = await Promise.all([modrinth.plan(updates.filter(u => !isCurse(u.versionId))), curse.plan(updates.filter(u => isCurse(u.versionId)))])
+      const plans = await Promise.all([modrinth.plan(updates.filter(u => !isCurse(u.versionId) && !isOwn(u.versionId))), projects.plan(id, updates.filter(u => isOwn(u.versionId))), curse.plan(updates.filter(u => isCurse(u.versionId)))])
       await modrinth.applyUpdates(id, plans.flat(), step('Téléchargement'))
     }))
   },
@@ -381,7 +407,7 @@ const api: Api = {
     push()
   },
   project: p => isCurse(p) ? curse.details(p) : modrinth.details(p),
-  projectVersions: (p, kind, mc, loader) => (isCurse(p) ? curse : modrinth).versions(p, kind, mc, loader),
+  projectVersions: (p, kind, mc, loader) => isOwn(p) ? projects.versions(p, mc, loader) : (isCurse(p) ? curse : modrinth).versions(p, kind, mc, loader),
   async dismissCrash(id) { crashes.delete(id); push() },
   async play(id, demo, world) {
     if (running.has(id)) throw new Error('Cette instance est déjà lancée')
@@ -439,6 +465,11 @@ const api: Api = {
   async installProject(instanceId, projectId, kind, versionId) {
     idle(instanceId)
     const inst = await instances.get(instanceId)
+    if (isOwn(projectId)) return task(`Ajout dans ${inst.name}`, instanceId, step => lock(`install:${instanceId}`, async () => {
+      const { title, needs } = await projects.install(instanceId, projectId, versionId), added = [title]
+      for (const n of needs) added.push(...await modrinth.install(instanceId, n, 'mod', step('Téléchargement')).catch(e => { throw new Error(`${title} est installé, mais il lui manque une bibliothèque : ${(e as Error).message}`) }))
+      return added
+    }))
     return task(`Ajout dans ${inst.name}`, instanceId, step => lock(`install:${instanceId}`, () => (isCurse(projectId) ? curse : modrinth).install(instanceId, projectId, kind, step('Téléchargement'), versionId)))
   },
   installModpack: (projectId, versionId) => task('Installation du modpack', undefined, step => (isCurse(projectId) ? curse : modrinth).installPack(projectId, settings.defaultMemoryMb, step, versionId)),
@@ -532,7 +563,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'basalt', privileges: { standard
 async function localImage(url: string): Promise<Response> {
   try {
     const [, type, id, file] = new URL(url).pathname.split('/').map(decodeURIComponent)
-    const path = type === 'icon' ? join(instances.path(id), 'icon.png') : type === 'skin' ? skins.path(id) : type === 'shot' && /\.png$/i.test(file) ? instances.child(id, 'screenshots', file) : null
+    const path = type === 'icon' ? join(instances.path(id), 'icon.png') : type === 'skin' ? skins.path(id) : type === 'project' ? projects.iconPath(id) : type === 'shot' && /\.png$/i.test(file) ? instances.child(id, 'screenshots', file) : null
     if (path) return new Response(new Uint8Array(await readFile(path)), { headers: { 'Content-Type': 'image/png' } })
   } catch { /* introuvable */ }
   return new Response(null, { status: 404 })

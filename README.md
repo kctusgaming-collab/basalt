@@ -10,6 +10,7 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Import** des instances de Modrinth App, Prism Launcher, MultiMC, CurseForge, ATLauncher, GDLauncher et du launcher officiel
 - **Partage :** import et export de modpacks `.mrpack`, copie d'instance, glisser-déposer
 - **Rangement :** favoris, groupes, place prise sur le disque et nettoyage des fichiers inutiles
+- **Mes mods :** un projet par mod personnel, avec ses versions lues dans les `.jar`, installé et mis à jour dans les instances
 - **Skins :** collection avec aperçu, à porter en un clic avec un compte connecté, ou par le launcher officiel
 - **Apparence :** thème clair ou sombre, cinq couleurs, icônes personnalisées, en français ou en anglais
 

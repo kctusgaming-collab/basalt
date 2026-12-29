@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { cp, rm } from 'node:fs/promises'
+import { cp, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ContentItem, ContentKind, ContentUpdate, Instance, Loader, PackMeta, Project, ProjectKind, ProjectVersion, SearchHit, SearchQuery, SearchResult } from '../shared/types'
 import { FOLDERS, type Instances } from './instances'
@@ -74,7 +74,15 @@ const primary = (v: MVersion) => {
 const id = (s: string) => encodeURIComponent(s)
 
 /** Mise à jour prête à télécharger, qu'elle vienne de Modrinth ou de CurseForge. */
-export interface Plan { update: ContentUpdate; url: string; hash: { sha512?: string; sha1?: string }; size: number; headers?: Record<string, string>; item: ContentItem; needs: string[] }
+/** `local` : fichier déjà sur le disque, à copier au lieu de télécharger. */
+export interface Plan { update: ContentUpdate; url: string; local?: string; hash: { sha512?: string; sha1?: string }; size: number; headers?: Record<string, string>; item: ContentItem; needs: string[] }
+
+/** Rassemble les fichiers des mises à jour dans `staging`, nommés 0, 1, 2… */
+async function gather(plans: Plan[], staging: string, progress: Progress): Promise<void> {
+  await mkdir(staging, { recursive: true })
+  await downloadAll(plans.flatMap((p, i) => p.local ? [] : [{ url: p.url, ...p.hash, size: p.size, headers: p.headers, path: join(staging, String(i)) }]), progress)
+  for (const [i, p] of plans.entries()) if (p.local) await cp(p.local, join(staging, String(i)))
+}
 
 export class Modrinth {
   constructor(private root: string, private instances: Instances) {}
@@ -161,7 +169,8 @@ export class Modrinth {
   /** Cherche les mises à jour, y compris des fichiers ajoutés à la main. */
   async checkUpdates(instanceId: string): Promise<ContentUpdate[]> {
     const inst = await this.instances.get(instanceId)
-    const files = await this.hashes(inst)
+    // Les mods du joueur se mettent à jour depuis ses propres projets.
+    const files = (await this.hashes(inst)).filter(f => !f.item.projectId?.startsWith('own:'))
     const current = await this.byHash('version_files', files.map(f => f.hash))
     const found: ContentUpdate[] = []
     for (const kind of Object.keys(FOLDERS) as ContentKind[]) {
@@ -195,7 +204,7 @@ export class Modrinth {
 
   /** Cherche chaque mod pour une autre version du jeu. `off` : ceux qui n'y existent pas. */
   async planMove(inst: Instance, mc: string, loader: Loader): Promise<{ plans: Plan[]; off: ContentItem[] }> {
-    const mods = (await this.hashes(inst)).filter(h => h.item.kind === 'mod' && !h.item.projectId?.startsWith('cf:')), plans: Plan[] = [], off: ContentItem[] = []
+    const mods = (await this.hashes(inst)).filter(h => h.item.kind === 'mod' && !/^(cf|own):/.test(h.item.projectId ?? '')), plans: Plan[] = [], off: ContentItem[] = []
     if (loader === 'vanilla' || !mods.length) return { plans, off: mods.map(m => m.item) }
     const o = { loaders: loadersFor('mod', loader), game_versions: [mc] }, hashes = mods.map(m => m.hash)
     const [stable, any] = await Promise.all([this.byHash('version_files/update', hashes, { ...o, version_types: ['release'] }), this.byHash('version_files/update', hashes, o)])
@@ -220,7 +229,7 @@ export class Modrinth {
     const failed = found.off.filter(c => c.enabled).map(c => c.title)
     let now: Instance
     try {
-      await downloadAll(plans.map((p, i) => ({ url: p.url, ...p.hash, size: p.size, headers: p.headers, path: join(staging, String(i)) })), progress)
+      await gather(plans, staging, progress)
       now = await migrate(this.instances, instanceId, to, staging, plans, found.off)
     } finally { await rm(staging, { recursive: true, force: true }) }
     const have = new Set(now.content.map(c => c.projectId))
@@ -240,7 +249,7 @@ export class Modrinth {
     const staging = join(this.root, 'tmp', randomBytes(6).toString('hex'))
     try {
       // Rien n'est remplacé avant que tous les fichiers soient téléchargés et vérifiés.
-      await downloadAll(ready.map((p, i) => ({ url: p.url, ...p.hash, size: p.size, headers: p.headers, path: join(staging, String(i)) })), progress)
+      await gather(ready, staging, progress)
       await this.instances.replace(instanceId, staging, ready)
     } finally { await rm(staging, { recursive: true, force: true }) }
     // Une nouvelle version peut demander une nouvelle dépendance.

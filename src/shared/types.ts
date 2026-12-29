@@ -23,6 +23,10 @@ export interface Change { id: string; at: number; items: { old: ContentItem; fil
 }
 /** Modpack d'où vient une instance. */
 export interface PackMeta { projectId: string; versionId: string; versionName: string; title: string }
+/** Fichier d'un mod du joueur. `minecraft` : versions demandées, telles qu'écrites par le mod. `needs` : bibliothèques connues qu'il lui faut. */
+export interface OwnVersion { id: string; number: string; file: string; loaders: Loader[]; minecraft: string[]; needs: string[]; size: number; added: number }
+/** Mod du joueur, avec ses versions de la plus récente à la plus ancienne. L'identifiant commence par « own: ». */
+export interface OwnProject { id: string; modId?: string; name: string; description: string; icon?: string; created: number; versions: OwnVersion[] }
 /** Skin de la collection. `old` : ancien format 64 × 32, toujours à bras larges. */
 export interface Skin { id: string; name: string; slim: boolean; old?: boolean; added: number }
 /** Place prise sur le disque, en octets. */
@@ -148,6 +152,7 @@ export interface Settings {
 }
 export interface AccountInfo { name: string; uuid: string }
 export interface AppState {
+  projects: OwnProject[]
   instances: Instance[]
   running: string[]
   settings: Settings
@@ -209,6 +214,13 @@ export interface Api {
   /** L'instance ne suit plus son modpack : ses mods se mettent à jour un par un. */
   detachPack(id: string): Promise<void>
   storage(): Promise<Storage>
+  createProject(o: { name: string; description: string }): Promise<string>
+  /** Ajoute des .jar. Sans chemins, ouvre le choix de fichiers ; sans projet, chaque mod rejoint le sien. Null si le joueur annule. */
+  addToProject(id?: string, paths?: string[]): Promise<{ id: string; added: number } | null>
+  updateProject(id: string, o: { name?: string; description?: string }): Promise<void>
+  chooseProjectIcon(id: string): Promise<void>
+  removeProject(id: string): Promise<void>
+  removeProjectVersion(id: string, versionId: string): Promise<void>
   skins(): Promise<Skin[]>
   /** Sans chemins, ouvre le choix de fichiers. Renvoie le nombre de skins ajoutés. */
   addSkins(paths?: string[]): Promise<number>

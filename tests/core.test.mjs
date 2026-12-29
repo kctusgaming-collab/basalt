@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, writeFile, access, mkdir, utimes } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, access, mkdir, readdir, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -540,6 +540,63 @@ test('skins : collection, formats refusés et envoi', async () => {
   try { await core.wearSkin('T', png(64, 64), true); status = 429; await assert.rejects(core.wearSkin('T', png(64, 64), true), /trop souvent/) } finally { core.setFetch((u, i) => fetch(u, i)) }
 })
 
+test('mes mods : versions de Minecraft demandées', () => {
+  const ok = (r, v) => core.accepts([].concat(r), v)
+  for (const [r, yes, no] of [['~1.21.11', '1.21.11', '1.22'], ['~1.21', '1.21.4', '1.22'], ['>=1.21 <1.21.5', '1.21.4', '1.21.5'], ['>= 1.21', '1.22', '1.20.6'], ['1.21.x', '1.21.4', '1.20'], ['1.21.1', '1.21.1', '1.21.2'], ['^1.20', '1.21', '2.0'], ['>=1.21.11-', '1.21.11', '1.21.10'],
+    ['[1.21.1,1.22)', '1.21.11', '1.22'], ['[1.20.1]', '1.20.1', '1.20.2'], ['(,1.20]', '1.20', '1.20.1'], ['[1.20.1,)', '1.21', '1.20'], ['[1.19,1.20),[1.21,1.22)', '1.21.1', '1.20.1']]) { assert.ok(ok(r, yes), `${r} ${yes}`); assert.ok(!ok(r, no), `${r} ${no}`) }
+  assert.ok(ok('*', '1.8') && ok([], '1.8') && ok('1.20', '26w01a') && ok(['1.20', '1.21'], '1.21'))
+  assert.deepEqual([['~1.21.11'], ['>=1.21 <1.22'], ['[1.21.1,1.22)'], ['[1.20.1]'], ['*'], ['1.20', '1.21']].map(core.describe), ['1.21.11', '1.21+ <1.22', '1.21.1+ < 1.22', '1.20.1', '', '1.20, 1.21'])
+  assert.deepEqual(['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'].sort((a, b) => core.compareNumbers(b, a)), ['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'])
+})
+
+test('mes mods : projet, versions, installation, mise à jour et annulation', async () => {
+  const root = await temp(), s = new core.Instances(root), p = new core.Projects(root, s, b => b), m = new core.Modrinth(root, s)
+  const jar = async (name, files) => { const f = join(root, 'src', name); await core.writeZip(f, Object.entries(files).map(([name, d]) => ({ name, data: Buffer.from(typeof d === 'string' ? d : JSON.stringify(d)) }))); return f }
+  const fabric = (version, mc, more = {}) => ({ 'fabric.mod.json': { id: 'monmod', name: 'Mon Mod', description: 'Test', version, icon: 'assets/i.png', depends: { minecraft: mc, 'fabric-api': '*', java: '>=21' }, ...more }, 'assets/i.png': 'PNG' })
+  const a = await jar('monmod-1.0.0.jar', fabric('1.0.0', '~1.21.11')), b = await jar('monmod-1.1.0.jar', fabric('1.1.0', '~1.21.11')), c = await jar('monmod-old.jar', fabric('1.0.0', '1.21.1'))
+  const { id, added } = await p.add([a, c, await jar('monmod-1.0.0-sources.jar', fabric('1.0.0', '*'))])
+  assert.equal(added, 2)
+  let mod = await p.get(id)
+  assert.deepEqual([mod.name, mod.modId, mod.versions.length, mod.versions[0].needs, !!mod.icon], ['Mon Mod', 'monmod', 2, ['fabric-api'], true])
+
+  const i = await s.create({ name: 'A', mcVersion: '1.21.11', loader: 'fabric', memoryMb: 2048 }), dir = join(s.gameDir(i.id), 'mods')
+  await m.addFile(i.id, await jar('ancien.jar', fabric('0.9', '*'))).catch(async () => { await mkdir(dir, { recursive: true }); await m.addFile(i.id, join(root, 'src', 'ancien.jar')) })
+  const r = await p.install(i.id, id)
+  assert.deepEqual([r.title, r.needs], ['Mon Mod', ['P7dR8mSH']])
+  let now = (await s.get(i.id)).content
+  assert.deepEqual(now.map(x => [x.file, x.enabled, x.versionName]).sort(), [['ancien.jar', false, undefined], ['monmod-1.0.0.jar', true, '1.0.0']])
+  assert.deepEqual(await p.checkUpdates(i.id), [])
+
+  await p.add([b], id)
+  const [u] = await p.checkUpdates(i.id)
+  assert.deepEqual([u.from, u.to], ['1.0.0', '1.1.0'])
+  await s.update(i.id, x => { x.content.push({ kind: 'mod', file: 'api.jar', enabled: true, title: 'API', projectId: 'P7dR8mSH' }) }); await core.writeZip(join(dir, 'api.jar'), [{ name: 'x', data: Buffer.from('x') }])
+  const one = await p.plan(i.id, [u]); assert.equal(one.length, 1)
+  await m.applyUpdates(i.id, await p.plan(i.id, [u]), () => {})
+  assert.deepEqual(await readFile(join(dir, 'monmod-1.1.0.jar')), await readFile(b)); await assert.rejects(access(join(dir, 'monmod-1.0.0.jar')))
+  await s.undo(i.id); assert.deepEqual(await readFile(join(dir, 'monmod-1.0.0.jar')), await readFile(a))
+
+  // Même numéro recompilé : il remplace l'ancien fichier, et l'instance le voit.
+  await p.install(i.id, id, (await p.get(id)).versions[0].id)
+  const again = await jar('monmod-1.1.0.jar', { ...fabric('1.1.0', '~1.21.11'), 'x.class': 'neuf' }); await p.add([again], id)
+  mod = await p.get(id); assert.equal(mod.versions.length, 3); assert.equal((await p.checkUpdates(i.id)).length, 1)
+  assert.equal((await readdir(join(root, 'projects', id.slice(4), 'versions'))).length, 3)
+
+  assert.deepEqual((await p.versions(id, '1.21.1', 'quilt')).map(v => v.number), ['1.0.0'])
+  const move = await p.planMove(await s.get(i.id), '1.21.1', 'fabric'); assert.equal(move.plans[0].update.to, '1.0.0')
+  assert.equal((await p.planMove(await s.get(i.id), '1.21.1', 'forge')).off.length, 1)
+  const forge = await s.create({ name: 'F', mcVersion: '1.21.1', loader: 'forge', memoryMb: 2048 }); await assert.rejects(p.install(forge.id, id, mod.versions[0].id), /Fabric/)
+
+  const neo = await jar('neo-2.0.jar', { 'META-INF/neoforge.mods.toml': `modLoader="javafml"\n[[mods]]\nmodId="neomod" # id\nversion="\${file.jarVersion}"\ndisplayName="Néo"\ndescription=\'\'\'Deux\nlignes\'\'\'\n[[dependencies.neomod]]\nmodId="neoforge"\nversionRange="[21,)"\n[[dependencies.neomod]]\nmodId="minecraft"\nversionRange="[1.21.1,1.22)"`, 'META-INF/MANIFEST.MF': 'Manifest-Version: 1.0\r\nImplementation-Version: 2.0.1\r\n' })
+  await assert.rejects(p.add([neo], id), /autre mod/)
+  const n = await p.get((await p.add([neo])).id); assert.deepEqual([n.name, n.versions[0].number, n.versions[0].loaders, n.versions[0].minecraft, n.description], ['Néo', '2.0.1', ['neoforge'], ['[1.21.1,1.22)'], 'Deux\nlignes'])
+  await assert.rejects(p.add([await jar('rien.jar', { 'a.txt': 'x' })]), /pas un mod/); await assert.rejects(p.add(['x.zip']), /\.jar/)
+  await assert.rejects(p.get('own:../../x')); assert.throws(() => p.jar(id, '../x'), /inconnue/)
+
+  await p.update(id, { name: 'Renommé' }); assert.ok((await s.get(i.id)).content.some(x => x.title === 'Renommé'))
+  await p.remove(id); now = (await s.get(i.id)).content; assert.ok(now.some(x => x.title === 'Renommé' && !x.projectId)); assert.equal((await p.list()).length, 1)
+})
+
 test('nettoyage : seuls les fichiers dont aucune instance ne se sert partent', async () => {
   const root = await temp(), S = new core.Instances(root), put = async (p, d = 'x') => { await mkdir(join(root, p, '..'), { recursive: true }); await writeFile(join(root, p), typeof d === 'string' ? d : JSON.stringify(d)) }
   const { id } = await S.create({ name: 'A', mcVersion: '1.21.1', loader: 'forge', loaderVersion: '52.0', memoryMb: 1024 })
@@ -568,7 +625,6 @@ test('rapport : aucune donnée personnelle', () => {
 })
 
 test('anglais : chaque texte a sa traduction', async () => {
-  const { readdir } = await import('node:fs/promises')
   // Lit un texte entre accents graves, en remplaçant ${…} par {}, même imbriqué.
   const read = (s, i) => { let key = ''; for (; s[i] !== '`'; i++) { if (s[i] === '$' && s[i + 1] === '{') { let d = 1; for (i += 2; d; i++) { if (s[i] === '`') { i = read(s, i + 1)[1] } else if (s[i] === '{') d++; else if (s[i] === '}') d-- } i--; key += '{}' } else key += s[i] } return [key, i] }
   const missing = []
