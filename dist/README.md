@@ -1,9 +1,9 @@
 # Télécharger Basalt
 
-## Dernière version : 0.11.0
+## Dernière version : 0.12.0
 
-- **Mac** (puces Apple et Intel) : [télécharger le .dmg](https://github.com/kctusgaming-collab/basalt/releases/download/v0.11.0/Basalt-0.11.0-mac-universal.dmg) (213 Mo)
-- **Windows** : [télécharger l'installateur](https://github.com/kctusgaming-collab/basalt/releases/download/v0.11.0/Basalt-0.11.0-win-x64.exe) (108 Mo)
+- **Mac** (puces Apple et Intel) : [télécharger le .dmg](https://github.com/kctusgaming-collab/basalt/releases/download/v0.12.0/Basalt-0.12.0-mac-universal.dmg) (214 Mo)
+- **Windows** : [télécharger l'installateur](https://github.com/kctusgaming-collab/basalt/releases/download/v0.12.0/Basalt-0.12.0-win-x64.exe) (109 Mo)
 
 Pour l'installation, suis le [guide](../README.md#installer-sur-mac-macos-13-ou-plus). Ensuite, Basalt se met à jour tout seul.
 
@@ -11,6 +11,7 @@ Pour l'installation, suis le [guide](../README.md#installer-sur-mac-macos-13-ou-
 
 | Version | Date | Mac | Windows |
 | --- | --- | --- | --- |
+| [0.12.0](https://github.com/kctusgaming-collab/basalt/releases/tag/v0.12.0) | 29 décembre 2026 | [Mac](https://github.com/kctusgaming-collab/basalt/releases/download/v0.12.0/Basalt-0.12.0-mac-universal.dmg) (214 Mo) | [Windows](https://github.com/kctusgaming-collab/basalt/releases/download/v0.12.0/Basalt-0.12.0-win-x64.exe) (109 Mo) |
 | [0.11.0](https://github.com/kctusgaming-collab/basalt/releases/tag/v0.11.0) | 29 décembre 2026 | [Mac](https://github.com/kctusgaming-collab/basalt/releases/download/v0.11.0/Basalt-0.11.0-mac-universal.dmg) (213 Mo) | [Windows](https://github.com/kctusgaming-collab/basalt/releases/download/v0.11.0/Basalt-0.11.0-win-x64.exe) (108 Mo) |
 | [0.9.0](https://github.com/kctusgaming-collab/basalt/releases/tag/v0.9.0) | 29 décembre 2026 | [Mac](https://github.com/kctusgaming-collab/basalt/releases/download/v0.9.0/Basalt-0.9.0-mac-universal.dmg) (213 Mo) | [Windows](https://github.com/kctusgaming-collab/basalt/releases/download/v0.9.0/Basalt-0.9.0-win-x64.exe) (108 Mo) |
 | [0.8.0](https://github.com/kctusgaming-collab/basalt/releases/tag/v0.8.0) | 29 décembre 2026 | [Mac](https://github.com/kctusgaming-collab/basalt/releases/download/v0.8.0/Basalt-0.8.0-mac-universal.dmg) (213 Mo) | [Windows](https://github.com/kctusgaming-collab/basalt/releases/download/v0.8.0/Basalt-0.8.0-win-x64.exe) (108 Mo) |
