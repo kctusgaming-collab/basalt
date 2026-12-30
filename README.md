@@ -23,6 +23,7 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Rangement :** instances à déplacer à la souris (ou avec Alt et une flèche) dans toutes les interfaces
 - **Skins :** collection en 3D à tourner à la souris, galerie de la communauté (MineSkin) et skin de n'importe quel joueur par son pseudo, à porter en un clic avec un compte connecté, ou par le launcher officiel
 - **Quatre interfaces** au choix dans les réglages : Panorama, Atelier, Orgues (hexagones à personnaliser d'un clic droit) et Classique
+- **Premier lancement guidé**, et un « ? » qui explique les mots difficiles
 - **Écran des nouveautés** après chaque mise à jour
 - **Apparence :** thème clair ou sombre, cinq couleurs, icônes personnalisées, en français ou en anglais
 

@@ -7,6 +7,7 @@ import type { Instance, Project, ProjectKind, ProjectVersion, SearchHit, SearchQ
 import { contentOf, Empty, loaderName, Tabs, type Shared } from './common'
 import { ago, api, compact } from './lib'
 import { VersionDialog } from './Versions'
+import { Help } from './Help'
 
 const KINDS: [ProjectKind, string][] = [['mod', fr`Mods`], ['modpack', fr`Modpacks`], ['resourcepack', fr`Packs de textures`], ['shader', fr`Shaders`]]
 const CATEGORIES: Record<ProjectKind, [string, string][]> = {
@@ -86,7 +87,7 @@ export function Discover({ target, kind: firstKind, open: firstOpen, from, query
     {open && <ProjectPage key={open} id={open} kind={kind} inst={inst} back={back} run={run} busy={busy.includes(open)} install={install} origin={origin} action={title => action(open, title, true)} picker={picker} />}
     {choosing && <VersionDialog {...choosing} kind={kind} inst={inst} close={() => setChoosing(null)} install={v => install(choosing.id, v)} />}
     <div className="stack" hidden={!!open}>
-      <div className="head"><h1>{fr`Découvrir`}</h1>{!plugins && <div className="segments two" role="radiogroup" aria-label={fr`Site`}>{(['modrinth', 'curseforge'] as const).map(s => <label key={s}><input type="radio" name="source" checked={source === s} onChange={() => setSource(s)} />{s === 'modrinth' ? 'Modrinth' : 'CurseForge'}</label>)}</div>}</div>
+      <div className="head"><h1 className="helped">{fr`Découvrir`}<Help word={plugins && kind === 'mod' ? 'plugin' : kind} /></h1>{!plugins && <div className="segments two" role="radiogroup" aria-label={fr`Site`}>{(['modrinth', 'curseforge'] as const).map(s => <label key={s}><input type="radio" name="source" checked={source === s} onChange={() => setSource(s)} />{s === 'modrinth' ? 'Modrinth' : 'CurseForge'}</label>)}</div>}</div>
       <Tabs items={plugins ? KINDS.map(([k, l]) => [k, k === 'mod' ? fr`Plugins` : l]) : KINDS} value={kind} onChange={k => { setKind(k); setCategory('') }} />
       <div className="toolbar">
         <div className="search"><Search /><input type="search" aria-label={fr`Rechercher`} placeholder={fr`Rechercher sur ${site}`} value={text} onChange={e => setText(e.target.value)} /></div>
@@ -100,7 +101,7 @@ export function Discover({ target, kind: firstKind, open: firstOpen, from, query
           <span className="row-text"><strong className="clip">{h.title} <em>{fr`par`}{' '}{h.author}</em></strong><span className="desc">{h.description}</span>
             <small className="clip">{[fr`${compact(h.downloads)} téléchargements`, ...h.categories.map(c => labels[c]).filter(Boolean).slice(0, 3)].join(' · ')}</small></span></button>
         {action(h.project_id, h.title)}</li>)}</ul>
-      {locked ? <Empty title={fr`CurseForge demande une clé`}><p>{fr`Elle est gratuite. Crée-la sur le site de CurseForge, puis colle-la dans les réglages de Basalt.`}</p><button className="primary" onClick={() => go({ page: 'settings' })}>{fr`Ouvrir les réglages`}</button></Empty>
+      {locked ? <Empty title={fr`CurseForge demande une clé`}><p>{fr`Elle est gratuite. Crée-la sur le site de CurseForge, puis colle-la dans les réglages de Basalt.`}</p><button className="primary" onClick={() => go({ page: 'settings', tab: 'account' })}>{fr`Ouvrir les réglages`}</button></Empty>
         : status === 'loading' ? <p className="note">{fr`Recherche…`}</p>
         : status !== 'ready' ? <Empty title={fr`${site} ne répond pas`}><p>{status}</p><button onClick={() => load(hits.length)}>{fr`Réessayer`}</button></Empty>
         : !hits.length ? <Empty title={fr`Aucun résultat`}><p>{mcVersion ? fr`Rien ne correspond pour Minecraft ${mcVersion}${loader ? fr` avec ${loaderName({ loader })}` : ''}. Essaie un autre mot, une autre catégorie ou une autre instance.` : fr`Essaie un autre mot ou une autre catégorie.`}</p></Empty>

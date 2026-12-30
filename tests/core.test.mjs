@@ -972,3 +972,9 @@ test('version du Store : reprend les données de l’autre version sans y touche
   assert.deepEqual((await readdir(to)).sort(), ['hosted', 'instances', 'servers.json', 'settings.json', 'skins', 'tmp']); assert.deepEqual(await readdir(join(to, 'tmp')), []); assert.deepEqual(await readdir(join(to, 'hosted/s--y')), ['instance.json', 'minecraft']); assert.deepEqual(await readdir(join(to, 'hosted/s--y/minecraft')), [])
   assert.equal(await readFile(join(from, 'hosted/s--y/minecraft/basalt.pid'), 'utf8'), '12'); assert.equal(await core.leftBehind(from, to), 0)
 })
+
+test('premier lancement : la version conseillée a déjà beaucoup de mods', async () => {
+  const hits = { a: 500, b: 700, c: 1300, d: 2000 }, versions = Object.keys(hits)
+  const modrinth = new core.Modrinth(); modrinth.search = async q => ({ hits: [], total: hits[q.mcVersion] })
+  assert.equal(await modrinth.easyVersion(versions), 'c')
+})

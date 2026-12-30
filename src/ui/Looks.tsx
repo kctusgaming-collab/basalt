@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, FolderInput, FolderOpen, Globe, Image, Package, Plus, Search, Star } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Download, FolderInput, FolderOpen, Globe, Image, Package, Plus, Search, Sparkles, Star } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { Instance, Settings } from '../shared/types'
@@ -8,15 +8,16 @@ import { Empty, loaderName, PlayButton, type Shared, type Tab, type View } from 
 import { HexFace } from './HexEditor'
 import { InstancePage } from './Instance'
 import { ago, api, playtime } from './lib'
+import { Help } from './Help'
 
 export type Look = Settings['look']
-export interface HomeProps extends Shared { onCreate: () => void; onImport: () => void; picked?: Instance; pick: (id: string) => void }
+export interface HomeProps extends Shared { onCreate: () => void; onGuide: () => void; onImport: () => void; picked?: Instance; pick: (id: string) => void }
 
 const mods = (i: Instance) => { const n = i.content.filter(c => c.kind === 'mod').length; return n > 1 ? fr`${n} mods` : n ? fr`1 mod` : fr`Aucun mod` }
 const played = (i: Instance) => i.lastPlayed ? fr`joué ${ago(i.lastPlayed)}` : fr`jamais joué`
 
-const Start = ({ onCreate, onImport }: HomeProps) => <><div className="intro"><h1>{fr`Crée ta première instance`}</h1><p>{fr`Chacune garde sa version de Minecraft, ses mods et ses mondes.`}</p></div>
-  <div className="actions"><button className="glass" onClick={onImport}><FolderInput />{fr`Importer`}</button><button className="primary" onClick={onCreate}><Plus />{fr`Nouvelle instance`}</button></div></>
+const Start = ({ onGuide, onImport }: HomeProps) => <><div className="intro"><h1>{fr`Bienvenue dans Basalt`}</h1><p>{fr`Dis comment tu veux jouer, Basalt prépare tout.`}</p></div>
+  <div className="actions"><button className="glass" onClick={onImport}><FolderInput />{fr`Importer`}</button><button className="primary" onClick={onGuide}><Sparkles />{fr`C'est parti`}</button></div></>
 
 const short = (s: number) => s >= 3600 ? fr`${Math.floor(s / 3600)} h` : s >= 60 ? fr`${Math.floor(s / 60)} min` : '–'
 
@@ -71,8 +72,8 @@ export function Atelier(p: HomeProps) {
   const flip = (key: Key) => setSort(s => { const down = key === 'time' || key === 'last' || key === 'mods'; return s?.key !== key ? { key, down } : s.down === down ? { key, down: !down } : null })
   const importPack = () => run(async () => { const i = await api.importMrpack(); if (i) go({ page: 'instance', id: i.id }) })
   return <div className="atelier"><div className="desk">
-    <div className="head"><h1>{fr`Instances`}</h1><div className="actions"><button onClick={p.onImport}><FolderInput />{fr`Depuis un autre launcher`}</button><button onClick={importPack}><Download />{fr`Importer un modpack`}</button><button className="primary" onClick={p.onCreate}><Plus />{fr`Nouvelle instance`}</button></div></div>
-    {!state.instances.length ? <Empty title={fr`Aucune instance`}><p>{fr`Crée une instance, installe un modpack, ou dépose un fichier .mrpack ou un .zip de CurseForge dans cette fenêtre.`}</p></Empty> : <>
+    <div className="head"><h1 className="helped">{fr`Mes instances`}<Help word="instance" /></h1><div className="actions"><button onClick={p.onImport}><FolderInput />{fr`Depuis un autre launcher`}</button><button onClick={importPack}><Download />{fr`Importer un modpack`}</button><button className="primary" onClick={p.onCreate}><Plus />{fr`Nouvelle instance`}</button></div></div>
+    {!state.instances.length ? <Empty title={fr`Aucune instance`}><p>{fr`Crée une instance, installe un modpack, ou dépose un fichier .mrpack ou un .zip de CurseForge dans cette fenêtre.`}</p><button className="primary" onClick={p.onGuide}><Sparkles />{fr`C'est parti`}</button></Empty> : <>
       <div className="toolbar"><div className="search"><Search /><input type="search" aria-label={fr`Filtrer`} placeholder={fr`Filtrer les instances`} value={text} onChange={e => setText(e.target.value)} /></div></div>
       <div className="chips">{chips.map(([k, l]) => <button key={k} aria-pressed={only === k} onClick={() => setOnly(k)}>{l}</button>)}</div>
       {!list.length ? <Empty title={fr`Aucune instance ne correspond`} /> : <table><thead><tr>{COLUMNS.map(([k, l]) => <th key={k} aria-sort={sort?.key !== k ? undefined : sort.down ? 'descending' : 'ascending'}><button onClick={() => flip(k)}>{l}{sort?.key === k && (sort.down ? <ArrowDown /> : <ArrowUp />)}</button></th>)}</tr></thead>

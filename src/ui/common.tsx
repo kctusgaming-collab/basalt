@@ -5,13 +5,15 @@ import type { AppState, ContentKind, Instance, Loader, ProjectKind } from '../sh
 import { api } from './lib'
 
 export type View =
-  | { page: 'home' | 'library' | 'shots' | 'skins' | 'servers' | 'stats' | 'settings' }
+  | { page: 'home' | 'library' | 'shots' | 'skins' | 'servers' | 'stats' }
+  | { page: 'settings'; tab?: SettingsTab }
   | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string; from?: string; query?: string }
   | { page: 'host'; id: string; tab?: HostTab; focus?: string }
   | { page: 'projects'; open?: string; from?: string }
   /** focus : projet à retrouver dans la liste du contenu. */
   | { page: 'instance'; id: string; tab?: Tab; focus?: string }
 export type Tab = 'content' | 'worlds' | 'shots' | 'logs' | 'settings'
+export type SettingsTab = 'look' | 'game' | 'backups' | 'account' | 'advanced'
 export type HostTab = 'home' | 'console' | 'players' | 'content' | 'worlds' | 'rules' | 'settings'
 /** Page où gérer ce contenu : une instance, ou un serveur du joueur. */
 export const contentOf = (i: Instance, focus?: string): View => i.host ? { page: 'host', id: i.id, tab: 'content', focus } : { page: 'instance', id: i.id, tab: 'content', focus }

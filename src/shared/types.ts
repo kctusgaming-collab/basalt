@@ -203,6 +203,8 @@ export interface Settings {
   lastBackup?: number
   /** Ordre des instances choisi à la main. Absent : favorites puis dernière partie. */
   order?: string[]
+  /** Le premier lancement a déjà été guidé. */
+  guided: boolean
   /** Dernière version dont l'écran des nouveautés a été fermé. */
   seen?: string
 }
@@ -253,6 +255,8 @@ export interface ForeignInstance { key: string; launcher: string; name: string; 
 export interface Api {
   state(): Promise<AppState>
   gameVersions(): Promise<GameVersion[]>
+  /** Version conseillée à un nouveau joueur, avec ou sans mods. */
+  easyVersion(modded: boolean): Promise<string>
   createInstance(o: { name: string; mcVersion: string; loader: Loader; loaderVersion?: string }): Promise<Instance>
   loaderVersions(loader: Loader, mcVersion: string): Promise<LoaderVersion[]>
   updateInstance(id: string, patch: Partial<Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'width' | 'height' | 'fullscreen' | 'server' | 'autoBackup' | 'loaderVersion' | 'favorite' | 'group'>>): Promise<Instance>

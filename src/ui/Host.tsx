@@ -9,6 +9,7 @@ import { Content, Logs, Memory } from './Instance'
 import { ago, api, fileSize, gigas } from './lib'
 import { duration } from './Stats'
 import { MoveDialog } from './Versions'
+import { Help } from './Help'
 
 const STATUS: Record<Host['live']['status'], string> = { stopped: fr`Arrêté`, preparing: fr`Préparation…`, starting: fr`Ouverture…`, running: fr`Ouvert`, stopping: fr`Arrêt en cours…` }
 export const HostStatus = ({ host }: { host: Host }) => <span className="status" data-status={host.live.status}><i />{STATUS[host.live.status]}</span>
@@ -274,7 +275,7 @@ function HostSettings({ host: h, live, on, state, run, say, go }: Props) {
       <label>{fr`Nom`}<input required value={d.name} maxLength={60} onChange={e => setD({ ...d, name: e.target.value })} /></label>
       {shown.map(f => <PropField key={f[0]} field={f} value={props[f[0]] ?? ''} set={set(f[0])} />)}
       <Memory value={d.memoryMb} max={state.totalMemoryMb} onChange={memoryMb => setD({ ...d, memoryMb })} />
-      <label>{fr`Port`}<input type="number" min={1024} max={65535} required disabled={live} value={d.port} onChange={e => setD({ ...d, port: e.target.value })} /><small>{fr`25565 est celui de Minecraft : les joueurs n'ont pas à l'écrire dans l'adresse.`}</small></label>
+      <label><span className="helped">{fr`Port`}<Help word="port" /></span><input type="number" min={1024} max={65535} required disabled={live} value={d.port} onChange={e => setD({ ...d, port: e.target.value })} /><small>{fr`25565 est celui de Minecraft : les joueurs n'ont pas à l'écrire dans l'adresse.`}</small></label>
       {same.length > 0 && <label>{fr`Instance pour y jouer`}<select value={d.instanceId} onChange={e => setD({ ...d, instanceId: e.target.value })}><option value="">{fr`Choisie par Basalt`}</option>{same.map(i => <option key={i.id} value={i.id}>{i.name} ({loaderName(i)})</option>)}</select></label>}
       <h2>{fr`Tout seul`}</h2>
       <label className="line"><span>{fr`Rouvrir le serveur s'il plante`}<small>{fr`Basalt abandonne après trois plantages en un quart d'heure.`}</small></span><input type="checkbox" className="switch" checked={d.restart} onChange={e => setD({ ...d, restart: e.target.checked })} /></label>
@@ -282,7 +283,7 @@ function HostSettings({ host: h, live, on, state, run, say, go }: Props) {
       <label>{fr`Fermer le serveur quand il n'y a plus personne`}<select value={d.stopEmpty} onChange={e => setD({ ...d, stopEmpty: +e.target.value })}><option value={0}>{fr`Jamais`}</option><option value={5}>{fr`Après 5 minutes`}</option><option value={15}>{fr`Après un quart d'heure`}</option><option value={30}>{fr`Après une demi-heure`}</option><option value={60}>{fr`Après une heure`}</option></select></label>
       <label className="line"><span>{fr`Sauvegarder le monde avant chaque ouverture`}<small>{fr`Garde les 5 dernières sauvegardes automatiques de chaque monde.`}</small></span><input type="checkbox" className="switch" checked={d.autoBackup} onChange={e => setD({ ...d, autoBackup: e.target.checked })} /></label>
       <details><summary>{fr`Réglages avancés`}</summary><div className="settings">
-        <label>{fr`Arguments Java`}<input value={d.jvmArgs} spellCheck={false} placeholder="-XX:+UseZGC" onChange={e => setD({ ...d, jvmArgs: e.target.value })} /><small>{fr`Pour les utilisateurs avancés. Laisse vide en cas de doute.`}</small></label>
+        <label><span className="helped">{fr`Arguments Java`}<Help word="java" /></span><input value={d.jvmArgs} spellCheck={false} placeholder="-XX:+UseZGC" onChange={e => setD({ ...d, jvmArgs: e.target.value })} /><small>{fr`Pour les utilisateurs avancés. Laisse vide en cas de doute.`}</small></label>
         {others.map(k => <label key={k}><code>{k}</code>{/^(true|false)$/.test(saved[k]) ? <select value={props[k]} onChange={e => set(k)(e.target.value)}><option value="true">{fr`Oui`}</option><option value="false">{fr`Non`}</option></select> : <input spellCheck={false} value={props[k] ?? ''} onChange={e => set(k)(e.target.value)} />}</label>)}</div></details>
       <div className="actions sticky"><button className="primary" disabled={!dirty}>{fr`Enregistrer`}</button>{stale && on && <><small>{fr`Redémarre pour appliquer.`}</small><button type="button" onClick={() => run(() => api.restartHost(h.id))}><RotateCw />{fr`Redémarrer`}</button></>}</div>
     </form>
@@ -336,13 +337,13 @@ export function CreateHost({ state, run, go, close, from: first = '' }: Shared &
       {src && <small>{src.loader === 'vanilla' ? fr`Même version que ton instance.` : fr`Même version, avec les mods de ton instance. Ceux qui ne servent qu'à l'affichage sont laissés de côté.`}</small>}</label>
     {src ? <label>{fr`Monde`}<select value={world} onChange={e => setWorld(e.target.value)}><option value="">{fr`Nouveau monde`}</option>{worlds.map(w => <option key={w.folder} value={w.folder}>{w.name}</option>)}</select>{world && <small>{fr`Il est copié : ton monde solo ne change pas.`}</small>}</label>
       : <><label>{fr`Version de Minecraft`}<select value={mc} onChange={e => setMc(e.target.value)}>{versions.map(v => <option key={v.id}>{v.id}</option>)}</select></label>
-        <fieldset><legend>{fr`Mods`}</legend><div className="segments">{[...LOADERS.slice().reverse(), PAPER].map(([l, label]): [Loader, string] => [l, l === 'paper' ? fr`Plugins` : label]).map(([l, label]) => <label key={l}><input type="radio" name="hostloader" checked={loader === l} onChange={() => setLoader(l)} />{label}</label>)}</div></fieldset>
+        <fieldset><legend><span className="helped">{fr`Mods`}<Help word={loader === 'paper' ? 'plugin' : 'loader'} /></span></legend><div className="segments">{[...LOADERS.slice().reverse(), PAPER].map(([l, label]): [Loader, string] => [l, l === 'paper' ? fr`Plugins` : label]).map(([l, label]) => <label key={l}><input type="radio" name="hostloader" checked={loader === l} onChange={() => setLoader(l)} />{label}</label>)}</div></fieldset>
       </>}
     {src?.loader === 'vanilla' && <label className="line"><span>{fr`Pouvoir ajouter des plugins`}</span><input type="checkbox" className="switch" checked={plugins} onChange={e => setPlugins(e.target.checked)} /></label>}
     {kind === 'paper' && !missing && <p className="note">{fr`Le serveur utilise Paper : protections, économie, commandes comme /home… Tes joueurs n'ont rien à installer.`}</p>}
     {missing && <p className="error" role="alert">{loaderName({ loader: kind })}{' '}{fr`n'est pas disponible pour Minecraft`}{' '}{version}.</p>}
     <div className="trio">{field('gamemode')}{field('difficulty')}{field('max-players')}</div>
-    <details><summary>{fr`Plus d'options`}</summary><div className="settings">{!world && <label>{fr`Graine du monde`}<input value={seed} maxLength={100} placeholder={fr`Au hasard`} onChange={e => setSeed(e.target.value)} /></label>}<Memory value={memoryMb} max={state.totalMemoryMb} onChange={setMemory} /></div></details>
+    <details><summary>{fr`Plus d'options`}</summary><div className="settings">{!world && <label><span className="helped">{fr`Graine du monde`}<Help word="seed" /></span><input value={seed} maxLength={100} placeholder={fr`Au hasard`} onChange={e => setSeed(e.target.value)} /></label>}<Memory value={memoryMb} max={state.totalMemoryMb} onChange={setMemory} /></div></details>
     <label className="check"><input type="checkbox" required checked={eula} onChange={e => setEula(e.target.checked)} /><span>{fr`J'accepte le contrat d'utilisation de Minecraft.`}{' '}<button type="button" className="link" onClick={() => run(() => api.openExternal(EULA))}>{fr`Le lire`}</button></span></label>
     <div className="actions end"><button className="primary" disabled={busy || !eula || !version || missing}><Rack />{busy ? fr`Création…` : fr`Créer et démarrer`}</button></div>
   </form></Dialog>

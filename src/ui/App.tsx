@@ -4,7 +4,7 @@ import { fr } from '../shared/i18n'
 import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task } from '../shared/types'
 import { Emblem, Landscape, useClassicArt } from './Columns'
 import { arrange, useArrange } from './arrange'
-import { Dialog, loaderName, LOADERS, type Run, type Shared, type View } from './common'
+import { Tabs, type SettingsTab, Dialog, loaderName, LOADERS, type Run, type Shared, type View } from './common'
 import { Discover } from './Discover'
 import { Home, Library } from './Home'
 import { HexEditor } from './HexEditor'
@@ -24,12 +24,15 @@ import { ShotsPage } from './Shots'
 import { SkinsPage } from './Skins'
 import { StatsPage } from './Stats'
 import { ReportDialog, StoragePanel } from './Support'
+import { Guide } from './Guide'
+import { Help } from './Help'
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null)
   const [view, setView] = useState<View>({ page: 'home' })
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
   const [creating, setCreating] = useState(false)
+  const [guiding, setGuiding] = useState(false)
   const [importing, setImporting] = useState(false)
   const [demoFor, setDemoFor] = useState<{ inst: Instance; server?: string } | null>(null)
   const [signIn, setSignIn] = useState(false)
@@ -110,6 +113,10 @@ export function App() {
   const version = state?.version
   useEffect(() => { const seen = state?.settings.seen; if (version && unread(version, seen)) setNews({ seen }) }, [version])
 
+  // Une seule fois, pour un joueur qui n'a encore rien.
+  const lost = !!state && !state.settings.guided && !state.instances.length && !state.hosts.length && !state.former
+  useEffect(() => { if (lost && !news) { setGuiding(true); void api.saveSettings({ guided: true }) } }, [lost, news])
+
   if (!state) return null
   const start = (i: Instance, demo: boolean, world?: string, server?: string) => {
     if (state.settings.openLogs) setView({ page: 'instance', id: i.id, tab: 'logs' })
@@ -119,13 +126,13 @@ export function App() {
   const shared: Shared = { state, go: setView, run, play, say, report: id => setReporting({ id }), menu: (e, i) => setMenu(menuAt(e, i)), invite: (i, server) => setInviting({ id: i.id, server }) }
   const official = ({ inst: i, server }: { inst: Instance; server?: string }) => void run(async () => { await api.playOfficial(i.id, server); say(server ? fr`Choisis « ${i.name} (Basalt) », puis Jouer. Le serveur t'attend en haut du menu Multijoueur.` : fr`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
   const current = state.instances.find(i => i.id === instanceId), dropInto = [...state.instances, ...state.hosts].find(i => i.id === dropId), hostId = view.page === 'host' ? view.id : undefined, host = state.hosts.find(h => h.id === hostId)
-  const onCreate = () => setCreating(true)
+  const onCreate = () => setCreating(true), onGuide = () => setGuiding(true)
   const styled = state.instances.find(i => i.id === styling), invited = state.instances.find(i => i.id === inviting?.id)
   const { look } = state.settings, classic = look === 'classique', { account } = state
   useClassicArt(classic)
   // Sans choix du joueur, l'instance jouée en dernier.
   const picked = state.instances.find(i => i.id === pickedId) ?? state.instances[0]
-  const home = { ...shared, onCreate, onImport: () => setImporting(true), picked, pick }
+  const home = { ...shared, onCreate, onGuide, onImport: () => setImporting(true), picked, pick }
   const onHome = !classic && (view.page === 'home' || (look === 'atelier' && view.page === 'library') || (view.page === 'instance' && !current))
   const nav = (page: 'home' | 'library' | 'discover' | 'projects' | 'shots' | 'skins' | 'servers' | 'stats' | 'settings', label: string, icon: ReactNode) =>
     <button className="nav" aria-current={view.page === page || (page === 'servers' && view.page === 'host') || (page === 'home' && look === 'atelier' && (view.page === 'library' || view.page === 'instance')) ? 'page' : undefined} title={classic ? undefined : label} onClick={() => setView({ page })}>{icon}<span className="clip">{label}</span></button>
@@ -136,7 +143,7 @@ export function App() {
   const pages = <nav>
     {classic && search}
     {nav('home', small ? fr`Instances` : fr`Accueil`, small ? <LayoutGrid /> : <House />)}
-    {!small && nav('library', fr`Bibliothèque`, <LayoutGrid />)}
+    {!small && nav('library', fr`Mes instances`, <LayoutGrid />)}
     {nav('discover', fr`Découvrir`, <Compass />)}
     {nav('servers', fr`Serveurs`, <Server />)}
     {nav('projects', fr`Mes mods`, <Package />)}
@@ -172,7 +179,7 @@ export function App() {
       </aside>}
       <main key={view.page === 'instance' || view.page === 'host' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}${view.query ?? ''}` : view.page === 'projects' ? `p${view.open ?? ''}` : view.page}>
         {onHome && (look === 'panorama' ? <Panorama {...home} view={view} manage={manage} /> : look === 'atelier' ? <Atelier {...home} /> : <Orgues {...home} />)}
-        {classic && view.page === 'home' && <Home {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
+        {classic && view.page === 'home' && <Home {...shared} onGuide={onGuide} onCreate={onCreate} onImport={() => setImporting(true)} />}
         {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} query={view.query} />}
         {view.page === 'projects' && <ProjectsPage {...shared} open={view.open} from={view.from} />}
         {view.page === 'stats' && <StatsPage {...shared} />}
@@ -180,9 +187,9 @@ export function App() {
         {view.page === 'host' && host && <HostPage key={host.id} {...shared} host={host} view={view} />}
         {view.page === 'shots' && <ShotsPage {...shared} />}
         {view.page === 'skins' && <SkinsPage {...shared} added={skinsAdded} />}
-        {view.page === 'settings' && <SettingsPage {...shared} showNews={() => setNews({})} />}
+        {view.page === 'settings' && <SettingsPage key={view.tab} {...shared} first={view.tab} showNews={() => setNews({})} onSignIn={() => setSignIn(true)} onLeave={() => setLeaving(true)} />}
         {view.page === 'instance' && current && <InstancePage {...shared} inst={current} view={view} />}
-        {!onHome && (view.page === 'library' || (view.page === 'instance' && !current)) && <Library {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
+        {!onHome && (view.page === 'library' || (view.page === 'instance' && !current)) && <Library {...shared} onGuide={onGuide} onCreate={onCreate} onImport={() => setImporting(true)} />}
       </main>
       {!classic && <div className="news">{cards}</div>}
       {leaving && account && <Dialog title={account.name} close={() => setLeaving(false)}><p>{fr`Ton compte Minecraft est connecté à Basalt.`}</p><div className="actions end"><button onClick={() => { setLeaving(false); void run(api.logout) }}>{fr`Déconnecter`}</button></div></Dialog>}
@@ -192,6 +199,7 @@ export function App() {
       {searching && <Palette {...shared} target={current?.id ?? picked?.id} onCreate={onCreate} onImport={() => setImporting(true)} close={() => setSearching(false)} />}
       {reporting && <ReportDialog {...shared} id={reporting.id} close={() => setReporting(null)} />}
       {importing && <ImportDialog {...shared} close={() => setImporting(false)} />}
+      {guiding && <Guide {...shared} close={() => setGuiding(false)} onImport={() => setImporting(true)} onCreate={onCreate} />}
       {creating && <CreateDialog run={run} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
       {signIn && <SignIn state={state} close={() => setSignIn(false)} />}
       {demoFor && <Dialog title={fr`Aucun compte connecté`} close={() => setDemoFor(null)}>
@@ -269,8 +277,8 @@ function CreateDialog({ run, close, done }: { run: Run; close: () => void; done:
   return <Dialog title={fr`Nouvelle instance`} close={close} steady><form onSubmit={submit}>
     <label>{fr`Nom`}<input autoFocus value={name} maxLength={60} placeholder={mc && fr`Minecraft ${mc}`} onChange={e => setName(e.target.value)} /></label>
     <label>{fr`Version de Minecraft`}<select value={mc} onChange={e => setMc(e.target.value)}>{shown.map(v => <option key={v.id}>{v.id}</option>)}</select></label>
-    <label className="check"><input type="checkbox" checked={snapshots} onChange={e => setSnapshots(e.target.checked)} />{fr`Afficher les snapshots`}</label>
-    <fieldset><legend>{fr`Mods`}</legend><div className="segments">
+    <label className="check"><input type="checkbox" checked={snapshots} onChange={e => setSnapshots(e.target.checked)} /><span className="helped">{fr`Afficher les snapshots`}<Help word="snapshot" /></span></label>
+    <fieldset><legend><span className="helped">{fr`Mods`}<Help word="loader" /></span></legend><div className="segments">
       {LOADERS.map(([l, label]) => <label key={l}><input type="radio" name="loader" checked={loader === l} onChange={() => setLoader(l)} />{label}</label>)}</div></fieldset>
     {loadError ? <p className="error" role="alert">{loadError}</p> : missing ? <p className="error" role="alert">{loaderName({ loader })}{' '}{fr`n'est pas disponible pour Minecraft`}{' '}{mc}.</p>
       : loader !== 'vanilla' && <label>{fr`Version de`}{' '}{loaderName({ loader })}<select disabled={!builds} value={build} onChange={e => setBuild(e.target.value)}><option value="">{best ? `${best.version} (${best.recommended ? fr`recommandée` : fr`la plus récente`})` : fr`Chargement…`}</option>{builds?.filter(b => b !== best).slice(0, 80).map(b => <option key={b.version}>{b.version}</option>)}</select></label>}
@@ -286,39 +294,49 @@ const LANGUAGES: [Settings['language'], string][] = [['system', fr`Comme le syst
 
 const BACKUPS: [Settings['backups'], string][] = [['off', fr`Jamais`], ['day', fr`Chaque jour`], ['week', fr`Chaque semaine`]]
 
-function SettingsPage({ showNews, ...p }: Shared & { showNews: () => void }) {
+const PANES: [SettingsTab, string][] = [['look', fr`Apparence`], ['game', fr`Jeu`], ['backups', fr`Sauvegardes`], ['account', fr`Compte`], ['advanced', fr`Avancé`]]
+
+function SettingsPage({ showNews, first, onSignIn, onLeave, ...p }: Shared & { first?: SettingsTab; showNews: () => void; onSignIn: () => void; onLeave: () => void }) {
   const { state, run, say, report } = p
   const [checking, setChecking] = useState(false)
   const [saving, setSaving] = useState(false)
   const check = async () => { setChecking(true); await run(async () => { if (!await api.checkApp()) say(fr`Basalt est à jour`) }); setChecking(false) }
   const s = state.settings
+  const [tab, setTab] = useState(first ?? 'look')
   const [memory, setMemory] = useState(s.defaultMemoryMb)
   const save = (p: Partial<Settings>) => run(() => api.saveSettings(p))
   useEffect(() => { if (memory === s.defaultMemoryMb) return; const t = setTimeout(() => save({ defaultMemoryMb: memory }), 400); return () => clearTimeout(t) }, [memory])
   return <><div className="head"><h1>{fr`Réglages`}</h1></div>
-    <div className="settings">
-      <LookPicker value={s.look} save={save} />
-      <fieldset><legend>{fr`Thème`}</legend><div className="segments three">{THEMES.map(([k, l]) => <label key={k}><input type="radio" name="theme" checked={s.theme === k} onChange={() => save({ theme: k })} />{l}</label>)}</div></fieldset>
-      <fieldset><legend>{fr`Couleur`}</legend><div className="swatches">{ACCENTS.map(([k, l]) => <label key={k} data-accent={k}><input type="radio" name="accent" checked={s.accent === k} onChange={() => save({ accent: k })} /><span />{l}</label>)}</div></fieldset>
-      <fieldset><legend>{fr`Taille de l'interface`}</legend><div className="segments four">{[0.9, 1, 1.1, 1.25].map(z => <label key={z}><input type="radio" name="zoom" checked={s.zoom === z} onChange={() => save({ zoom: z })} />{Math.round(z * 100)} %</label>)}</div></fieldset>
-      <fieldset><legend>{fr`Langue`}</legend><div className="segments three">{LANGUAGES.map(([k, l]) => <label key={k}><input type="radio" name="language" checked={s.language === k} onChange={() => save({ language: k })} />{l}</label>)}</div></fieldset>
-      <label className="line"><span>{fr`Animations`}<small>{fr`Décors qui bougent, pages et boutons animés.`}</small></span><input type="checkbox" className="switch" checked={s.animations} onChange={e => save({ animations: e.target.checked })} /></label>
-      {s.order && <div className="line"><span>{fr`Instances rangées à la main`}<small>{fr`L'ordre automatique met les favorites d'abord, puis la dernière partie.`}</small></span><button onClick={() => save({ order: undefined })}>{fr`Ordre automatique`}</button></div>}
-      <label className="line"><span>{fr`Masquer Basalt pendant le jeu`}<small>{fr`La fenêtre revient quand tu fermes Minecraft.`}</small></span><input type="checkbox" className="switch" checked={s.hideOnLaunch} onChange={e => save({ hideOnLaunch: e.target.checked })} /></label>
-      <label className="line"><span>{fr`Ouvrir le journal au lancement`}<small>{fr`Pour suivre ce que Minecraft écrit pendant qu'il démarre.`}</small></span><input type="checkbox" className="switch" checked={s.openLogs} onChange={e => save({ openLogs: e.target.checked })} /></label>
-      <label className="line"><span>{fr`Reprendre mes réglages Minecraft`}<small>{fr`Les nouvelles instances gardent tes touches, ton volume et ta langue.`}</small></span><input type="checkbox" className="switch" checked={s.copyOptions} onChange={e => save({ copyOptions: e.target.checked })} /></label>
-      <label className="line"><span>{fr`Sauvegarder les mondes avant de mettre des mods à jour`}<small>{fr`Si une mise à jour abîme un monde, tu le restaures depuis l'onglet Mondes.`}</small></span><input type="checkbox" className="switch" checked={s.backupOnUpdate} onChange={e => save({ backupOnUpdate: e.target.checked })} /></label>
+    <Tabs items={PANES} value={tab} onChange={setTab} />
+    <div className="settings" key={tab}>
+      {tab === 'look' && <>
+        <LookPicker value={s.look} save={save} />
+        <fieldset><legend>{fr`Thème`}</legend><div className="segments three">{THEMES.map(([k, l]) => <label key={k}><input type="radio" name="theme" checked={s.theme === k} onChange={() => save({ theme: k })} />{l}</label>)}</div></fieldset>
+        <fieldset><legend>{fr`Couleur`}</legend><div className="swatches">{ACCENTS.map(([k, l]) => <label key={k} data-accent={k}><input type="radio" name="accent" checked={s.accent === k} onChange={() => save({ accent: k })} /><span />{l}</label>)}</div></fieldset>
+        <fieldset><legend>{fr`Taille de l'interface`}</legend><div className="segments four">{[0.9, 1, 1.1, 1.25].map(z => <label key={z}><input type="radio" name="zoom" checked={s.zoom === z} onChange={() => save({ zoom: z })} />{Math.round(z * 100)} %</label>)}</div></fieldset>
+        <fieldset><legend>{fr`Langue`}</legend><div className="segments three">{LANGUAGES.map(([k, l]) => <label key={k}><input type="radio" name="language" checked={s.language === k} onChange={() => save({ language: k })} />{l}</label>)}</div></fieldset>
+        <label className="line"><span>{fr`Animations`}<small>{fr`Décors qui bougent, pages et boutons animés.`}</small></span><input type="checkbox" className="switch" checked={s.animations} onChange={e => save({ animations: e.target.checked })} /></label>
+        {s.order && <div className="line"><span>{fr`Instances rangées à la main`}<small>{fr`L'ordre automatique met les favorites d'abord, puis la dernière partie.`}</small></span><button onClick={() => save({ order: undefined })}>{fr`Ordre automatique`}</button></div>}</>}
+      {tab === 'game' && <>
+        <Memory value={memory} max={state.totalMemoryMb} onChange={setMemory} />
+        <small>{fr`Cette mémoire s'applique aux nouvelles instances.`}</small>
+        <label className="line"><span>{fr`Reprendre mes réglages Minecraft`}<small>{fr`Les nouvelles instances gardent tes touches, ton volume et ta langue.`}</small></span><input type="checkbox" className="switch" checked={s.copyOptions} onChange={e => save({ copyOptions: e.target.checked })} /></label>
+        <label className="line"><span>{fr`Masquer Basalt pendant le jeu`}<small>{fr`La fenêtre revient quand tu fermes Minecraft.`}</small></span><input type="checkbox" className="switch" checked={s.hideOnLaunch} onChange={e => save({ hideOnLaunch: e.target.checked })} /></label></>}
+      {tab === 'backups' && <>
       <fieldset><legend>{fr`Sauvegarde régulière des mondes`}</legend><div className="segments three">{BACKUPS.map(([k, l]) => <label key={k}><input type="radio" name="backups" checked={s.backups === k} onChange={() => save({ backups: k })} />{l}</label>)}</div>
         <small className="under">{fr`Basalt sauvegarde les mondes où tu as joué, quand il est ouvert. Les 5 dernières sauvegardes de chaque monde sont gardées.`}{s.lastBackup && <><br />{fr`Dernière vérification ${ago(s.lastBackup)}.`}</>}</small></fieldset>
       <div className="line"><span>{fr`Copie dans un autre dossier`}<small className="path">{s.backupDir ?? fr`Choisis par exemple ton dossier iCloud ou Google Drive.`}</small></span><div className="actions">{s.backupDir && <button onClick={() => save({ backupDir: undefined })}>{fr`Retirer`}</button>}<button onClick={() => run(() => api.chooseBackupDir())}>{s.backupDir ? fr`Changer` : fr`Choisir`}</button></div></div>
       <div className="actions"><button disabled={saving} onClick={async () => { setSaving(true); await run(async () => { const n = await api.backupAll(); say(n > 1 ? fr`${n} mondes sauvegardés` : n ? fr`1 monde sauvegardé` : fr`Tous tes mondes étaient déjà sauvegardés`) }); setSaving(false) }}><Archive />{saving ? fr`Sauvegarde…` : fr`Sauvegarder maintenant`}</button></div>
-      <Memory value={memory} max={state.totalMemoryMb} onChange={setMemory} />
-      <small>{fr`Cette mémoire s'applique aux nouvelles instances.`}</small>
-      <CurseKey state={state} run={run} say={say} />
-      <StoragePanel {...p} />
+        <label className="line"><span>{fr`Sauvegarder les mondes avant de mettre des mods à jour`}<small>{fr`Si une mise à jour abîme un monde, tu le restaures depuis l'onglet Mondes.`}</small></span><input type="checkbox" className="switch" checked={s.backupOnUpdate} onChange={e => save({ backupOnUpdate: e.target.checked })} /></label></>}
+      {tab === 'account' && <>
+        <div className="line"><span>{state.account?.name ?? fr`Compte Minecraft`}<small>{state.account ? fr`Ton compte Minecraft est connecté à Basalt.` : fr`Aucun compte connecté. Tu peux jouer avec ton compte grâce au launcher officiel.`}</small></span>{state.account ? <button onClick={onLeave}>{fr`Déconnecter`}</button> : <button onClick={onSignIn}>{fr`Connecter un compte`}</button>}</div>
+        <CurseKey state={state} run={run} say={say} /></>}
+      {tab === 'advanced' && <>
+        <label className="line"><span>{fr`Ouvrir le journal au lancement`}<small>{fr`Pour suivre ce que Minecraft écrit pendant qu'il démarre.`}</small></span><input type="checkbox" className="switch" checked={s.openLogs} onChange={e => save({ openLogs: e.target.checked })} /></label>
+        <div className="line"><span>{fr`Dossier de Basalt`}<small className="path">{state.dataDir}</small></span><button onClick={() => run(() => api.openDataFolder())}>{fr`Ouvrir le dossier`}</button></div>
+        <StoragePanel {...p} /></>}
     </div>
-    <div className="actions"><button onClick={() => report()}><LifeBuoy />{fr`Signaler un problème`}</button></div>
-    <p className="note">Basalt {state.version}. {!state.store && <button className="link" disabled={checking} onClick={check}>{checking ? fr`Vérification…` : fr`Chercher une mise à jour`}</button>}{' '}<button className="link" onClick={showNews}>{fr`Revoir les nouveautés`}</button><br />{fr`Données :`}{' '}<code>{state.dataDir}</code> <button className="link" onClick={() => run(() => api.openDataFolder())}>{fr`Ouvrir le dossier`}</button><br />{fr`Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.`}</p></>
+    <p className="note">Basalt {state.version}. {!state.store && <button className="link" disabled={checking} onClick={check}>{checking ? fr`Vérification…` : fr`Chercher une mise à jour`}</button>}{' '}<button className="link" onClick={showNews}>{fr`Revoir les nouveautés`}</button>{' '}<button className="link" onClick={() => report()}>{fr`Signaler un problème`}</button><br />{fr`Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.`}</p></>
 }
 
 function CurseKey({ state, run, say }: Pick<Shared, 'state' | 'run' | 'say'>) {

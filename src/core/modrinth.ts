@@ -91,6 +91,13 @@ export class Modrinth {
     const r = await getJson<{ hits: SearchHit[]; total_hits: number }>(searchUrl(q))
     return { hits: r.hits, total: r.total_hits }
   }
+  /** La version récente du jeu qui a déjà beaucoup de mods Fabric. Une sortie toute neuve en a trop peu. */
+  async easyVersion(releases: string[]): Promise<string> {
+    const last = releases.slice(0, 10)
+    const counts = await Promise.all(last.map(mcVersion => this.search({ kind: 'mod', query: '', sort: 'downloads', offset: 0, loader: 'fabric', mcVersion }).then(r => r.total)))
+    const most = Math.max(...counts)
+    return last[counts.findIndex(n => n >= most * 0.6)]
+  }
   details = (p: string) => getJson<Project>(`${API}/project/${id(p)}`)
 
   async versions(projectId: string, kind: ProjectKind, mc?: string, loader?: Loader): Promise<ProjectVersion[]> {

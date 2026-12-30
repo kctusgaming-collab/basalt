@@ -8,6 +8,7 @@ import { FindCulprit, SearchCard } from './Culprit'
 import { Shots } from './Shots'
 import { MoveDialog, VersionDialog } from './Versions'
 import { ago, api, canQuickPlay, fileSize, gigas, on, playtime } from './lib'
+import { Help } from './Help'
 
 type Props = Shared & { inst: Instance; live: boolean }
 
@@ -159,7 +160,7 @@ export function Logs({ id, say, report, empty }: { id: string; empty?: string } 
 }
 
 export function Memory({ value, max, onChange }: { value: number; max: number; onChange: (n: number) => void }) {
-  return <label>{fr`Mémoire allouée`}<div className="range"><input type="range" min={1024} max={Math.max(2048, Math.floor(max / 512) * 512)} step={512} value={value} onChange={e => onChange(+e.target.value)} /><output>{gigas(value)}</output></div>
+  return <label><span className="helped">{fr`Mémoire allouée`}<Help word="memory" /></span><div className="range"><input type="range" min={1024} max={Math.max(2048, Math.floor(max / 512) * 512)} step={512} value={value} onChange={e => onChange(+e.target.value)} /><output>{gigas(value)}</output></div>
     <small>{fr`Ton ordinateur a`}{' '}{gigas(max)}{fr`. 4 Go suffisent pour la plupart des modpacks légers.`}</small></label>
 }
 
@@ -174,17 +175,19 @@ function Options({ inst, state, run, go, live, say, invite }: Props) {
   return <div className="options">
     <form className="settings" onSubmit={e => { e.preventDefault(); void run(async () => { const i = await api.updateInstance(inst.id, { ...d, width: d.width, height: d.height }); setD(pick(i)); say(fr`Réglages enregistrés`) }) }}>
       <label>{fr`Nom`}<input value={d.name} maxLength={60} onChange={e => setD({ ...d, name: e.target.value })} /></label>
-      <label>{fr`Groupe`}<input value={d.group} maxLength={40} list="groups" placeholder={fr`Aucun`} onChange={e => setD({ ...d, group: e.target.value })} /><small>{fr`La bibliothèque range ensemble les instances du même groupe.`}</small></label>
       <datalist id="groups">{[...new Set(state.instances.map(i => i.group).filter(Boolean))].map(g => <option key={g} value={g} />)}</datalist>
       <Memory value={d.memoryMb} max={state.totalMemoryMb} onChange={memoryMb => setD({ ...d, memoryMb })} />
-      <fieldset><legend>{fr`Taille de la fenêtre`}</legend><div className="pair"><input type="number" min={320} max={7680} aria-label={fr`Largeur`} placeholder={fr`Largeur`} value={d.width ?? ''} onChange={e => setD({ ...d, width: num(e.target.value) })} /><span>×</span><input type="number" min={320} max={7680} aria-label={fr`Hauteur`} placeholder={fr`Hauteur`} value={d.height ?? ''} onChange={e => setD({ ...d, height: num(e.target.value) })} /></div><small>{fr`Laisse vide pour la taille habituelle de Minecraft.`}</small></fieldset>
       <label className="line"><span>{fr`Plein écran`}</span><input type="checkbox" className="switch" checked={d.fullscreen} onChange={e => setD({ ...d, fullscreen: e.target.checked })} /></label>
       <label className="line"><span>{fr`Sauvegarder les mondes avant de jouer`}<small>{fr`Garde les 5 dernières sauvegardes automatiques de chaque monde.`}</small></span><input type="checkbox" className="switch" checked={d.autoBackup} onChange={e => setD({ ...d, autoBackup: e.target.checked })} /></label>
+      <details><summary>{fr`Réglages avancés`}</summary><div className="settings">
+      <fieldset><legend>{fr`Taille de la fenêtre`}</legend><div className="pair"><input type="number" min={320} max={7680} aria-label={fr`Largeur`} placeholder={fr`Largeur`} value={d.width ?? ''} onChange={e => setD({ ...d, width: num(e.target.value) })} /><span>×</span><input type="number" min={320} max={7680} aria-label={fr`Hauteur`} placeholder={fr`Hauteur`} value={d.height ?? ''} onChange={e => setD({ ...d, height: num(e.target.value) })} /></div><small>{fr`Laisse vide pour la taille habituelle de Minecraft.`}</small></fieldset>
+      <label>{fr`Groupe`}<input value={d.group} maxLength={40} list="groups" placeholder={fr`Aucun`} onChange={e => setD({ ...d, group: e.target.value })} /><small>{fr`Les instances du même groupe sont rangées ensemble.`}</small></label>
       <label>{fr`Rejoindre un serveur au lancement`}<input value={d.server} spellCheck={false} placeholder={fr`play.exemple.fr`} onChange={e => setD({ ...d, server: e.target.value })} /><small>{fr`Laisse vide pour arriver au menu. Ne marche pas dans la démo.`}</small></label>
-      {inst.loader !== 'vanilla' && <label>{fr`Version de`}{' '}{loaderName(inst)}<select value={d.loaderVersion} disabled={live || !builds.length} onChange={e => setD({ ...d, loaderVersion: e.target.value })}>
+      {inst.loader !== 'vanilla' && <label><span className="helped">{fr`Version de`}{' '}{loaderName(inst)}<Help word="loader" /></span><select value={d.loaderVersion} disabled={live || !builds.length} onChange={e => setD({ ...d, loaderVersion: e.target.value })}>
         {!builds.some(b => b.version === d.loaderVersion) && <option value={d.loaderVersion}>{d.loaderVersion || fr`Choisie au premier lancement`}</option>}
         {builds.slice(0, 100).map(b => <option key={b.version} value={b.version}>{b.version}{b.recommended && inst.loader === 'forge' ? fr` (recommandée)` : ''}</option>)}</select><small>{fr`Change-la si un mod en demande une autre.`}</small></label>}
-      <label>{fr`Arguments Java`}<input value={d.jvmArgs} spellCheck={false} placeholder="-XX:+UseZGC" onChange={e => setD({ ...d, jvmArgs: e.target.value })} /><small>{fr`Pour les utilisateurs avancés. Laisse vide en cas de doute.`}</small></label>
+      <label><span className="helped">{fr`Arguments Java`}<Help word="java" /></span><input value={d.jvmArgs} spellCheck={false} placeholder="-XX:+UseZGC" onChange={e => setD({ ...d, jvmArgs: e.target.value })} /><small>{fr`Pour les utilisateurs avancés. Laisse vide en cas de doute.`}</small></label>
+      </div></details>
       <div className="actions"><button className="primary" disabled={!dirty || !d.name.trim()}>{fr`Enregistrer`}</button></div>
     </form>
     <div className="manage">

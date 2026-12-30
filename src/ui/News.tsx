@@ -1,4 +1,4 @@
-import { Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
+import { CircleHelp, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,12 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.21.0', items: [
+    { icon: <Sparkles />, title: fr`Un départ guidé`, text: fr`Dis comment tu veux jouer : avec des mods, sans mods, avec un modpack ou depuis un autre launcher. Basalt choisit la version et prépare tout.` },
+    { icon: <CircleHelp />, title: fr`Les mots difficiles expliqués`, text: fr`Un « ? » à côté de loader, shader, mémoire ou modpack dit en une phrase à quoi ça sert.` },
+    { icon: <SlidersHorizontal />, title: fr`Des réglages rangés`, text: fr`Apparence, jeu, sauvegardes, compte et avancé ont chacun leur onglet. Dans une instance, les réglages rares sont repliés.`, open: [{ page: 'settings' }, fr`Ouvrir les réglages`] },
+    { icon: <LayoutGrid />, title: fr`Mes instances`, text: fr`La Bibliothèque change de nom, pour qu'on sache tout de suite ce qu'elle contient.`, open: [{ page: 'library' }, fr`Voir mes instances`] },
+  ] },
   { version: '0.20.0', items: [
     { icon: <SearchCheck />, title: fr`Trouver le mod qui fait planter`, text: fr`Basalt désactive tes mods par moitié et relance le jeu jusqu'à trouver le coupable, puis remet tout en place. Le bouton est dans l'onglet Contenu, et sous chaque plantage.` },
     { icon: <Plug />, title: fr`Des plugins sur ton serveur`, text: fr`Choisis Plugins en créant un serveur : protections, économie, commandes comme /home… Tes amis n'ont rien à installer.`, open: [{ page: 'servers' }, fr`Voir mes serveurs`] },
@@ -28,7 +34,7 @@ const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
     { icon: <Search />, title: fr`Recherche rapide`, text: fr`Cmd+K sur Mac, Ctrl+K sur Windows : lance une instance, rejoins un serveur, ouvre une page ou trouve un mod sans quitter le clavier.` },
     { icon: <MousePointerClick />, title: fr`Clic droit partout`, text: fr`Jouer, inviter, dupliquer ou supprimer : fais un clic droit sur une instance, dans toutes les interfaces.` },
     { icon: <ChartColumn />, title: fr`Tes statistiques`, text: fr`Ton temps de jeu semaine par semaine, ta plus longue partie et tes instances préférées, même pour les parties d'avant.`, open: [{ page: 'stats' }, fr`Voir mes statistiques`] },
-    { icon: <Archive />, title: fr`Sauvegardes régulières`, text: fr`Basalt peut sauvegarder tes mondes chaque jour ou chaque semaine, et en garder une copie dans iCloud ou Google Drive.`, open: [{ page: 'settings' }, fr`Ouvrir les réglages`] },
+    { icon: <Archive />, title: fr`Sauvegardes régulières`, text: fr`Basalt peut sauvegarder tes mondes chaque jour ou chaque semaine, et en garder une copie dans iCloud ou Google Drive.`, open: [{ page: 'settings', tab: 'backups' }, fr`Ouvrir les réglages`] },
     { icon: <Bell />, title: fr`Alertes des serveurs`, text: fr`Sois prévenu quand un serveur rouvre ou quand il y a du monde. Clique sur le crayon d'un serveur pour choisir.`, open: [{ page: 'servers' }, fr`Ouvrir Serveurs`] },
   ] },
   { version: '0.17.0', items: [

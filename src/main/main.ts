@@ -117,7 +117,7 @@ const curseFile = join(root, 'curseforge.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
-let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
+let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, guided: false, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
 let account: auth.Account | null = null
 let win: BrowserWindow | null = null
 let quitting = false
@@ -172,6 +172,7 @@ const cleanSettings = (s: Partial<Settings>): Settings => ({
   backupOnUpdate: s.backupOnUpdate !== false,
   language: s.language === 'fr' || s.language === 'en' ? s.language : 'system',
   animations: s.animations !== false,
+  guided: s.guided === true,
   backups: s.backups === 'day' || s.backups === 'week' ? s.backups : 'off',
   backupDir: typeof s.backupDir === 'string' && isAbsolute(s.backupDir) ? s.backupDir : undefined,
   lastBackup: Number(s.lastBackup) || undefined,
@@ -360,6 +361,10 @@ const api: Api = {
   state,
   loaderVersions: (loader, mc) => loaderVersions(root, loader, mc),
   gameVersions: () => mojang.versions(),
+  async easyVersion(modded) {
+    const releases = (await mojang.versions()).filter(v => v.type === 'release').map(v => v.id)
+    return modded ? modrinth.easyVersion(releases).catch(() => releases[0]) : releases[0]
+  },
   async createInstance({ name, mcVersion, loader, loaderVersion }) {
     const kind = (['fabric', 'forge', 'neoforge', 'quilt'] as const).find(l => l === loader) ?? 'vanilla'
     const i = await instances.create({ name: String(name), mcVersion: String(mcVersion), loader: kind, loaderVersion: kind !== 'vanilla' && loaderVersion ? String(loaderVersion) : undefined, memoryMb: settings.defaultMemoryMb })
