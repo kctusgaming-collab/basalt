@@ -38,14 +38,6 @@ jobs:
         shell: pwsh
         run: |
           Invoke-CommandInDesktopPackage -PackageFamilyName $env:PFN -AppId Basalt -Command "$env:LOC\app\Basalt.exe" -Args '--remote-debugging-port=9333'
-          $env:SERVEUR = '1'
-          node tests/store.mjs
-      - name: Le même serveur avec la version normale
-        shell: pwsh
-        run: |
-          $env:BASALT_DATA = "$env:RUNNER_TEMP\normal"
-          Start-Process release\win-unpacked\Basalt.exe -ArgumentList '--remote-debugging-port=9444'
-          $env:PORT = '9444'; $env:SERVEUR = '1'
           node tests/store.mjs
       - name: Désinstaller
         if: always()

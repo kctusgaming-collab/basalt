@@ -18,6 +18,9 @@ if (process.env.BASALT_DATA) app.setPath('userData', process.env.BASALT_DATA)
 const store = !!process.windowsStore
 const root = store && !process.env.BASALT_DATA ? join(app.getPath('home'), 'Basalt') : join(app.getPath('userData'), 'data')
 
+// Java ouvre ses liaisons internes dans le dossier temporaire, ce qui échoue dans la zone à part du Store.
+if (store) { const temp = join(root, 'temp'); try { mkdirSync(temp, { recursive: true }); process.env.TEMP = process.env.TMP = temp } catch { /* dossier refusé */ } }
+
 /** Journal de démarrage, écrit sans attendre pour rester lisible même si l'application se fige. */
 const startLog = join(app.getPath('userData'), 'demarrage.log')
 const t0 = Date.now()
