@@ -10,6 +10,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.24.0', items: [
+    { icon: <Users />, title: fr`Ton jeu s'affiche dans Discord`, text: fr`Tes amis voient l'instance que tu lances et depuis combien de temps, jamais l'adresse d'un serveur. Tu peux le couper dans les réglages.`, open: [{ page: 'settings', tab: 'game' }, fr`Ouvrir les réglages`] },
+  ] },
   { version: '0.23.1', items: [
     { icon: <Package />, title: fr`La 0.23 arrive aussi sur Windows`, text: fr`Elle n'était sortie que sur Mac. Les deux ont maintenant les mêmes nouveautés.` },
   ] },

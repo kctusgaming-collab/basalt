@@ -17,7 +17,7 @@ Basalt connects to other services to do its work. Like any website, they see you
 | MineSkin | Opening the community skins | Your searches |
 | Minecraft servers you add | On the Servers page, or if you turn on alerts | A status request |
 | Google Drive, Dropbox or another site | Only for a shared instance that stays up to date: on start, then every 30 minutes | A request for the shared file. The file itself goes through your own synced folder |
-| Discord, on your computer | Only if this feature is turned on, and Discord is open while you play | The instance name, Minecraft version and start time, shown on your Discord profile |
+| Discord, on your computer | When Discord is open while you play. On by default, can be turned off in Settings > Game | The instance name, Minecraft version and start time, shown on your Discord profile |
 | Your router | Only if you open your server to the Internet | A request to open, then close, a port |
 
 Minecraft itself, mods and plugins have their own rules and may send other data.
@@ -38,7 +38,7 @@ Pour fonctionner, Basalt contacte les services du tableau ci-dessus. Comme n'imp
 - **MineSkin** : tes recherches de skins de la communauté.
 - **Les serveurs que tu ajoutes** : une demande d'état.
 - **Google Drive, Dropbox ou un autre site** : seulement si tu suis l'instance d'un ami ou partages la tienne par un lien. Basalt demande le fichier partagé à l'ouverture, puis toutes les 30 minutes. Toute personne ayant le lien peut voir la liste de mods.
-- **Discord, sur ton ordinateur** : si cette fonction est activée, le nom de l'instance, la version et l'heure de début s'affichent sur ton profil pendant que tu joues.
+- **Discord, sur ton ordinateur** : si Discord est ouvert, le nom de l'instance, la version et l'heure de début s'affichent sur ton profil pendant que tu joues. Activé au départ, à couper dans Réglages > Jeu.
 - **Ta box** : ouverture puis fermeture d'un port, seulement si tu ouvres ton serveur à Internet.
 
 Minecraft, les mods et les plugins ont leurs propres règles. Ta connexion et ta clé CurseForge sont chiffrées sur ton ordinateur. Un signalement de problème t'est montré et copié : Basalt ne l'envoie jamais.
