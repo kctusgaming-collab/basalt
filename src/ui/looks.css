@@ -130,4 +130,8 @@ dialog .actions.end { align-items: center } .actions.end .note { margin: 0 }
 [data-look=atelier][data-page=home]:has(.news :is(.update, .task)) > .toast.toast { right: 20px; max-width: 300px }
 
 /* Panorama étroit : les pages deviennent des icônes, seule celle ouverte garde son nom. */
-@media (max-width: 1180px) { [data-look=panorama] nav .nav { min-width: 40px } [data-look=panorama] nav .nav svg { display: block } [data-look=panorama] nav .nav:not([aria-current]) .clip { position: absolute; opacity: 0; width: 1px } }
+/* Fenêtre étroite : on resserre, mais les noms des pages restent. */
+@media (max-width: 1120px) { [data-look=panorama] .titlebar nav .nav { padding: 0 9px; flex: none } [data-look=panorama] .titlebar .brand { font-size: 0; gap: 0 } }
+.nav.more .chevron { width: 15px; height: 15px; margin-left: auto; opacity: .7 } [data-look=panorama] nav .nav.more .chevron { display: block; margin: 0 -4px 0 -2px } [data-look=atelier] .nav.more .chevron { display: none } [data-look=orgues][data-page=home] .nav.more .chevron { margin-left: -4px }
+.more-pages { position: fixed; inset: auto; margin: 0; min-width: 210px; padding: 7px; border: 1px solid var(--line); border-radius: 13px; background: var(--ground); color: var(--text); box-shadow: 0 16px 48px #0008; -webkit-app-region: no-drag } .more-pages:popover-open { display: grid; gap: 2px }
+.app .more-pages button { justify-content: flex-start; gap: 12px; min-height: 40px; padding: 0 11px; border-radius: 8px; background: none; color: var(--text); font-weight: 560 } .app .more-pages button:is(:hover, :focus-visible) { background: var(--raised) } .app .more-pages button[aria-current] { background: var(--accent); color: #1c1a10 } .more-pages svg { width: 18px; height: 18px }

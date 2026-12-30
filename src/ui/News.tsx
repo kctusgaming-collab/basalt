@@ -1,4 +1,4 @@
-import { CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
+import { CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,10 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.22.0', items: [
+    { icon: <Ellipsis />, title: fr`Un menu plus court`, text: fr`Captures, Skins et Statistiques sont rangés dans Plus. Les noms des pages restent affichés, même dans une petite fenêtre.` },
+    { icon: <Puzzle />, title: fr`Des noms plus clairs`, text: fr`Découvrir s'appelle maintenant Ajouter des mods, et tes propres créations sont dans Mods perso.`, open: [{ page: 'discover' }, fr`Ajouter des mods`] },
+  ] },
   { version: '0.21.1', items: [
     { icon: <FolderInput />, title: fr`Importe en créant une instance`, text: fr`La fenêtre Nouvelle instance a un onglet pour reprendre tes instances d'un autre launcher, avec leurs mods et leurs mondes.` },
   ] },
@@ -48,7 +52,7 @@ const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
   ] },
   { version: '0.16.0', items: [
     { icon: <Hexagon />, title: fr`Tes hexagones à ton goût`, text: fr`Dans l'interface Orgues, fais un clic droit sur un hexagone : change son décor, mets ta propre image, ajoute un contour de couleur ou cache son nom.` },
-    { icon: <Share2 />, title: fr`Partage tes projets`, text: fr`Ouvre un de tes mods et clique sur Partager : Basalt crée un fichier à envoyer. L'autre joueur le dépose dans son Basalt, et tes prochaines versions rejoindront le même projet.`, open: [{ page: 'projects' }, fr`Ouvrir Mes mods`] },
+    { icon: <Share2 />, title: fr`Partage tes projets`, text: fr`Ouvre un de tes mods et clique sur Partager : Basalt crée un fichier à envoyer. L'autre joueur le dépose dans son Basalt, et tes prochaines versions rejoindront le même projet.`, open: [{ page: 'projects' }, fr`Ouvrir Mods perso`] },
     { icon: <Expand />, title: fr`Corrigé`, text: fr`Dans Orgues, une notification ne fait plus bouger les hexagones. Les téléchargements et leurs erreurs s'affichent en entier dans toutes les interfaces.` },
   ] },
   { version: '0.15.0', items: [
@@ -63,7 +67,7 @@ const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
     { icon: <Sparkles />, title: fr`Un écran pour les nouveautés`, text: fr`Il s'ouvre une fois après chaque mise à jour. Tu le retrouves en bas des réglages.` },
   ] },
   { version: '0.11.0', items: [
-    { icon: <Package />, title: fr`Mes mods`, text: fr`Range tes propres mods par projet, garde leurs versions et installe-les dans tes instances.`, open: [{ page: 'projects' }, fr`Ouvrir Mes mods`] },
+    { icon: <Package />, title: fr`Mods perso`, text: fr`Range tes propres mods par projet, garde leurs versions et installe-les dans tes instances.`, open: [{ page: 'projects' }, fr`Ouvrir Mods perso`] },
     { icon: <Image />, title: fr`Captures`, text: fr`Les captures d'écran de toutes tes instances, réunies sur une page.`, open: [{ page: 'shots' }, fr`Voir mes captures`] },
     { icon: <Shirt />, title: fr`Skins`, text: fr`Garde tes skins au même endroit, regarde-les de face et de dos, et porte celui que tu veux.`, open: [{ page: 'skins' }, fr`Ouvrir Skins`] },
     { icon: <Expand />, title: fr`Corrigé`, text: fr`Sur Mac, le titre ne se décale plus en plein écran. La fenêtre de création d'une instance reste en place quand tu changes de loader.` },

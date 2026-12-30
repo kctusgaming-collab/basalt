@@ -1,4 +1,4 @@
-import { Archive, ChartColumn, Compass, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Search, Server, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
+import { Archive, ChartColumn, Puzzle, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Search, Server, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task } from '../shared/types'
@@ -26,6 +26,7 @@ import { StatsPage } from './Stats'
 import { ReportDialog, StoragePanel } from './Support'
 import { Guide } from './Guide'
 import { Help } from './Help'
+import { More } from './More'
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null)
@@ -142,14 +143,12 @@ export function App() {
   const search = <button className="nav search-open" title={`${fr`Recherche rapide`} (${shortcut(state.platform)})`} onClick={() => setSearching(true)}><Search /><span className="clip">{fr`Rechercher`}</span><kbd>{shortcut(state.platform)}</kbd></button>
   const pages = <nav>
     {classic && search}
-    {nav('home', small ? fr`Instances` : fr`Accueil`, small ? <LayoutGrid /> : <House />)}
+    {nav('home', small ? fr`Mes instances` : fr`Accueil`, small ? <LayoutGrid /> : <House />)}
     {!small && nav('library', fr`Mes instances`, <LayoutGrid />)}
-    {nav('discover', fr`Découvrir`, <Compass />)}
+    {nav('discover', fr`Ajouter des mods`, <Puzzle />)}
     {nav('servers', fr`Serveurs`, <Server />)}
-    {nav('projects', fr`Mes mods`, <Package />)}
-    {nav('shots', fr`Captures`, <Image />)}
-    {nav('skins', fr`Skins`, <Shirt />)}
-    {nav('stats', fr`Statistiques`, <ChartColumn />)}
+    {nav('projects', fr`Mods perso`, <Package />)}
+    <More below={look === 'panorama'} current={view.page} open={page => setView({ page })} pages={[{ page: 'shots', label: fr`Captures`, icon: <Image /> }, { page: 'skins', label: fr`Skins`, icon: <Shirt /> }, { page: 'stats', label: fr`Statistiques`, icon: <ChartColumn /> }]} />
     {classic && nav('settings', fr`Réglages`, <Gear />)}
   </nav>
   const bottom = <div className="corner">

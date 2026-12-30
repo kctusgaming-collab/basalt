@@ -87,7 +87,7 @@ export function Discover({ target, kind: firstKind, open: firstOpen, from, query
     {open && <ProjectPage key={open} id={open} kind={kind} inst={inst} back={back} run={run} busy={busy.includes(open)} install={install} origin={origin} action={title => action(open, title, true)} picker={picker} />}
     {choosing && <VersionDialog {...choosing} kind={kind} inst={inst} close={() => setChoosing(null)} install={v => install(choosing.id, v)} />}
     <div className="stack" hidden={!!open}>
-      <div className="head"><h1 className="helped">{fr`Découvrir`}<Help word={plugins && kind === 'mod' ? 'plugin' : kind} /></h1>{!plugins && <div className="segments two" role="radiogroup" aria-label={fr`Site`}>{(['modrinth', 'curseforge'] as const).map(s => <label key={s}><input type="radio" name="source" checked={source === s} onChange={() => setSource(s)} />{s === 'modrinth' ? 'Modrinth' : 'CurseForge'}</label>)}</div>}</div>
+      <div className="head"><h1 className="helped">{fr`Ajouter des mods`}<Help word={plugins && kind === 'mod' ? 'plugin' : kind} /></h1>{!plugins && <div className="segments two" role="radiogroup" aria-label={fr`Site`}>{(['modrinth', 'curseforge'] as const).map(s => <label key={s}><input type="radio" name="source" checked={source === s} onChange={() => setSource(s)} />{s === 'modrinth' ? 'Modrinth' : 'CurseForge'}</label>)}</div>}</div>
       <Tabs items={plugins ? KINDS.map(([k, l]) => [k, k === 'mod' ? fr`Plugins` : l]) : KINDS} value={kind} onChange={k => { setKind(k); setCategory('') }} />
       <div className="toolbar">
         <div className="search"><Search /><input type="search" aria-label={fr`Rechercher`} placeholder={fr`Rechercher sur ${site}`} value={text} onChange={e => setText(e.target.value)} /></div>

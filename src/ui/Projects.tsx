@@ -19,7 +19,7 @@ export function showReceived(r: Received, { go, say }: Pick<Shared, 'go' | 'say'
 }
 const count = (n: number) => n > 1 ? fr`${n} versions` : n ? fr`1 version` : fr`Aucune version`
 
-/** Page « Mes mods » : la liste des projets, ou l'un d'eux. */
+/** Page « Mods perso » : la liste des projets, ou l'un d'eux. */
 export function ProjectsPage(p: Shared & { open?: string; from?: string }) {
   const { state, go, run, say, open } = p
   const [creating, setCreating] = useState(false)
@@ -28,7 +28,7 @@ export function ProjectsPage(p: Shared & { open?: string; from?: string }) {
   const show = (id: string) => go({ page: 'projects', open: id })
   const pick = () => run(async () => { const r = await api.addToProject(); if (r) showReceived(r, p) })
   const buttons = <div className="actions"><button onClick={() => setCreating(true)}><Plus />{fr`Nouveau projet`}</button><button className="primary" onClick={pick}><FilePlus />{fr`Importer`}</button></div>
-  return <><div className="head"><h1>{fr`Mes mods`}</h1>{state.projects.length > 0 && buttons}</div>
+  return <><div className="head"><h1>{fr`Mods perso`}</h1>{state.projects.length > 0 && buttons}</div>
     {!state.projects.length ? <Empty title={fr`Aucun projet`}><p>{fr`Importe les fichiers .jar de tes propres mods : Basalt crée un projet par mod, range ses versions et l'installe dans tes instances.`} {fr`Tu peux aussi ouvrir un projet .basalt qu'un autre joueur t'a envoyé.`}</p>{buttons}</Empty>
       : <ul className="rows">{state.projects.map(x => <li key={x.id}><button className="row-main" onClick={() => show(x.id)}><Icon p={x} />
         <span className="row-text"><strong className="clip">{x.name}</strong><small className="clip">{x.versions[0] ? `${x.versions[0].number} · ${target(x.versions[0])} · ${count(x.versions.length)}` : count(0)}</small></span></button></li>)}</ul>}
@@ -64,7 +64,7 @@ function ProjectPage({ project: p, state, go, run, say, from }: Shared & { proje
     else if (v !== p[name]) void run(() => api.updateProject(p.id, { [name]: v }))
   }
   return <>
-    <button className="link back" onClick={() => go(origin ? { page: 'instance', id: origin.id, tab: 'content', focus: p.id } : { page: 'projects' })}><ArrowLeft />{origin ? fr`Retour à ${origin.name}` : fr`Mes mods`}</button>
+    <button className="link back" onClick={() => go(origin ? { page: 'instance', id: origin.id, tab: 'content', focus: p.id } : { page: 'projects' })}><ArrowLeft />{origin ? fr`Retour à ${origin.name}` : fr`Mods perso`}</button>
     <div className="own"><button className="own-icon" aria-label={fr`Choisir une icône`} title={fr`Choisir une icône`} onClick={() => run(() => api.chooseProjectIcon(p.id))}>{p.icon ? <img src={p.icon} alt="" /> : <ImagePlus />}</button>
       <div><input className="own-name" aria-label={fr`Nom`} defaultValue={p.name} maxLength={60} onBlur={e => save('name', e.currentTarget)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
         <textarea key={p.description} aria-label={fr`Description`} placeholder={fr`Ajoute une description`} rows={2} maxLength={500} defaultValue={p.description} onBlur={e => save('description', e.currentTarget)} /></div>
