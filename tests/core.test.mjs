@@ -1054,5 +1054,5 @@ test('Discord : le statut suit la partie, et rien sans Discord', async () => {
     // Discord redémarre pendant une partie.
     d.set({ details: 'Deux', state: 'zz', start: 6 }); await until(() => got.length === 5); sock.destroy(); await until(() => got.length === 7); assert.equal(got[6][1].args.activity.details, 'Deux')
   } finally { d.close(); sock?.destroy(); server.close() }
-  assert.equal(core.discordPaths('win32', {})[0], '\\\\?\\pipe\\discord-ipc-0'); assert.equal(core.discordPaths('darwin', { TMPDIR: '/v/T/' })[0], '/v/T/discord-ipc-0')
+  assert.equal(core.discordPaths('win32', {})[0], '\\\\?\\pipe\\discord-ipc-0'); assert.equal(core.discordPaths('darwin', { TMPDIR: '/v/T/' })[0], join('/v/T/', 'discord-ipc-0'))
 })
