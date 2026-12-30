@@ -949,3 +949,13 @@ test('serveurs Paper : plugins à leur place, journal, règles et dimensions', a
   await hosting.setHost(h.id, { restart: true, backupEvery: 30, stopEmpty: 99999 }); const { host } = await instances.get(h.id)
   assert.deepEqual([host.restart, host.backupEvery, host.stopEmpty], [true, 30, 1440])
 })
+
+test('téléchargement : un 404 passager d’un serveur Maven ne fait pas échouer', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'basalt-')); t.after(() => { core.setFetch((u, i) => fetch(u, i)); return rm(root, { recursive: true, force: true }) })
+  let calls = 0
+  core.setFetch(async () => ++calls === 1 ? new Response('', { status: 404 }) : new Response('ok'))
+  await core.download({ url: 'https://maven.exemple.fr/a.jar', path: join(root, 'a.jar') })
+  assert.equal(await readFile(join(root, 'a.jar'), 'utf8'), 'ok'); assert.equal(calls, 2)
+  calls = 0
+  await assert.rejects(core.download({ url: 'https://cdn.exemple.fr/b.jar', path: join(root, 'b.jar') }), /404/); assert.equal(calls, 1)
+})

@@ -32,6 +32,13 @@ export async function request(url: string, init: RequestInit = {}): Promise<Resp
   }
 }
 
+/** Les serveurs Maven des loaders répondent parfois 404 à tort quand ils sont surchargés : on insiste, une trentaine de secondes. */
+function again(e: unknown, url: string, attempt: number, tries: number): boolean {
+  if (!(e instanceof HttpError)) return attempt < tries
+  if (e.status === 404 && new URL(url).hostname.startsWith('maven.')) return attempt < 6
+  return (e.status === 429 || e.status >= 500) && attempt < tries
+}
+
 async function get<T>(url: string, read: (r: Response) => Promise<T>, init?: RequestInit): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -39,8 +46,7 @@ async function get<T>(url: string, read: (r: Response) => Promise<T>, init?: Req
       if (!res.ok) throw new HttpError(res.status, url, await res.text())
       return await read(res)
     } catch (e) {
-      const retry = !(e instanceof HttpError) || e.status === 429 || e.status >= 500
-      if (!retry || attempt >= 2) throw e
+      if (!again(e, url, attempt, 2)) throw e
       await sleep(500 * 2 ** attempt)
     }
   }
@@ -85,8 +91,7 @@ export async function download(d: Download): Promise<void> {
       return
     } catch (e) {
       await rm(tmp, { force: true })
-      const fatal = e instanceof HttpError && e.status < 500 && e.status !== 429
-      if (fatal || attempt >= 3) throw e
+      if (!again(e, d.url, attempt, 3)) throw e
       await sleep(500 * 2 ** attempt)
     }
   }
