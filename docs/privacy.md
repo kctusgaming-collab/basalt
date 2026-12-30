@@ -1,0 +1,40 @@
+# Privacy policy / Vie privée
+
+*[Français plus bas](#en-français)*
+
+Basalt has no analytics, no advertising and no server of its own. The Basalt project receives no data about you.
+
+Basalt connects to other services to do its work. Like any website, they see your IP address, and the name and version of the app.
+
+| Service | When | What is sent |
+| --- | --- | --- |
+| GitHub | On start, then every 6 hours | A request for the latest version |
+| Mojang, Microsoft | Installing and starting the game, player lookups | Files requested, player names you look up |
+| Microsoft, Xbox, Minecraft | Only if you sign in | Your sign-in, and the skin you choose to wear |
+| Fabric, Forge, NeoForge, Quilt, Paper | Installing a mod loader or a server | Files requested |
+| Modrinth | Browsing, installing, checking for updates, importing | Your searches, and fingerprints of your mod files |
+| CurseForge | Only if CurseForge is turned on | Your searches, the mods you use, fingerprints of your mod files, your API key |
+| MineSkin | Opening the community skins | Your searches |
+| Minecraft servers you add | On the Servers page, or if you turn on alerts | A status request |
+| Your router | Only if you open your server to the Internet | A request to open, then close, a port |
+
+Minecraft itself, mods and plugins have their own rules and may send other data.
+
+Your sign-in and your CurseForge key are encrypted on your computer. Problem reports are shown to you and copied, never sent by Basalt.
+
+Privacy policies: [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Microsoft and Minecraft](https://privacy.microsoft.com/privacystatement), [Modrinth](https://modrinth.com/legal/privacy), [CurseForge](https://www.curseforge.com/privacy-policy), [MineSkin](https://mineskin.org).
+
+## En français
+
+Basalt n'a ni statistiques, ni publicité, ni serveur à lui. Le projet Basalt ne reçoit aucune donnée sur toi.
+
+Pour fonctionner, Basalt contacte les services du tableau ci-dessus. Comme n'importe quel site, ils voient ton adresse IP, le nom et la version de l'application.
+
+- **GitHub** : recherche d'une nouvelle version, à l'ouverture puis toutes les 6 heures.
+- **Mojang, Microsoft et les loaders** : les fichiers du jeu. Ta connexion n'est envoyée à Microsoft que si tu te connectes.
+- **Modrinth**, et **CurseForge** si tu l'actives : tes recherches, et l'empreinte de tes mods pour trouver leurs mises à jour.
+- **MineSkin** : tes recherches de skins de la communauté.
+- **Les serveurs que tu ajoutes** : une demande d'état.
+- **Ta box** : ouverture puis fermeture d'un port, seulement si tu ouvres ton serveur à Internet.
+
+Minecraft, les mods et les plugins ont leurs propres règles. Ta connexion et ta clé CurseForge sont chiffrées sur ton ordinateur. Un signalement de problème t'est montré et copié : Basalt ne l'envoie jamais.

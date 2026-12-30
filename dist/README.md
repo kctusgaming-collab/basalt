@@ -25,3 +25,7 @@ Pour l'installation, suis le [guide](../README.md#installer-sur-mac-macos-13-ou-
 | [0.5.0](https://github.com/kctusgaming-collab/basalt/releases/tag/v0.5.0) | 29 décembre 2026 | [Mac](https://github.com/kctusgaming-collab/basalt/releases/download/v0.5.0/Basalt-0.5.0-mac-universal.dmg) (212 Mo) | [Windows](https://github.com/kctusgaming-collab/basalt/releases/download/v0.5.0/Basalt-0.5.0-win-x64.exe) (108 Mo) |
 
 Cette page est mise à jour automatiquement à chaque publication.
+
+## Code signing policy
+
+[Code signing policy](../docs/code-signing-policy.md) · [Privacy policy](../docs/privacy.md)

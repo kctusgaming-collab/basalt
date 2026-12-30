@@ -28,6 +28,8 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 
 **➜ [Télécharger Basalt](dist/README.md)**
 
+*Basalt is a free and open source Minecraft Java launcher for Mac and Windows: separate instances, mods and modpacks from Modrinth and CurseForge, skins, and self-hosted servers. The app is available in English and French.*
+
 Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.
 
 ## Installer sur Mac (macOS 13 ou plus)
@@ -53,6 +55,13 @@ softwareupdate --install-rosetta
 ## Installer sur Windows
 
 Prends l'installateur dans le dossier [dist](dist/README.md). Si SmartScreen s'affiche, clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+
+## Désinstaller
+
+- **Windows :** Paramètres > Applications > Applications installées > Basalt > Désinstaller.
+- **Mac :** mets **Basalt** à la corbeille depuis le dossier Applications.
+
+Tes instances et tes mondes restent sur l'ordinateur. Pour les effacer aussi, supprime le dossier `Basalt` dans `%APPDATA%` (Windows) ou `~/Library/Application Support` (Mac).
 
 ## CurseForge
 
@@ -111,6 +120,16 @@ GitHub fabrique alors les applications Mac et Windows, vérifie qu'elles démarr
 
 Basalt cherche la dernière version dans **Releases** à l'ouverture, puis toutes les six heures. Il vérifie l'empreinte du fichier avant de l'installer. Le dépôt doit être public pour que les joueurs reçoivent les mises à jour.
 
+Pour signer l'installateur Windows, voir [docs/signpath.md](docs/signpath.md).
+
 ## Limites actuelles
 
 Un modpack installé avant la 0.9 ne propose pas de mise à jour : réinstalle-le pour en profiter. Forge fonctionne à partir de Minecraft 1.7.10, et refuse la démo jusqu'à la 1.12.2 : il faut un compte pour ces versions.
+
+## Code signing policy
+
+[Code signing policy](docs/code-signing-policy.md) · [Privacy policy](docs/privacy.md)
+
+## Licence
+
+[MIT](LICENSE)

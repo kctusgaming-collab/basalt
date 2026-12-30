@@ -16,6 +16,7 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 30
+    outputs: { installer: '${{ steps.installer.outputs.artifact-id }}' }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -34,6 +35,7 @@ jobs:
         if: ${{ always() && !inputs.quick }}
         with: { name: essai-win, path: smoke/, retention-days: 7 }
       - uses: actions/upload-artifact@v4
+        id: installer
         with: { name: Basalt-win, path: release/*.exe, if-no-files-found: error, retention-days: 7 }
 
   mac:
@@ -87,10 +89,48 @@ jobs:
         if: always()
         with: { name: "essai-mac-${{ strategy.job-index }}", path: smoke/, retention-days: 7 }
 
+  # Éteint tant que SignPath n'est pas configuré : voir docs/signpath.md.
+  signer:
+    if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && !failure() && !cancelled() && (inputs.quick || needs.essai-mac.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || inputs.publish) }}
+    needs: [windows, mac, essai-mac]
+    runs-on: windows-latest
+    # Quelqu'un doit accepter chaque version à la main dans SignPath.
+    timeout-minutes: 330
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - id: version
+        shell: bash
+        run: echo "version=$(node -p "JSON.stringify(require('./package.json').version)")" >> "$GITHUB_OUTPUT"
+      # Version 3.3, fixée : cette étape reçoit le jeton de signature.
+      - uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY }}
+          github-artifact-id: ${{ needs.windows.outputs.installer }}
+          wait-for-completion-timeout-in-seconds: 18000
+          output-artifact-directory: signed
+          parameters: |
+            version: ${{ steps.version.outputs.version }}
+      - name: Vérifier la signature
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem signed -Recurse -Filter *.exe)
+          if ($files.Count -ne 1) { throw "Un seul installateur attendu, $($files.Count) reçus" }
+          $s = Get-AuthenticodeSignature $files[0].FullName
+          "$($files[0].Name) : $($s.Status), $($s.SignerCertificate.Subject)"
+          if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'SignPath Foundation') { throw 'Signature refusée' }
+      - uses: actions/upload-artifact@v4
+        with: { name: Signe-win, path: signed/**/*.exe, if-no-files-found: error, retention-days: 7 }
+
   publish:
     # Un essai raté, ou annulé faute de machine, bloque la publication ; seule la case « quick » permet de les passer.
     if: ${{ !failure() && !cancelled() && (inputs.quick || needs.essai-mac.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || inputs.publish) }}
-    needs: [windows, mac, essai-mac]
+    needs: [windows, mac, essai-mac, signer]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -98,6 +138,10 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with: { pattern: Basalt-*, merge-multiple: true, path: files }
+      # Remplace l'installateur par le même, signé.
+      - uses: actions/download-artifact@v4
+        if: needs.signer.result == 'success'
+        with: { name: Signe-win, path: files }
       # La version existe déjà si elle a été créée depuis le site de GitHub.
       - run: |
           TAG="v$(node -p "require('./package.json').version")"
@@ -106,7 +150,8 @@ jobs:
             if [ "$GITHUB_REF_TYPE" != tag ]; then echo "$TAG est déjà publiée : change le numéro dans package.json"; exit 1; fi
             gh release upload "$TAG" files/* --clobber
           else
-            gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "Basalt $TAG" --generate-notes
+            gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "Basalt $TAG" --generate-notes \
+              --notes "[Code signing policy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/code-signing-policy.md) · [Privacy policy](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/privacy.md)"
           fi
         env:
           GH_TOKEN: ${{ github.token }}

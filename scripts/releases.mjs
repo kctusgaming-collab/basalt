@@ -30,4 +30,8 @@ Pour l'installation, suis le [guide](../README.md#installer-sur-mac-macos-13-ou-
 ${all.map(row).join('\n')}
 
 Cette page est mise à jour automatiquement à chaque publication.
+
+## Code signing policy
+
+[Code signing policy](../docs/code-signing-policy.md) · [Privacy policy](../docs/privacy.md)
 `)
