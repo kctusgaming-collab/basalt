@@ -5,7 +5,8 @@ import type { AppState, ContentKind, Instance, Loader, ProjectKind } from '../sh
 import { api } from './lib'
 
 export type View =
-  | { page: 'home' | 'library' | 'shots' | 'skins' | 'servers' | 'stats' }
+  | { page: 'home' | 'library' | 'shots' | 'skins' | 'stats' }
+  | { page: 'servers'; tab?: 'play' | 'mine' }
   | { page: 'settings'; tab?: SettingsTab }
   | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string; from?: string; query?: string }
   | { page: 'host'; id: string; tab?: HostTab; focus?: string }

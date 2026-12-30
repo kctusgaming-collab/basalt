@@ -8,6 +8,7 @@ import { contentOf, Empty, loaderName, Tabs, type Shared } from './common'
 import { ago, api, compact } from './lib'
 import { VersionDialog } from './Versions'
 import { Help } from './Help'
+import { Target } from './Target'
 
 const KINDS: [ProjectKind, string][] = [['mod', fr`Mods`], ['modpack', fr`Modpacks`], ['resourcepack', fr`Packs de textures`], ['shader', fr`Shaders`]]
 const CATEGORIES: Record<ProjectKind, [string, string][]> = {
@@ -18,13 +19,17 @@ const CATEGORIES: Record<ProjectKind, [string, string][]> = {
 }
 const labels = Object.fromEntries(Object.values(CATEGORIES).flat())
 
+/** Dernière instance choisie ici : on la retrouve en revenant sur la page. */
+let lastInto = ''
+
 type Install = (projectId: string, versionId?: string) => Promise<void>
 
 export function Discover({ target, kind: firstKind, open: firstOpen, from, query: firstQuery = '', ...p }: Shared & { target?: string; kind?: ProjectKind; open?: string; from?: string; query?: string }) {
   const { state, run, go, say } = p
   const [kind, setKind] = useState<ProjectKind>(firstKind ?? 'mod')
   const [wanted, setSource] = useState<Source>(firstOpen?.startsWith('cf:') ? 'curseforge' : 'modrinth')
-  const [into, setInto] = useState(target ?? state.instances[0]?.id ?? '')
+  const [into, choose] = useState(() => target ?? ([...state.instances, ...state.hosts].some(i => i.id === lastInto) ? lastInto : state.instances[0]?.id ?? ''))
+  const setInto = (id: string) => { lastInto = id; choose(id) }
   // Les plugins se prennent sur Modrinth.
   const plugins = kind === 'mod' && state.hosts.some(h => h.id === into && h.loader === 'paper'), source: Source = plugins ? 'modrinth' : wanted
   const site = source === 'curseforge' ? 'CurseForge' : 'Modrinth', locked = source === 'curseforge' && !state.curseforge
@@ -79,21 +84,19 @@ export function Discover({ target, kind: firstKind, open: firstOpen, from, query
     if (kind !== 'modpack' && inst?.content.some(c => c.projectId === id || `cf:${c.curse}` === id)) return <button title={fr`Installé`} onClick={choose}>{fr`Changer de version`}</button>
     return <div className="split"><button className={main ? 'primary' : undefined} disabled={kind !== 'modpack' && !inst} title={kind === 'modpack' || inst ? undefined : fr`Crée d'abord une instance`} onClick={() => install(id)}><Download />{kind === 'modpack' ? fr`Installer` : fr`Ajouter`}</button><button className={main ? 'primary' : undefined} disabled={kind !== 'modpack' && !inst} title={fr`Choisir la version`} aria-label={fr`Choisir la version de ${title}`} onClick={choose}><ChevronDown /></button></div>
   }
-  const picker = kind !== 'modpack' && <select aria-label={fr`Installer dans`} title={fr`Installer dans`} value={inst?.id ?? ''} onChange={e => setInto(e.target.value)}>
-    {!state.instances.length && <option value="">{fr`Aucune instance`}</option>}{state.instances.map(i => <option key={i.id} value={i.id}>{i.name} ({i.mcVersion} {loaderName(i)})</option>)}
-    {kind === 'mod' && state.hosts.some(h => h.loader !== 'vanilla') && <optgroup label={fr`Tes serveurs`}>{state.hosts.filter(h => h.loader !== 'vanilla').map(h => <option key={h.id} value={h.id}>{h.name} ({h.mcVersion} {loaderName(h)})</option>)}</optgroup>}</select>
+  const picker = <Target kind={kind} inst={inst} instances={state.instances} hosts={kind === 'mod' ? state.hosts.filter(h => h.loader !== 'vanilla') : []} choose={setInto} />
 
   return <div ref={root} className="stack">
     {open && <ProjectPage key={open} id={open} kind={kind} inst={inst} back={back} run={run} busy={busy.includes(open)} install={install} origin={origin} action={title => action(open, title, true)} picker={picker} />}
     {choosing && <VersionDialog {...choosing} kind={kind} inst={inst} close={() => setChoosing(null)} install={v => install(choosing.id, v)} />}
     <div className="stack" hidden={!!open}>
       <div className="head"><h1 className="helped">{fr`Ajouter des mods`}<Help word={plugins && kind === 'mod' ? 'plugin' : kind} /></h1>{!plugins && <div className="segments two" role="radiogroup" aria-label={fr`Site`}>{(['modrinth', 'curseforge'] as const).map(s => <label key={s}><input type="radio" name="source" checked={source === s} onChange={() => setSource(s)} />{s === 'modrinth' ? 'Modrinth' : 'CurseForge'}</label>)}</div>}</div>
+      {picker}
       <Tabs items={plugins ? KINDS.map(([k, l]) => [k, k === 'mod' ? fr`Plugins` : l]) : KINDS} value={kind} onChange={k => { setKind(k); setCategory('') }} />
       <div className="toolbar">
         <div className="search"><Search /><input type="search" aria-label={fr`Rechercher`} placeholder={fr`Rechercher sur ${site}`} value={text} onChange={e => setText(e.target.value)} /></div>
         {source === 'modrinth' && <select aria-label={fr`Catégorie`} value={category} onChange={e => setCategory(e.target.value)}><option value="">{fr`Toutes catégories`}</option>{CATEGORIES[kind].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
         <select aria-label={fr`Trier`} value={sort} onChange={e => setSort(e.target.value as SearchQuery['sort'])}><option value="relevance">{fr`Pertinence`}</option><option value="downloads">{fr`Téléchargements`}</option><option value="updated">{fr`Mis à jour`}</option><option value="newest">{fr`Nouveautés`}</option></select>
-        {picker}
       </div>
       <ul className="rows">{hits.map(h => <li key={h.project_id}>
         <button className="row-main" onClick={() => show(h.project_id)}>
@@ -142,7 +145,8 @@ function ProjectPage({ id, kind, inst, back, run, busy, install, action, origin,
   return <>{top}
     <div className="project-head">{project.icon_url ? <img src={project.icon_url} alt="" width={96} height={96} /> : <span className="noicon"><Package /></span>}
       <div className="row-text"><h1>{project.title}</h1><p>{project.description}</p><small>{compact(project.downloads)}{' '}{fr`téléchargements ·`}{' '}{compact(project.followers)}{' '}{fr`abonnés · mis à jour`}{' '}{ago(project.updated)}</small></div>
-      <div className="project-get">{action(project.title)}{picker}</div></div>
+      <div className="project-get">{action(project.title)}</div></div>
+    {picker}
     <Tabs value={tab} onChange={setTab} items={[['about', fr`Présentation`], ...(project.gallery.length ? [['gallery', fr`Galerie (${project.gallery.length})`] as ['gallery', string]] : []), ['versions', fr`Versions`]]} />
     {tab === 'about' && <div className="about"><article className="prose" onClick={follow} dangerouslySetInnerHTML={{ __html: body }} />
       <aside className="facts">{project.license && <p><small>{fr`Licence`}</small>{project.license.name || project.license.id}</p>}

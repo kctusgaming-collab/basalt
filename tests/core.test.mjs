@@ -978,3 +978,80 @@ test('premier lancement : la version conseillée a déjà beaucoup de mods', asy
   const modrinth = new core.Modrinth(); modrinth.search = async q => ({ hits: [], total: hits[q.mcVersion] })
   assert.equal(await modrinth.easyVersion(versions), 'c')
 })
+
+test('partage continu : les changements arrivent chez un ami, sans toucher aux siens', async () => {
+  const a = await temp(), b = await temp(), A = new core.Instances(a), B = new core.Instances(b), cloud = join(a, 'Drive'); await mkdir(cloud)
+  const mod = async (I, id, file, text = file) => { await mkdir(join(I.gameDir(id), 'mods'), { recursive: true }); await writeFile(join(I.gameDir(id), 'mods', file), text); await I.update(id, i => { i.content.push({ file, kind: 'mod', title: file.replace('.jar', ''), enabled: true }) }) }
+  const i = await A.create({ name: 'Amis', mcVersion: '1.21.11', loader: 'fabric', memoryMb: 4096 }), file = join(cloud, 'Amis.basalt'), live = '11111111-2222-4333-8444-555555555555'
+  await mod(A, i.id, 'un.jar'); await mod(A, i.id, 'deux.jar')
+  await A.update(i.id, x => { x.share = { id: live, file } })
+  const pub = () => core.publishLive({ root: a, modrinth: new core.Modrinth(a, A), instances: A, id: i.id, loaderVersion: '0.19.2' })
+  await pub()
+  const sent = (await A.get(i.id)).share
+  assert.equal(sent.mark, core.liveMark(await A.get(i.id)))
+  const card = await core.readInvite(file); assert.deepEqual([card.live.id, card.live.rev, card.live.items.map(x => x.title).sort()], [live, sent.at, ['deux', 'un']])
+  const got = await core.acceptInvite({ modrinth: new core.Modrinth(b, B), instances: B, path: file, card, memoryMb: 2048, step: () => () => {}, icon: async () => {} })
+  assert.deepEqual([(await B.get(got.id)).follow.rev, (await B.get(got.id)).follow.file], [sent.at, file])
+  assert.equal(await core.stageLive(B, got.id, file), null)
+
+  // L'ami ajoute un mod à lui ; le propriétaire en ajoute un et en retire un.
+  await mod(B, got.id, 'perso.jar'); await writeFile(join(B.gameDir(got.id), 'options.txt'), 'fov:0.5')
+  await mod(A, i.id, 'trois.jar'); await rm(join(A.gameDir(i.id), 'mods', 'un.jar')); await A.update(i.id, x => { x.content = x.content.filter(c => c.file !== 'un.jar') })
+  assert.notEqual(core.liveMark(await A.get(i.id)), sent.mark)
+  await pub()
+  const next = await core.stageLive(B, got.id, file)
+  assert.deepEqual([next.added, next.removed, next.changed], [['trois'], ['un'], []])
+  assert.deepEqual((await readdir(join(B.gameDir(got.id), 'mods'))).sort(), ['deux.jar', 'perso.jar', 'un.jar'])
+  let ready = 0
+  await core.applyLive({ root: b, instances: B, id: got.id, step: () => () => {}, ready: async () => { ready++ } })
+  assert.deepEqual((await readdir(join(B.gameDir(got.id), 'mods'))).sort(), ['deux.jar', 'perso.jar', 'trois.jar'])
+  const end = await B.get(got.id)
+  assert.deepEqual([ready, end.follow.next, end.follow.rev, await readFile(join(B.gameDir(got.id), 'options.txt'), 'utf8')], [1, undefined, next.rev, 'fov:0.5'])
+  await assert.rejects(core.applyLive({ root: b, instances: B, id: got.id, step: () => () => {}, ready: async () => {} }), /rien de nouveau/)
+  const twin = await B.duplicate(got.id); assert.equal(twin.follow, undefined)
+  await B.update(got.id, x => { x.follow.id = 'autre' }); await assert.rejects(core.stageLive(B, got.id, file), /pas celui/)
+  await rm(cloud, { recursive: true }); await assert.rejects(pub(), /introuvable/)
+
+  assert.equal(core.directLink('https://drive.google.com/file/d/AbC_1-2/view?usp=sharing'), 'https://drive.usercontent.google.com/download?id=AbC_1-2&export=download&confirm=t')
+  assert.equal(core.directLink('https://www.dropbox.com/scl/fi/x/a.basalt?rlkey=k&dl=0'), 'https://www.dropbox.com/scl/fi/x/a.basalt?rlkey=k&dl=1')
+  for (const bad of ['http://a.fr/x', 'https://localhost/x', 'https://192.168.1.1/x', 'https://[::1]/x', 'https://a.fr:8080/x', 'https://u:p@a.fr/x', 'https://box.local/x', 'file:///etc/passwd', 'x', 'https://drive.google.com/drive/folders/abc']) assert.equal(core.directLink(bad), null, bad)
+  const d = core.liveDiff([{ file: 'mods/a-1.jar', title: 'A', project: 'a', version: '1' }], [{ file: 'mods/a-2.jar', title: 'A', project: 'a', version: '2' }]); assert.deepEqual(d, { added: [], removed: [], changed: ['A'] })
+})
+
+test('réglages communs : les touches suivent, le reste non', async () => {
+  const root = await temp(), I = new core.Instances(root), O = new core.Options(root, I), make = (name, mcVersion) => I.create({ name, mcVersion, loader: 'fabric', memoryMb: 2048 })
+  const a = await make('A', '1.21.11'), b = await make('B', '1.20.1'), old = await make('C', '1.8.9'), solo = await make('D', '1.21.11')
+  const put = (i, t) => writeFile(join(I.gameDir(i.id), 'options.txt'), t), get = i => readFile(join(I.gameDir(i.id), 'options.txt'), 'utf8')
+  for (const i of [a, b, old, solo]) await mkdir(I.gameDir(i.id), { recursive: true })
+  await put(a, 'version:4671\nkey_key.jump:key.keyboard.j\nkey_key.zoom:key.keyboard.c:CONTROL\nsoundCategory_master:0.3\nlang:fr_fr\nrenderDistance:32\nresourcePacks:["x"]\n')
+  await put(b, 'version:3465\nkey_key.jump:key.keyboard.space\nkey_key.zoom:key.keyboard.v\nsoundCategory_master:1.0\nlang:en_us\nrenderDistance:8\n')
+  await put(old, 'key_key.jump:57\nsoundCategory_master:1.0\nlang:en_US\n'); await put(solo, 'key_key.jump:key.keyboard.k\n')
+  await I.update(solo.id, i => { i.ownOptions = true })
+  await O.remember(a.id); for (const i of [b, old, solo]) await O.give(i.id)
+  assert.equal(await get(b), 'version:3465\nkey_key.jump:key.keyboard.j\nkey_key.zoom:key.keyboard.v\nsoundCategory_master:0.3\nlang:fr_fr\nrenderDistance:8\n')
+  assert.equal(await get(old), 'key_key.jump:57\nsoundCategory_master:0.3\nlang:fr_FR\n')
+  assert.equal(await get(solo), 'key_key.jump:key.keyboard.k\n')
+  assert.match(await readFile(join(I.gameDir(b.id), 'options.txt.avant-basalt'), 'utf8'), /space/)
+  await O.remember(solo.id); await O.give(b.id); assert.match(await get(b), /keyboard\.j/)
+})
+
+test('Discord : le statut suit la partie, et rien sans Discord', async () => {
+  const { createServer } = await import('node:net'), path = join(await temp(), 'discord-ipc-0'), got = []
+  const until = async f => { for (let n = 0; n < 200 && !f(); n++) await new Promise(r => setTimeout(r, 10)); assert.ok(f()) }
+  const none = new core.Discord('', [path]); none.set({ details: 'x', state: 'y', start: 1 })
+  const d = new core.Discord('42', [path + '-absent', path], 30); d.set({ details: 'A', state: 'Minecraft 1.21.11', start: 5 })
+  await new Promise(r => setTimeout(r, 50))
+  let sock
+  const server = createServer(s => { sock = s; s.on('error', () => {}); s.on('data', b => { while (b.length) { const n = b.readInt32LE(4), op = b.readInt32LE(0), v = JSON.parse(b.subarray(8, 8 + n)); got.push([op, v]); if (op === 0) { const f = core.discordFrame(1, { evt: 'READY' }); s.write(f.subarray(0, 5)); setTimeout(() => s.write(f.subarray(5)), 5) } b = b.subarray(8 + n) } }) })
+  await new Promise(r => server.listen(path, r))
+  try {
+    await until(() => got.length === 2)
+    assert.deepEqual(got[0], [0, { v: 1, client_id: '42' }])
+    assert.deepEqual([got[1][1].cmd, got[1][1].args.activity], ['SET_ACTIVITY', { details: 'A ', state: 'Minecraft 1.21.11', timestamps: { start: 5 } }])
+    sock.write(core.discordFrame(3, { a: 1 })); await until(() => got.length === 3); assert.deepEqual(got[2], [4, { a: 1 }])
+    d.set(null); await until(() => got.length === 4); assert.equal(got[3][1].args.activity, undefined)
+    // Discord redémarre pendant une partie.
+    d.set({ details: 'Deux', state: 'zz', start: 6 }); await until(() => got.length === 5); sock.destroy(); await until(() => got.length === 7); assert.equal(got[6][1].args.activity.details, 'Deux')
+  } finally { d.close(); sock?.destroy(); server.close() }
+  assert.equal(core.discordPaths('win32', {})[0], '\\\\?\\pipe\\discord-ipc-0'); assert.equal(core.discordPaths('darwin', { TMPDIR: '/v/T/' })[0], '/v/T/discord-ipc-0')
+})

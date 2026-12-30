@@ -6,7 +6,7 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Modpacks :** passage à la version suivante en un clic, en gardant tes mondes, tes réglages et les mods que tu as ajoutés
 - **Changement de version** de Minecraft ou de loader, avec les mods adaptés, et retour en arrière possible
 - **Mondes :** sauvegarde, restauration, lancement direct (Minecraft 1.20 et plus)
-- **Captures** de toutes les instances réunies, **journal** et explication des plantages courants, avec le mod en cause à désactiver en un clic
+- **Captures** de toutes les instances réunies, à voir en grand, à recadrer ou à mettre en décor, **journal** et explication des plantages courants, avec le mod en cause à désactiver en un clic
 - **Import** des instances de Modrinth App, Prism Launcher, MultiMC, CurseForge, ATLauncher, GDLauncher et du launcher officiel
 - **Partage :** import et export de modpacks `.mrpack`, copie d'instance, glisser-déposer
 - **Rangement :** favoris, groupes, place prise sur le disque et nettoyage des fichiers inutiles
@@ -16,6 +16,8 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Gérer le serveur sans y penser :** plugins avec Paper, règles du monde, redémarrage après un plantage, sauvegardes pendant le jeu, arrêt quand il est vide
 - **Trouver le mod qui fait planter :** Basalt désactive les mods par moitié jusqu'au coupable
 - **Inviter un ami :** un seul fichier `.basalt` avec l'instance, ses mods et le serveur à rejoindre
+- **Partage continu :** une instance tenue à jour chez tes amis par ton Google Drive, ton Dropbox ou un dossier synchronisé ; chacun voit ce qui change et l'accepte en un clic
+- **Mêmes réglages partout :** touches, volume et sensibilité repris d'une instance à l'autre, si tu le choisis
 - **Recherche rapide :** Cmd+K ou Ctrl+K pour les instances, les serveurs, les pages et les mods ; clic droit sur une instance dans toutes les interfaces
 - **Statistiques :** temps de jeu par semaine, records et instances les plus jouées
 - **Sauvegardes régulières :** mondes sauvegardés chaque jour ou chaque semaine, avec une copie dans le dossier de ton choix

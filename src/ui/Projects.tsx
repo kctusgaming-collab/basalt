@@ -13,7 +13,8 @@ export const receivedText = (n: number) => n > 1 ? fr`${n} versions ajoutées` :
 /** Montre ce qui vient d'arriver : un projet de mod, ou l'instance d'une invitation. */
 export function showReceived(r: Received, { go, say }: Pick<Shared, 'go' | 'say'>) {
   if (!r.invite) { go({ page: 'projects', open: r.id }); say(receivedText(r.added)); return }
-  const { name, server } = r.invite
+  const { name, server, again } = r.invite
+  if (again) { go({ page: 'instance', id: r.id }); say(fr`Tu suis déjà ${name} : Basalt a vérifié ses changements`); return }
   go(server ? { page: 'servers' } : { page: 'instance', id: r.id })
   say(server ? fr`${name} est prête. Clique sur Rejoindre pour retrouver ton ami.` : fr`${name} est prête`)
 }

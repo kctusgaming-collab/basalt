@@ -182,7 +182,7 @@ export function App() {
         {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} query={view.query} />}
         {view.page === 'projects' && <ProjectsPage {...shared} open={view.open} from={view.from} />}
         {view.page === 'stats' && <StatsPage {...shared} />}
-        {(view.page === 'servers' || (view.page === 'host' && !host)) && <ServersPage {...shared} />}
+        {(view.page === 'servers' || (view.page === 'host' && !host)) && <ServersPage {...shared} tab={view.page === 'servers' ? view.tab : 'mine'} />}
         {view.page === 'host' && host && <HostPage key={host.id} {...shared} host={host} view={view} />}
         {view.page === 'shots' && <ShotsPage {...shared} />}
         {view.page === 'skins' && <SkinsPage {...shared} added={skinsAdded} />}
@@ -298,6 +298,8 @@ const LANGUAGES: [Settings['language'], string][] = [['system', fr`Comme le syst
 
 const BACKUPS: [Settings['backups'], string][] = [['off', fr`Jamais`], ['day', fr`Chaque jour`], ['week', fr`Chaque semaine`]]
 
+const OPTIONS: [Settings['copyOptions'], string][] = [['off', fr`Jamais`], ['new', fr`Les nouvelles`], ['all', fr`Toutes`]]
+
 const PANES: [SettingsTab, string][] = [['look', fr`Apparence`], ['game', fr`Jeu`], ['backups', fr`Sauvegardes`], ['account', fr`Compte`], ['advanced', fr`Avancé`]]
 
 function SettingsPage({ showNews, first, onSignIn, onLeave, ...p }: Shared & { first?: SettingsTab; showNews: () => void; onSignIn: () => void; onLeave: () => void }) {
@@ -324,7 +326,9 @@ function SettingsPage({ showNews, first, onSignIn, onLeave, ...p }: Shared & { f
       {tab === 'game' && <>
         <Memory value={memory} max={state.totalMemoryMb} onChange={setMemory} />
         <small>{fr`Cette mémoire s'applique aux nouvelles instances.`}</small>
-        <label className="line"><span>{fr`Reprendre mes réglages Minecraft`}<small>{fr`Les nouvelles instances gardent tes touches, ton volume et ta langue.`}</small></span><input type="checkbox" className="switch" checked={s.copyOptions} onChange={e => save({ copyOptions: e.target.checked })} /></label>
+        <fieldset><legend>{fr`Reprendre mes réglages Minecraft`}</legend><div className="segments three">{OPTIONS.map(([k, l]) => <label key={k}><input type="radio" name="options" checked={s.copyOptions === k} onChange={() => save({ copyOptions: k })} />{l}</label>)}</div>
+          <small className="under">{s.copyOptions === 'all' ? fr`Change une touche ou le volume dans une instance : les autres suivent à leur prochain lancement. Tu peux en laisser une à part dans ses réglages avancés.` : s.copyOptions === 'new' ? fr`Une nouvelle instance commence avec tes touches, ton volume, ta sensibilité et ta langue.` : fr`Chaque nouvelle instance commence avec les réglages d'origine de Minecraft.`}</small></fieldset>
+        {state.canDiscord && <label className="line"><span>{fr`Montrer à quoi je joue dans Discord`}<small>{fr`Tes amis voient le nom de l'instance et sa version, jamais l'adresse d'un serveur.`}</small></span><input type="checkbox" className="switch" checked={s.discord} onChange={e => save({ discord: e.target.checked })} /></label>}
         <label className="line"><span>{fr`Masquer Basalt pendant le jeu`}<small>{fr`La fenêtre revient quand tu fermes Minecraft.`}</small></span><input type="checkbox" className="switch" checked={s.hideOnLaunch} onChange={e => save({ hideOnLaunch: e.target.checked })} /></label></>}
       {tab === 'backups' && <>
       <fieldset><legend>{fr`Sauvegarde régulière des mondes`}</legend><div className="segments three">{BACKUPS.map(([k, l]) => <label key={k}><input type="radio" name="backups" checked={s.backups === k} onChange={() => save({ backups: k })} />{l}</label>)}</div>

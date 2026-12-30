@@ -47,7 +47,7 @@ export function HostPage({ host: h, view, ...p }: Shared & { host: Host; view: {
   const i = partner(h, state.instances), props = { ...p, host: h, live, on }
   const items: [HostTab, string][] = [['home', fr`Aperçu`], ['console', fr`Console`], ['players', fr`Joueurs`], ...(h.loader !== 'vanilla' ? [['content', h.loader === 'paper' ? fr`Plugins` : fr`Mods`] as [HostTab, string]] : []), ['worlds', fr`Mondes`], ['rules', fr`Règles`], ['settings', fr`Réglages`]]
   return <>
-    <button className="link back" onClick={() => go({ page: 'servers' })}><ArrowLeft />{fr`Tous les serveurs`}</button>
+    <button className="link back" onClick={() => go({ page: 'servers', tab: 'mine' })}><ArrowLeft />{fr`Mes serveurs`}</button>
     <div className="host-head"><Emblem inst={h} size={72} /><div className="row-text"><h1 className="clip">{h.name}</h1>
       <p><button className="version" disabled={live} title={fr`Changer de version`} onClick={() => setMoving(true)}>{h.mcVersion} · {loaderName(h)}{h.loaderVersion && ` ${h.loaderVersion}`}<ChevronDown /></button><HostStatus host={h} /></p></div>
       <div className="actions">
@@ -288,7 +288,7 @@ function HostSettings({ host: h, live, on, state, run, say, go }: Props) {
       <div className="actions sticky"><button className="primary" disabled={!dirty}>{fr`Enregistrer`}</button>{stale && on && <><small>{fr`Redémarre pour appliquer.`}</small><button type="button" onClick={() => run(() => api.restartHost(h.id))}><RotateCw />{fr`Redémarrer`}</button></>}</div>
     </form>
     <div className="manage"><button onClick={() => run(() => api.chooseIcon(h.id))}>{fr`Choisir une icône`}</button><button onClick={() => run(() => api.openFolder(h.id))}><FolderOpen />{fr`Ouvrir le dossier`}</button>
-      <button className="danger" disabled={live} onClick={() => run(async () => { if (await api.deleteHost(h.id)) go({ page: 'servers' }) })}><Trash2 />{fr`Supprimer le serveur`}</button></div></div></>
+      <button className="danger" disabled={live} onClick={() => run(async () => { if (await api.deleteHost(h.id)) go({ page: 'servers', tab: 'mine' }) })}><Trash2 />{fr`Supprimer le serveur`}</button></div></div></>
 }
 
 const EULA = 'https://aka.ms/MinecraftEULA'

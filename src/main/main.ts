@@ -1,11 +1,11 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, nativeTheme, net, Notification, powerSaveBlocker, protocol, safeStorage, shell, session } from 'electron'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -31,6 +31,8 @@ const note = (text: string) => { try { appendFileSync(startLog, `${String(Date.n
 const mojang = new Mojang(root)
 const instances = new Instances(root)
 const saves = new Saves(instances)
+const options = new Options(root, instances)
+const discord = new Discord(DISCORD_ID)
 const skins = new Skins(root)
 const pixels = (png: Buffer) => { const i = nativeImage.createFromBuffer(png); return i.isEmpty() ? null : i.toBitmap() }
 const servers = new Servers(root)
@@ -117,7 +119,7 @@ const curseFile = join(root, 'curseforge.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
-let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: false, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, guided: false, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
+let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: 'new', discord: true, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, guided: false, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
 let account: auth.Account | null = null
 let win: BrowserWindow | null = null
 let quitting = false
@@ -136,11 +138,18 @@ const tasks = new Map<string, Task>()
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
   instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes), searches: searches.list(),
-  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, store, former: former ? await leftBehind(former, root) : 0, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
+  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, canDiscord: !!DISCORD_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, store, former: former ? await leftBehind(former, root) : 0, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
 /** Regroupe les mises à jour : au plus une toutes les 100 ms. */
-const push = () => { pending ??= setTimeout(async () => { pending = null; send('state', await state()) }, 100) }
+const push = () => { void presence(); pending ??= setTimeout(async () => { pending = null; send('state', await state()) }, 100) }
+
+/** Heure de début des parties en cours, pour Discord. */
+const since = new Map<string, number>()
+async function presence() {
+  const id = [...since.keys()].at(-1), i = id && settings.discord ? await instances.get(id).catch(() => null) : null
+  discord.set(i ? { details: i.name, state: `Minecraft ${i.mcVersion}${i.loader === 'vanilla' ? '' : ` · ${i.loader === 'neoforge' ? 'NeoForge' : i.loader[0].toUpperCase() + i.loader.slice(1)}`}`, start: since.get(id!)! } : null)
+}
 
 async function task<T>(title: string, instanceId: string | undefined, fn: (step: (label: string) => Progress) => Promise<T>): Promise<T> {
   const t: Task = { id: randomUUID(), title, step: '', done: 0, total: 0, status: 'running', instanceId }
@@ -168,7 +177,8 @@ const cleanSettings = (s: Partial<Settings>): Settings => ({
   accent: (['soufre', 'lichen', 'lagon', 'braise', 'lilas'] as const).find(a => a === s.accent) ?? 'soufre',
   hideOnLaunch: s.hideOnLaunch === true,
   openLogs: s.openLogs === true,
-  copyOptions: s.copyOptions === true,
+  copyOptions: (s.copyOptions as unknown) === true ? 'new' : s.copyOptions === 'new' || s.copyOptions === 'all' ? s.copyOptions : 'off',
+  discord: s.discord !== false,
   backupOnUpdate: s.backupOnUpdate !== false,
   language: s.language === 'fr' || s.language === 'en' ? s.language : 'system',
   animations: s.animations !== false,
@@ -237,6 +247,7 @@ async function followOfficial() {
     if (report) crashes.set(inst.id, await diagnose(instances, inst, [...(last?.lines ?? logs.get(inst.id) ?? []), ...report.lines]))
     else if (last && refused(last.lines)) crashes.set(inst.id, await diagnose(instances, inst, last.lines))
     if (!last && !report) continue
+    if (settings.copyOptions === 'all') await options.remember(inst.id).catch(() => {})
     await instances.update(inst.id, i => {
       const o = i.official!
       for (const r of runs) { i.playSeconds += r.seconds - (o.seen[r.key] ?? 0); o.seen[r.key] = r.seconds; i.lastPlayed = Math.max(i.lastPlayed ?? 0, Math.round(r.end)) }
@@ -272,6 +283,16 @@ async function setIcon(id: string, path: string): Promise<void> {
   await instances.update(id, i => { i.icon = `basalt://app/icon/${id}?v=${Date.now()}` })
 }
 
+/** Fait d'une image le décor de l'instance. */
+async function setArt(id: string, path: string): Promise<void> {
+  const image = nativeImage.createFromBuffer(await readFile(path))
+  if (image.isEmpty()) throw new Error('Image illisible')
+  const { width, height } = image.getSize(), scale = Math.min(1, 1920 / Math.max(width, height))
+  await writeFile(join(instances.path(id), 'art.png'), (scale < 1 ? image.resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }) : image).toPNG())
+  await instances.update(id, i => { i.art = { ...i.art, image: `basalt://app/art/${id}?v=${Date.now()}` } })
+  push()
+}
+
 let incoming: string | undefined
 const sharedFile = (args: string[]) => args.find(a => /\.basalt$/i.test(a) && isAbsolute(a))
 
@@ -280,9 +301,18 @@ const listServer = async (id: string, address: string) => addGameServer(instance
 
 /** Demande au joueur s'il accepte une invitation, puis installe l'instance et ajoute le serveur. */
 async function acceptCard(path: string, card: Invite): Promise<Received | null> {
+  if (card.live) {
+    const all = await instances.list(), mine = all.find(i => i.share?.id === card.live!.id), known = all.find(i => i.follow?.id === card.live!.id)
+    if (mine) throw new Error(`C'est l'instance que tu partages : ${mine.name}`)
+    if (known) {
+      await instances.update(known.id, i => { i.follow!.file = path; i.follow!.link = card.live!.link ?? i.follow!.link })
+      await stageLive(instances, known.id, path)
+      return { id: known.id, added: 0, invite: { name: known.name, again: true } }
+    }
+  }
   const r = await dialog.showMessageBox(win!, {
     type: 'question', buttons: [fr`Annuler`, fr`Installer`], defaultId: 1, cancelId: 0, message: fr`Installer « ${card.name} » ?`,
-    detail: `${card.server ? fr`Cette invitation contient une instance Minecraft ${card.mcVersion} et le serveur ${card.server.name} (${card.server.address}).` : fr`Cette invitation contient une instance Minecraft ${card.mcVersion}.`} ${fr`Un mod est un programme : accepte seulement ceux des personnes en qui tu as confiance.`}`,
+    detail: `${card.server ? fr`Cette invitation contient une instance Minecraft ${card.mcVersion} et le serveur ${card.server.name} (${card.server.address}).` : fr`Cette invitation contient une instance Minecraft ${card.mcVersion}.`} ${fr`Un mod est un programme : accepte seulement ceux des personnes en qui tu as confiance.`}${card.live ? ` ${fr`Elle suivra celle de ton ami : Basalt te proposera chacun de ses changements.`}` : ''}`,
   })
   if (r.response !== 1) return null
   const inst = await task(`Installation de ${card.name}`, undefined, step => acceptInvite({ modrinth, instances, path, card, memoryMb: settings.defaultMemoryMb, step, icon: async (id, data) => {
@@ -291,9 +321,66 @@ async function acceptCard(path: string, card: Invite): Promise<Received | null> 
     await writeFile(join(instances.path(id), 'icon.png'), png)
     await instances.update(id, i => { i.icon = `basalt://app/icon/${id}?v=${Date.now()}` })
   } }))
-  if (settings.copyOptions) await instances.copyOptions(inst.id)
+  if (settings.copyOptions !== 'off') await instances.copyOptions(inst.id)
+  push()
   if (card.server) { await servers.invite(card.server, inst.id); await addGameServer(instances.gameDir(inst.id), card.server) }
   return { id: inst.id, added: 0, invite: { name: inst.name, server: card.server?.name } }
+}
+
+/** Date des fichiers suivis et dernier passage sur les liens, pour ne pas tout relire à chaque fois. */
+const seenFiles = new Map<string, number>(), seenLinks = new Map<string, number>(), seenMarks = new Map<string, string>()
+const LINK_EVERY = 30 * 60_000
+/** Cherche une nouvelle version de l'instance d'un ami. */
+async function checkFollow(id: string, now: boolean): Promise<boolean> {
+  const inst = await instances.get(id), { follow } = inst
+  if (!follow) return false
+  let problem: Error | undefined, next = follow.next
+  const at = follow.file && await stat(follow.file).then(s => s.mtimeMs, () => undefined)
+  if (at && (now || seenFiles.get(id) !== at)) {
+    // Un fichier encore en cours de copie est illisible : on le relira au prochain passage.
+    try { next = await stageLive(instances, id, follow.file!) ?? next; seenFiles.set(id, at) } catch (e) { problem = e as Error }
+  }
+  if (follow.link && (now || Date.now() - (seenLinks.get(id) ?? 0) > pace(LINK_EVERY))) {
+    seenLinks.set(id, Date.now())
+    const tmp = join(root, 'tmp', `${randomUUID()}.basalt`)
+    try {
+      const got = await fetchLive(follow.link, tmp, follow.etag)
+      if (got) {
+        const card = await readInvite(tmp)
+        if (card?.live?.id !== follow.id) throw new Error("Ce lien ne mène plus au fichier partagé")
+        next = await stageLive(instances, id, tmp) ?? next
+        await instances.update(id, i => { if (i.follow) i.follow.etag = got.etag })
+      }
+      problem = undefined
+    } catch (e) { problem = e as Error } finally { await rm(tmp, { force: true }) }
+  }
+  if (now && problem) throw problem
+  if (now && !at && !follow.link) throw new Error('Le fichier partagé est introuvable. Demande à ton ami de te le renvoyer.')
+  if (next && next.rev !== follow.next?.rev) {
+    push()
+    if (!now && !running.size) alert(fr`${inst.name} a une nouvelle version`, fr`Ouvre l'instance pour voir ce que ton ami a changé.`)
+  }
+  return !!next
+}
+const publish = (id: string) => lock(`share:${id}`, async () => {
+  const i = await instances.get(id)
+  await publishLive({ root, modrinth, instances, id, loaderVersion: i.loader === 'vanilla' ? undefined : i.loaderVersion ?? await latestLoader(root, i.loader, i.mcVersion) })
+  push()
+})
+/** Envoie les changements des instances partagées, et cherche ceux des amis. */
+async function followShares() {
+  for (const i of await instances.list()) {
+    if ([...tasks.values()].some(t => t.instanceId === i.id && t.status === 'running')) continue
+    if (i.follow) await checkFollow(i.id, false).catch(e => note(`suivi : ${(e as Error).message}`))
+    if (!i.share) continue
+    const mark = liveMark(i)
+    // On attend que le joueur ait fini : le contenu doit être le même à deux passages.
+    if (mark !== i.share.mark && seenMarks.get(i.id) === mark) await publish(i.id).catch(async e => {
+      const problem = (e as Error).message
+      if (problem !== i.share!.problem) { await instances.update(i.id, x => { if (x.share) x.share.problem = problem }); push() }
+    })
+    seenMarks.set(i.id, mark)
+  }
 }
 
 /** Prévient par le système, ou dans la fenêtre si le joueur la regarde. */
@@ -357,6 +444,16 @@ const backupLater = async () => {
   if (settings.backups !== 'off' && !running.size && Date.now() - (settings.lastBackup ?? 0) >= every) await backupNow(true)
 }
 
+/** Serveur à mettre dans une invitation : l'un des serveurs préférés, ou l'un de ceux du joueur. */
+async function inviteServer(serverId?: string) {
+  if (!serverId) return undefined
+  const mine = (await hosting.list()).find(h => h.id === serverId), address = mine && (mine.live.internet ?? mine.live.home)
+  if (mine && !address) throw new Error("Ce serveur n'a pas encore d'adresse")
+  const server = mine ? { id: mine.id, name: mine.name, address: address! } : (await servers.list()).find(s => s.id === serverId)
+  if (!server) throw new Error('Serveur inconnu')
+  return server
+}
+
 const api: Api = {
   state,
   loaderVersions: (loader, mc) => loaderVersions(root, loader, mc),
@@ -368,7 +465,7 @@ const api: Api = {
   async createInstance({ name, mcVersion, loader, loaderVersion }) {
     const kind = (['fabric', 'forge', 'neoforge', 'quilt'] as const).find(l => l === loader) ?? 'vanilla'
     const i = await instances.create({ name: String(name), mcVersion: String(mcVersion), loader: kind, loaderVersion: kind !== 'vanilla' && loaderVersion ? String(loaderVersion) : undefined, memoryMb: settings.defaultMemoryMb })
-    if (settings.copyOptions) await instances.copyOptions(i.id)
+    if (settings.copyOptions !== 'off') await instances.copyOptions(i.id)
     push()
     return i
   },
@@ -384,6 +481,7 @@ const api: Api = {
       if (p.server !== undefined) i.server = String(p.server).trim() || undefined
       if (p.loaderVersion && i.loader !== 'vanilla') i.loaderVersion = String(p.loaderVersion)
       if (p.favorite !== undefined) i.favorite = p.favorite === true || undefined
+      if (p.ownOptions !== undefined) i.ownOptions = p.ownOptions === true || undefined
       if (p.group !== undefined) i.group = String(p.group).trim().slice(0, 40) || undefined
       if (typeof p.jvmArgs === 'string') i.jvmArgs = p.jvmArgs
     })
@@ -448,12 +546,7 @@ const api: Api = {
   async chooseArt(id) {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
     if (r.canceled) return
-    const image = nativeImage.createFromBuffer(await readFile(r.filePaths[0]))
-    if (image.isEmpty()) throw new Error('Image illisible')
-    const { width, height } = image.getSize(), scale = Math.min(1, 1920 / Math.max(width, height))
-    await writeFile(join(instances.path(id), 'art.png'), (scale < 1 ? image.resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }) : image).toPNG())
-    await instances.update(id, i => { i.art = { ...i.art, image: `basalt://app/art/${id}?v=${Date.now()}` } })
-    push()
+    await setArt(id, r.filePaths[0])
   },
   async exportPack(id) {
     const inst = await instances.get(id)
@@ -481,6 +574,65 @@ const api: Api = {
     if (action === 'copy') await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(await readFile(path))], { type: 'image/png' }) })])
     else if (action === 'trash') await shell.trashItem(path)
     else await shell.openPath(path)
+  },
+  async cropScreenshot(id, file, box) {
+    const path = instances.child(id, 'screenshots', file), image = nativeImage.createFromBuffer(await readFile(path))
+    if (image.isEmpty()) throw new Error('Image illisible')
+    const { width, height } = image.getSize(), part = (n: unknown) => Math.min(1, Math.max(0, Number(n) || 0))
+    const x = Math.min(width - 1, Math.round(part(box.x) * width)), y = Math.min(height - 1, Math.round(part(box.y) * height))
+    const cut = image.crop({ x, y, width: Math.max(1, Math.min(width - x, Math.round(part(box.w) * width))), height: Math.max(1, Math.min(height - y, Math.round(part(box.h) * height))) }).toPNG()
+    const base = parse(file).name.replace(/-recadre(-\d+)?$/, '')
+    for (let n = 1; ; n++) {
+      const name = `${base}-recadre${n > 1 ? `-${n}` : ''}.png`, out = instances.child(id, 'screenshots', name)
+      try { await writeFile(out, cut, { flag: 'wx' }) } catch (e) { if ((e as NodeJS.ErrnoException).code === 'EEXIST') continue; throw e }
+      // Elle se range juste à côté de l'original.
+      const { atime, mtimeMs } = await stat(path)
+      await utimes(out, atime, new Date(mtimeMs + n))
+      return name
+    }
+  },
+  screenshotArt: (id, file, into) => setArt(into, instances.child(id, 'screenshots', file)),
+  async share(id, action, serverId) {
+    const inst = await instances.get(id)
+    if (isHost(id)) throw new Error('Instance inconnue')
+    if (action === 'stop') { await instances.update(id, i => { i.share = undefined }); push(); return true }
+    if (action === 'show') { if (inst.share) shell.showItemInFolder(inst.share.file); return true }
+    if (action === 'send') { await task(`Envoi de ${inst.name}`, id, () => publish(id)); return true }
+    if (inst.share) throw new Error('Cette instance est déjà partagée')
+    const server = await inviteServer(serverId)
+    const r = await dialog.showOpenDialog(win!, { properties: ['openDirectory', 'createDirectory'], title: fr`Dossier partagé`, buttonLabel: fr`Partager ici` })
+    if (r.canceled) return false
+    const name = inst.name.replace(/[\\/:*?"<>|]/g, '-')
+    let file = join(r.filePaths[0], `${name}.basalt`)
+    for (let n = 2; await stat(file).catch(() => null); n++) file = join(r.filePaths[0], `${name} ${n}.basalt`)
+    await instances.update(id, i => { i.share = { id: randomUUID(), file, server: server && { name: server.name, address: server.address } } })
+    try { await task(`Partage de ${inst.name}`, id, () => publish(id)) } catch (e) { await instances.update(id, i => { i.share = undefined }); throw e }
+    shell.showItemInFolder(file)
+    return true
+  },
+  async shareLink(id, link) {
+    const { share } = await instances.get(id), url = String(link).trim()
+    if (!share) throw new Error("Cette instance n'est pas partagée")
+    if (url) {
+      if (!directLink(url)) throw new Error('Ce lien ne va pas. Copie le lien de partage du fichier, pas celui du dossier.')
+      const tmp = join(root, 'tmp', `${randomUUID()}.basalt`)
+      try {
+        await fetchLive(url, tmp)
+        if ((await readInvite(tmp))?.live?.id !== share.id) throw new Error("Ce lien ne donne pas le fichier de cette instance. Vérifie qu'il est ouvert à tous ceux qui ont le lien.")
+      } finally { await rm(tmp, { force: true }) }
+    }
+    await instances.update(id, i => { if (i.share) i.share.link = url || undefined })
+    await publish(id)
+  },
+  async follow(id, action) {
+    if (action === 'check') return checkFollow(id, true)
+    if (action === 'stop') { await instances.update(id, i => { i.follow = undefined }); await rm(join(instances.path(id), 'next.basalt'), { force: true }); push(); return true }
+    idle(id)
+    const { name } = await instances.get(id)
+    await task(`Mise à jour de ${name}`, id, step => lock(`install:${id}`, () => applyLive({ root, instances, id, step, ready: async () => { idle(id); await saves.autoBackup(id, step('Sauvegarde des mondes')) } })))
+    crashes.delete(id)
+    push()
+    return true
   },
   async checkUpdates(id) {
     const mine = await projects.checkUpdates(id), others = (await instances.get(id)).content.some(c => !isOwn(c.projectId))
@@ -597,10 +749,7 @@ const api: Api = {
     return true
   },
   async invite(id, serverId) {
-    const inst = await instances.get(id), mine = serverId ? (await hosting.list()).find(h => h.id === serverId) : undefined, address = mine && (mine.live.internet ?? mine.live.home)
-    if (mine && !address) throw new Error("Ce serveur n'a pas encore d'adresse")
-    const server = mine ? { id: mine.id, name: mine.name, address: address! } : serverId ? (await servers.list()).find(s => s.id === serverId) : undefined
-    if (serverId && !server) throw new Error('Serveur inconnu')
+    const inst = await instances.get(id), server = await inviteServer(serverId)
     const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('downloads'), `${inst.name.replace(/[\\/:*?"<>|]/g, '-')}.basalt`), filters: [{ name: fr`Invitation Basalt`, extensions: ['basalt'] }] })
     if (r.canceled || !r.filePath) return false
     await task(`Invitation pour ${inst.name}`, id, async () => writeInvite({ modrinth, instances, id, out: r.filePath, server, loaderVersion: inst.loader === 'vanilla' ? undefined : inst.loaderVersion ?? await latestLoader(root, inst.loader, inst.mcVersion) }))
@@ -749,6 +898,7 @@ const api: Api = {
           session = account
         }
         if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
+        if (settings.copyOptions === 'all') await options.give(id).catch(e => note(`réglages non repris : ${(e as Error).message}`))
         return launch({
           inst: server ? { ...inst, server } : inst, root, gameDir: instances.gameDir(id), mojang, session, world, step, onLog: l => addLog(id, l),
           onLoader: v => instances.update(id, i => { i.loaderVersion = v }),
@@ -756,8 +906,11 @@ const api: Api = {
       })
       const start = Date.now()
       running.set(id, child)
+      since.set(id, start)
       child.once('close', async code => {
         running.delete(id)
+        since.delete(id)
+        if (settings.copyOptions === 'all') await options.remember(id).catch(() => {})
         addLog(id, [fr`Jeu fermé (code ${code ?? fr`arrêt forcé`})`])
         if (code && !stopped.has(id)) await instances.get(id).then(i => diagnose(instances, i, logs.get(id) ?? [])).then(d => crashes.set(id, d), e => note(`plantage non analysé : ${e}`))
         await skipRuns(id).catch(() => {})
@@ -776,6 +929,7 @@ const api: Api = {
     const inst = await instances.get(id)
     await task(`Préparation de ${inst.name}`, id, step => lock(`official:${root}`, async () => {
       if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
+      if (settings.copyOptions === 'all') await options.give(id).catch(e => note(`réglages non repris : ${(e as Error).message}`))
       if (server) await listServer(id, server)
       const version = await addToOfficial({ inst, root, gameDir: instances.gameDir(id), mojang, step })
       await instances.update(id, i => { i.loaderVersion = version; i.lastPlayed = Date.now(); i.official ??= { since: Date.now(), seen: {} } })
@@ -826,11 +980,12 @@ const api: Api = {
   async toggleContent(id, kind, file, enabled) { idle(id); await instances.toggle(id, kind, file, enabled); push() },
   async removeContent(id, kind, file) { idle(id); await instances.removeContent(id, kind, file); push() },
   async saveSettings(s) {
-    const before = lang
+    const before = lang, was = settings.copyOptions
     settings = cleanSettings({ ...settings, ...s })
     applyTheme()
     applyLang()
     await writeJson(settingsFile, settings)
+    if (settings.copyOptions === 'all' && was !== 'all') await options.start().catch(() => {})
     if (lang !== before) load()
     push()
   },
@@ -970,6 +1125,8 @@ else {
     setTimeout(alerts, pace(8000))
     const backups = () => backupLater().catch(e => note(`sauvegarde programmée : ${(e as Error).message}`)).finally(() => setTimeout(backups, pace(15 * 60_000)))
     setTimeout(backups, pace(60_000))
+    const shares = () => followShares().catch(e => note(`partages : ${(e as Error).message}`)).finally(() => setTimeout(shares, pace(20_000)))
+    setTimeout(shares, pace(5000))
     if (await finishUpdate()) tasks.set('maj', { id: 'maj', title: 'Mise à jour de Basalt', step: '', done: 0, total: 0, status: 'error', error: "macOS a refusé de remplacer l'application. Télécharge la nouvelle version à la main." })
     if (app.isPackaged || process.env.BASALT_UPDATES) {
       const check = () => { api.checkApp().catch(e => note(`mise à jour non vérifiée : ${(e as Error).message}`)) }

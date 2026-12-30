@@ -1,4 +1,4 @@
-import { Archive, ChevronDown, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, UserPlus, X } from 'lucide-react'
+import { Archive, ChevronDown, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, Mountain, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, UserPlus, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Backup, ContentItem, ContentKind, ContentUpdate, Instance, LoaderVersion, ProjectVersion, World } from '../shared/types'
 import { fr, lang } from '../shared/i18n'
@@ -9,6 +9,7 @@ import { Shots } from './Shots'
 import { MoveDialog, VersionDialog } from './Versions'
 import { ago, api, canQuickPlay, fileSize, gigas, on, playtime } from './lib'
 import { Help } from './Help'
+import { LiveBar } from './Live'
 
 type Props = Shared & { inst: Instance; live: boolean }
 
@@ -20,12 +21,13 @@ export function InstancePage({ inst, view, sheet, ...p }: Shared & { inst: Insta
   const props = { ...p, inst, live }
   const version = <button className="version" disabled={live} title={fr`Changer de version`} onClick={() => setMoving(true)}>{inst.mcVersion} · {loaderName(inst)}{inst.loaderVersion && ` ${inst.loaderVersion}`}<ChevronDown /></button>
   return <>
-    {sheet ? <div className="head sheet-head"><Emblem inst={inst} size={52} /><div className="row-text"><h2 className="clip">{inst.name}</h2><p>{version}</p></div><div className="actions"><button className="icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
+    {sheet ? <div className="head sheet-head"><Emblem inst={inst} size={52} /><div className="row-text"><h2 className="clip">{inst.name}</h2><p>{version}</p></div><div className="actions"><button className="icon" title={fr`Inviter un ami`} aria-label={fr`Inviter un ami`} onClick={() => p.invite(inst)}><UserPlus /></button><button className="icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
       : <section className="hero slim"><Landscape wide seed={inst.id} art={inst.art} />
       <div className="hero-text"><Emblem inst={inst} size={76} /><div><h1 className="clip">{inst.name}</h1><p>{version} · {playtime(inst)}</p></div>
-        <div className="actions"><button className="glass icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
+        <div className="actions"><button className="glass icon" title={fr`Inviter un ami`} aria-label={fr`Inviter un ami`} onClick={() => p.invite(inst)}><UserPlus /></button><button className="glass icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
     </section>}
     <SearchCard {...props} />
+    <LiveBar {...props} />
     {crash && <div className="crash" role="alert"><TriangleAlert /><div><strong>{crash.title}</strong>{crash.details.map(d => <p key={d}>{d}</p>)}
       {crash.mods?.map(m => inst.content.some(c => c.kind === 'mod' && c.file === m.file && c.enabled) && <button key={m.file} disabled={live} onClick={() => p.run(async () => { await api.toggleContent(inst.id, 'mod', m.file, false); await api.dismissCrash(inst.id); p.play(inst) })}><Play />{fr`Désactiver`}{' '}{m.title}{' '}{fr`et relancer`}</button>)}
       {!crash.mods?.length && <FindCulprit {...props} />}
@@ -165,7 +167,7 @@ export function Memory({ value, max, onChange }: { value: number; max: number; o
 }
 
 function Options({ inst, state, run, go, live, say, invite }: Props) {
-  const pick = (i: Instance) => ({ name: i.name, memoryMb: i.memoryMb, jvmArgs: i.jvmArgs, width: i.width, height: i.height, fullscreen: !!i.fullscreen, server: i.server ?? '', group: i.group ?? '', autoBackup: !!i.autoBackup, loaderVersion: i.loaderVersion ?? '' })
+  const pick = (i: Instance) => ({ name: i.name, memoryMb: i.memoryMb, jvmArgs: i.jvmArgs, width: i.width, height: i.height, fullscreen: !!i.fullscreen, server: i.server ?? '', group: i.group ?? '', ownOptions: !!i.ownOptions, autoBackup: !!i.autoBackup, loaderVersion: i.loaderVersion ?? '' })
   const init = pick(inst)
   const [builds, setBuilds] = useState<LoaderVersion[]>([])
   useEffect(() => { if (inst.loader !== 'vanilla') api.loaderVersions(inst.loader, inst.mcVersion).then(setBuilds, () => {}) }, [inst.loader, inst.mcVersion])
@@ -182,6 +184,7 @@ function Options({ inst, state, run, go, live, say, invite }: Props) {
       <details><summary>{fr`Réglages avancés`}</summary><div className="settings">
       <fieldset><legend>{fr`Taille de la fenêtre`}</legend><div className="pair"><input type="number" min={320} max={7680} aria-label={fr`Largeur`} placeholder={fr`Largeur`} value={d.width ?? ''} onChange={e => setD({ ...d, width: num(e.target.value) })} /><span>×</span><input type="number" min={320} max={7680} aria-label={fr`Hauteur`} placeholder={fr`Hauteur`} value={d.height ?? ''} onChange={e => setD({ ...d, height: num(e.target.value) })} /></div><small>{fr`Laisse vide pour la taille habituelle de Minecraft.`}</small></fieldset>
       <label>{fr`Groupe`}<input value={d.group} maxLength={40} list="groups" placeholder={fr`Aucun`} onChange={e => setD({ ...d, group: e.target.value })} /><small>{fr`Les instances du même groupe sont rangées ensemble.`}</small></label>
+      {state.settings.copyOptions === 'all' && <label className="line"><span>{fr`Réglages Minecraft à part`}<small>{fr`Cette instance garde ses propres touches et son propre volume.`}</small></span><input type="checkbox" className="switch" checked={d.ownOptions} onChange={e => setD({ ...d, ownOptions: e.target.checked })} /></label>}
       <label>{fr`Rejoindre un serveur au lancement`}<input value={d.server} spellCheck={false} placeholder={fr`play.exemple.fr`} onChange={e => setD({ ...d, server: e.target.value })} /><small>{fr`Laisse vide pour arriver au menu. Ne marche pas dans la démo.`}</small></label>
       {inst.loader !== 'vanilla' && <label><span className="helped">{fr`Version de`}{' '}{loaderName(inst)}<Help word="loader" /></span><select value={d.loaderVersion} disabled={live || !builds.length} onChange={e => setD({ ...d, loaderVersion: e.target.value })}>
         {!builds.some(b => b.version === d.loaderVersion) && <option value={d.loaderVersion}>{d.loaderVersion || fr`Choisie au premier lancement`}</option>}
@@ -193,6 +196,8 @@ function Options({ inst, state, run, go, live, say, invite }: Props) {
     <div className="manage">
       <button onClick={() => run(() => api.chooseIcon(inst.id))}><ImagePlus />{fr`Choisir une icône`}</button>
       {inst.icon && <button onClick={() => run(() => api.clearIcon(inst.id))}><Undo2 />{fr`Retirer l'icône`}</button>}
+      <button onClick={() => run(() => api.chooseArt(inst.id))}><Mountain />{fr`Choisir un décor`}</button>
+      {inst.art?.image && <button onClick={() => run(() => api.styleInstance(inst.id, { scene: null }))}><Undo2 />{fr`Remettre le décor d'origine`}</button>}
       <button disabled={live} onClick={() => run(async () => { const i = await api.duplicateInstance(inst.id); go({ page: 'instance', id: i.id }) })}><Copy />{fr`Dupliquer`}</button>
       <button onClick={() => invite(inst)}><UserPlus />{fr`Inviter un ami`}</button>
       <button onClick={() => run(async () => { if (await api.exportPack(inst.id)) say(fr`Modpack exporté, prêt à partager`) })}><Share />{fr`Exporter en modpack`}</button>

@@ -97,10 +97,10 @@ export class Instances {
     const { name, mcVersion, loader, loaderVersion, memoryMb } = await this.get(id)
     const copy = await this.create({ name: fr`${name.slice(0, 50)} (copie)`, mcVersion, loader, loaderVersion, memoryMb })
     try {
-      await cp(this.path(id), this.path(copy.id), { recursive: true, filter: p => ![this.file(id), join(this.path(id), 'backups'), join(this.path(id), 'history')].includes(p) })
+      await cp(this.path(id), this.path(copy.id), { recursive: true, filter: p => ![this.file(id), join(this.path(id), 'backups'), join(this.path(id), 'history'), join(this.path(id), 'next.basalt')].includes(p) })
       const source = JSON.parse(await readFile(this.file(id), 'utf8')) as Instance
       return await this.update(copy.id, i => {
-        Object.assign(i, { ...source, id: copy.id, name: copy.name, created: copy.created, playSeconds: 0, lastPlayed: undefined, history: undefined, official: undefined })
+        Object.assign(i, { ...source, id: copy.id, name: copy.name, created: copy.created, playSeconds: 0, lastPlayed: undefined, history: undefined, official: undefined, share: undefined, follow: undefined })
         if (i.art?.image) i.art.image = i.art.image.replace(`/${id}`, `/${copy.id}`)
         if (i.icon?.startsWith('basalt:')) i.icon = i.icon.replace(`/${id}`, `/${copy.id}`)
       })

@@ -16,6 +16,8 @@ Basalt connects to other services to do its work. Like any website, they see you
 | CurseForge | Only if CurseForge is turned on | Your searches, the mods you use, fingerprints of your mod files, your API key |
 | MineSkin | Opening the community skins | Your searches |
 | Minecraft servers you add | On the Servers page, or if you turn on alerts | A status request |
+| Google Drive, Dropbox or another site | Only for a shared instance that stays up to date: on start, then every 30 minutes | A request for the shared file. The file itself goes through your own synced folder |
+| Discord, on your computer | Only if this feature is turned on, and Discord is open while you play | The instance name, Minecraft version and start time, shown on your Discord profile |
 | Your router | Only if you open your server to the Internet | A request to open, then close, a port |
 
 Minecraft itself, mods and plugins have their own rules and may send other data.
@@ -35,6 +37,8 @@ Pour fonctionner, Basalt contacte les services du tableau ci-dessus. Comme n'imp
 - **Modrinth**, et **CurseForge** si tu l'actives : tes recherches, et l'empreinte de tes mods pour trouver leurs mises à jour.
 - **MineSkin** : tes recherches de skins de la communauté.
 - **Les serveurs que tu ajoutes** : une demande d'état.
+- **Google Drive, Dropbox ou un autre site** : seulement si tu suis l'instance d'un ami ou partages la tienne par un lien. Basalt demande le fichier partagé à l'ouverture, puis toutes les 30 minutes. Toute personne ayant le lien peut voir la liste de mods.
+- **Discord, sur ton ordinateur** : si cette fonction est activée, le nom de l'instance, la version et l'heure de début s'affichent sur ton profil pendant que tu joues.
 - **Ta box** : ouverture puis fermeture d'un port, seulement si tu ouvres ton serveur à Internet.
 
 Minecraft, les mods et les plugins ont leurs propres règles. Ta connexion et ta clé CurseForge sont chiffrées sur ton ordinateur. Un signalement de problème t'est montré et copié : Basalt ne l'envoie jamais.

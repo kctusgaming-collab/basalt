@@ -10,6 +10,13 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.23.0', items: [
+    { icon: <Users />, title: fr`Une instance partagée qui reste à jour`, text: fr`Ajoute un mod, et tes amis reçoivent le changement en un clic. Ouvre l'instance, choisis Inviter un ami, puis Garder à jour.`, open: [{ page: 'library' }, fr`Voir mes instances`] },
+    { icon: <Puzzle />, title: fr`Tu sais où vont tes mods`, text: fr`Dans Ajouter des mods, l'instance choisie s'affiche en grand, et tu en changes en un clic.`, open: [{ page: 'discover' }, fr`Ajouter des mods`] },
+    { icon: <Image />, title: fr`Tes captures en grand`, text: fr`Passe d'une image à l'autre, recadre-les ou mets-en une en décor.`, open: [{ page: 'shots' }, fr`Voir mes captures`] },
+    { icon: <Server />, title: fr`Serveurs en deux onglets`, text: fr`Ceux où tu joues d'un côté, le tien de l'autre.`, open: [{ page: 'servers' }, fr`Ouvrir Serveurs`] },
+    { icon: <SlidersHorizontal />, title: fr`Les mêmes touches partout`, text: fr`Dans Réglages, Jeu, choisis Toutes : tes touches, ton volume et ta sensibilité suivent d'une instance à l'autre.`, open: [{ page: 'settings', tab: 'game' }, fr`Ouvrir les réglages`] },
+  ] },
   { version: '0.22.0', items: [
     { icon: <Ellipsis />, title: fr`Un menu plus court`, text: fr`Captures, Skins et Statistiques sont rangés dans Plus. Les noms des pages restent affichés, même dans une petite fenêtre.` },
     { icon: <Puzzle />, title: fr`Des noms plus clairs`, text: fr`Découvrir s'appelle maintenant Ajouter des mods, et tes propres créations sont dans Mods perso.`, open: [{ page: 'discover' }, fr`Ajouter des mods`] },

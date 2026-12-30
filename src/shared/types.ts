@@ -72,9 +72,24 @@ export interface Instance {
   missing?: Missing[]
   /** Parties faites dans le launcher officiel : secondes déjà comptées pour chaque journal. */
   official?: { since: number; seen: Record<string, number> }
+  /** Garde ses propres touches et réglages de Minecraft. */
+  ownOptions?: boolean
+  /** Partagée en continu : le fichier suit chaque changement. */
+  share?: Share
+  /** Suit l'instance partagée d'un ami. */
+  follow?: Follow
   /** Présent si c'est un serveur que le joueur héberge. */
   host?: HostInfo
 }
+
+/** Mod, textures ou shader d'une instance partagée. */
+export interface LiveItem { file: string; title: string; project?: string; version?: string }
+/** Partie « partage continu » d'une invitation. `rev` augmente à chaque envoi ; `link` mène toujours à la dernière version. */
+export interface LiveCard { id: string; rev: number; link?: string; items: LiveItem[] }
+/** `file` : fichier tenu à jour, souvent dans Drive ou Dropbox. `mark` : contenu au dernier envoi. */
+export interface Share { id: string; file: string; link?: string; server?: { name: string; address: string }; mark?: string; at?: number; problem?: string }
+export interface FollowNext { rev: number; mcVersion: string; loader: Loader; added: string[]; removed: string[]; changed: string[] }
+export interface Follow { id: string; rev: number; link?: string; file?: string; items: LiveItem[]; etag?: string; next?: FollowNext }
 
 /** `world` : dossier du monde ouvert. `internet` : ouvrir la box aux joueurs. `instanceId` : instance pour y jouer soi-même. */
 export interface HostInfo { port: number; world: string; internet: boolean; instanceId?: string; /** Adresse saisie par le joueur pour ses amis. */ address?: string
@@ -189,8 +204,10 @@ export interface Settings {
   hideOnLaunch: boolean
   /** Ouvre le journal de l'instance quand on la lance. */
   openLogs: boolean
-  /** Reprend touches, son et langue de Minecraft dans les nouvelles instances. */
-  copyOptions: boolean
+  /** Reprend touches, son et langue de Minecraft : jamais, dans les nouvelles instances, ou dans toutes avant chaque partie. */
+  copyOptions: 'off' | 'new' | 'all'
+  /** Montre l'instance jouée dans Discord. */
+  discord: boolean
   language: 'system' | 'fr' | 'en'
   /** Sauvegarde les mondes avant de mettre des mods à jour. */
   backupOnUpdate: boolean
@@ -213,9 +230,9 @@ export interface Server { id: string; name: string; address: string; instanceId?
 /** Partie jouée. `start` en millisecondes. */
 export interface PlaySession { id: string; name: string; start: number; seconds: number }
 /** Ce qu'annonce un fichier d'invitation. */
-export interface Invite { name: string; mcVersion: string; loader: Loader; server?: { name: string; address: string }; art?: Art; icon?: string }
+export interface Invite { name: string; mcVersion: string; loader: Loader; server?: { name: string; address: string }; art?: Art; icon?: string; live?: LiveCard }
 /** Ce que Basalt a fait d'un fichier déposé ou ouvert : un projet de mod, ou l'instance d'une invitation. */
-export interface Received { id: string; added: number; invite?: { name: string; server?: string } }
+export interface Received { id: string; added: number; invite?: { name: string; server?: string; /** Nouvelle version d'une instance déjà suivie. */ again?: boolean } }
 export interface ServerStatus { online: boolean; ping?: number; players?: number; max?: number; version?: string; motd?: string; icon?: string }
 export interface AccountInfo { name: string; uuid: string }
 export interface AppState {
@@ -229,6 +246,8 @@ export interface AppState {
   account: AccountInfo | null
   /** Faux tant que Basalt n'a pas son identifiant Azure. */
   canLogin: boolean
+  /** Vrai si Basalt peut afficher un statut dans Discord. */
+  canDiscord: boolean
   /** D'où vient la clé CurseForge ; null s'il n'y en a pas. */
   curseforge: 'player' | 'basalt' | null
   tasks: Task[]
@@ -259,7 +278,7 @@ export interface Api {
   easyVersion(modded: boolean): Promise<string>
   createInstance(o: { name: string; mcVersion: string; loader: Loader; loaderVersion?: string }): Promise<Instance>
   loaderVersions(loader: Loader, mcVersion: string): Promise<LoaderVersion[]>
-  updateInstance(id: string, patch: Partial<Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'width' | 'height' | 'fullscreen' | 'server' | 'autoBackup' | 'loaderVersion' | 'favorite' | 'group'>>): Promise<Instance>
+  updateInstance(id: string, patch: Partial<Pick<Instance, 'name' | 'memoryMb' | 'jvmArgs' | 'width' | 'height' | 'fullscreen' | 'server' | 'autoBackup' | 'loaderVersion' | 'favorite' | 'group' | 'ownOptions'>>): Promise<Instance>
   deleteInstance(id: string): Promise<boolean>
   openFolder(id: string): Promise<void>
   openDataFolder(): Promise<void>
@@ -283,6 +302,10 @@ export interface Api {
   deleteWorld(id: string, folder: string): Promise<void>
   screenshots(id: string): Promise<Screenshot[]>
   screenshot(id: string, file: string, action: 'open' | 'copy' | 'trash'): Promise<void>
+  /** Enregistre une partie de la capture à côté de l'original. Valeurs de 0 à 1. Renvoie le nom du nouveau fichier. */
+  cropScreenshot(id: string, file: string, box: { x: number; y: number; w: number; h: number }): Promise<string>
+  /** Met la capture en décor de l'instance `into`. */
+  screenshotArt(id: string, file: string, into: string): Promise<void>
   checkUpdates(id: string): Promise<ContentUpdate[]>
   applyUpdates(id: string, updates: ContentUpdate[]): Promise<void>
   /** Annule la dernière mise à jour de contenu. Renvoie les titres remis en place. */
@@ -319,6 +342,12 @@ export interface Api {
   saveServer(o: Partial<Server>): Promise<Server>
   /** Crée un fichier qui installe l'instance chez un ami, avec le serveur choisi. Faux si le joueur annule. */
   invite(id: string, serverId?: string): Promise<boolean>
+  /** Partage continu. `start` demande un dossier et y crée le fichier ; faux si le joueur annule. */
+  share(id: string, action: 'start' | 'send' | 'show' | 'stop', serverId?: string): Promise<boolean>
+  /** Lien public du fichier partagé, vérifié avant d'être gardé. */
+  shareLink(id: string, link: string): Promise<void>
+  /** Instance d'un ami. `check` : vrai s'il y a une nouvelle version. */
+  follow(id: string, action: 'check' | 'apply' | 'stop'): Promise<boolean>
   sessions(): Promise<PlaySession[]>
   /** Sauvegarde maintenant tous les mondes joués depuis leur dernière sauvegarde. Renvoie leur nombre. */
   backupAll(): Promise<number>
