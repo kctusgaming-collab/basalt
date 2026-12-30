@@ -15,7 +15,10 @@ export interface LoaderProfile {
   minecraftArguments?: string
 }
 type Modded = Exclude<Loader, 'vanilla'>
-export const LOADER_NAMES: Record<Modded, string> = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt' }
+export const LOADER_NAMES: Record<Modded, string> = { fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge', quilt: 'Quilt', paper: 'Paper' }
+
+const PAPER = 'https://fill.papermc.io/v3/projects/paper'
+interface PaperBuild { id: number; channel: string; downloads: Record<string, { name: string; size: number; url: string; checksums: { sha256: string } }> }
 
 const FABRIC = 'https://meta.fabricmc.net/v2/versions/loader'
 const QUILT = 'https://meta.quiltmc.org/v3/versions/loader'
@@ -53,6 +56,12 @@ export async function loaderVersions(root: string, loader: Loader, mc: string): 
     return all.filter(v => v.startsWith(`${mc}-`)).map(v => v.slice(mc.length + 1).split('-')[0]).sort((a, b) => compareVersions(b, a))
       .map(version => ({ version, recommended: version === best }))
   }
+  if (loader === 'paper') {
+    const { versions } = await cachedJson<{ versions: Record<string, string[]> }>(PAPER, join(dir, 'paper.json'))
+    if (compareVersions(mc, '1.8') < 0 || !Object.values(versions).flat().includes(mc)) return []
+    const list = await cachedJson<PaperBuild[]>(`${PAPER}/versions/${encodeURIComponent(mc)}/builds`, join(dir, `paper-${mc}.json`))
+    return list.map(b => ({ version: String(b.id), recommended: b.channel === 'STABLE' || b.channel === 'RECOMMENDED' })).sort((a, b) => Number(b.version) - Number(a.version))
+  }
   if (loader === 'neoforge') {
     const { versions } = await cachedJson<{ versions: string[] }>(NEO_LIST, join(dir, 'neoforge.json'))
     return versions.filter(v => neoforgeGame(v) === mc).sort((a, b) => compareVersions(b, a)).map(version => ({ version, recommended: !version.includes('-') }))
@@ -69,6 +78,7 @@ export async function latestLoader(root: string, loader: Modded, mc: string): Pr
 
 export async function loaderProfile(root: string, mojang: Mojang, loader: Modded, mc: string, version: string, step: (label: string) => Progress): Promise<LoaderProfile> {
   if (!/^[\w.+-]+$/.test(version)) throw new Error(`Version de ${LOADER_NAMES[loader]} invalide`)
+  if (loader === 'paper') throw new Error('Paper ne sert que pour les serveurs')
   if (loader === 'fabric' || loader === 'quilt') {
     return cachedJson<LoaderProfile>(`${loader === 'quilt' ? QUILT : FABRIC}/${encodeURIComponent(mc)}/${encodeURIComponent(version)}/profile/json`, join(root, 'meta', 'loaders', `${loader}-${mc}-${version}.json`), true)
   }
@@ -79,7 +89,7 @@ export async function loaderProfile(root: string, mojang: Mojang, loader: Modded
 export async function loaderInstall(root: string, mojang: Mojang, loader: Modded, mc: string, version: string, step: (label: string) => Progress): Promise<{ profile: LoaderProfile; files: string[] }> {
   const read = async () => JSON.parse(await readFile(join(root, 'meta', 'loaders', `${loader}-${mc}-${version}.json`), 'utf8')) as { files: string[]; tools?: string[] }
   let profile = await loaderProfile(root, mojang, loader, mc, version, step)
-  if (loader === 'fabric' || loader === 'quilt') return { profile, files: [] }
+  if (loader === 'fabric' || loader === 'quilt' || loader === 'paper') return { profile, files: [] }
   let saved = await read()
   // Avant la 0.6, cette liste n'était pas gardée : on refait l'installation une fois.
   if (!saved.tools) {
@@ -230,13 +240,20 @@ export async function serverSoftware({ root, mojang, inst, dir, step }: { root: 
   const { mcVersion: mc, loader, loaderVersion: version = '' } = inst, libs = join(dir, 'libraries'), saved = join(dir, 'basalt-server.json'), key = `${loader} ${mc} ${version}`
   const known = await readFile(saved, 'utf8').then(s => JSON.parse(s) as { key: string; args: string[] }, () => null)
   // Une autre version : l'ancienne partirait en morceaux dans la nouvelle.
-  if (known && known.key !== key) for (const f of [saved, libs, join(dir, 'versions'), join(dir, 'server.jar'), join(dir, '.fabric'), join(dir, '.quilt')]) await rm(f, { recursive: true, force: true, maxRetries: 3 })
-  const jar = join(dir, 'server.jar'), base = await mojang.server(mc, jar, step)
-  if (known?.key === key && await exists(libs).then(l => l || loader === 'vanilla')) return { java: base.java, args: known.args }
+  if (known && known.key !== key) for (const f of [saved, libs, join(dir, 'versions'), join(dir, 'server.jar'), join(dir, 'cache'), join(dir, 'paper.jar'), join(dir, '.fabric'), join(dir, '.quilt')]) await rm(f, { recursive: true, force: true, maxRetries: 3 })
+  // Paper part du serveur officiel, qu'il cherche à cet endroit.
+  const jar = loader === 'paper' ? join(dir, 'cache', `mojang_${mc}.jar`) : join(dir, 'server.jar'), base = await mojang.server(mc, jar, step)
+  if (known?.key === key && await exists(libs).then(l => l || loader === 'vanilla' || loader === 'paper')) return { java: base.java, args: known.args }
   if (loader !== 'vanilla' && !/^[\w.+-]+$/.test(version)) throw new Error(`Version de ${LOADER_NAMES[loader]} invalide`)
   let args: string[]
   if (loader === 'vanilla') args = ['-jar', 'server.jar']
-  else if (loader === 'fabric' || loader === 'quilt') {
+  else if (loader === 'paper') {
+    const b = await getJson<PaperBuild>(`${PAPER}/versions/${encodeURIComponent(mc)}/builds/${encodeURIComponent(version)}`), f = b.downloads['server:default']
+    const got = step('Téléchargement de Paper')
+    await download({ url: f.url, sha256: f.checksums.sha256, size: f.size, path: join(dir, 'paper.jar'), onBytes: n => got(Math.round(n / 1048576), Math.round(f.size / 1048576)) })
+    // Les vieux Paper attendent 20 secondes pour dire qu'ils sont vieux.
+    args = ['-DIReallyKnowWhatIAmDoingISwear=true', '-jar', 'paper.jar']
+  } else if (loader === 'fabric' || loader === 'quilt') {
     const p = await getJson<{ mainClass: string; libraries: Library[] }>(`${loader === 'quilt' ? QUILT : FABRIC}/${encodeURIComponent(mc)}/${encodeURIComponent(version)}/server/json`)
     const paths = await fetchLibraries(libs, p.libraries, step(`Téléchargement de ${LOADER_NAMES[loader]}`))
     args = [`-D${loader === 'quilt' ? 'loader' : 'fabric'}.gameJarPath=server.jar`, '-cp', paths.map(f => relative(dir, f)).join(delimiter), p.mainClass]

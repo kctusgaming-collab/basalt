@@ -2,7 +2,7 @@ import { Download } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { fr } from '../shared/i18n'
 import type { GameVersion, Instance, Loader, ProjectKind, ProjectVersion } from '../shared/types'
-import { Dialog, loaderName, LOADERS, type Shared } from './common'
+import { Dialog, loaderName, LOADERS, PAPER, type Shared } from './common'
 import { ago, api } from './lib'
 
 /** Choix d'une version précise d'un projet, parmi celles qui conviennent à l'instance. */
@@ -58,7 +58,7 @@ export function MoveDialog({ inst, close, say }: { inst: Instance; close: () => 
   return <Dialog title={fr`Changer de version`} close={close} steady><form onSubmit={e => { e.preventDefault(); void start() }}>
     <label>{fr`Version de Minecraft`}<select value={mc} disabled={busy} onChange={e => setMc(e.target.value)}>{versions.length ? versions.filter(v => v.type === 'release' || v.id === inst.mcVersion || (snapshots && v.type === 'snapshot')).map(v => <option key={v.id}>{v.id}</option>) : <option>{mc}</option>}</select></label>
     <label className="check"><input type="checkbox" checked={snapshots} onChange={e => setSnapshots(e.target.checked)} />{fr`Afficher les snapshots`}</label>
-    <fieldset disabled={busy}><legend>{fr`Mods`}</legend><div className="segments">{LOADERS.map(([l, label]) => <label key={l}><input type="radio" name="move-loader" checked={loader === l} onChange={() => setLoader(l)} />{label}</label>)}</div></fieldset>
+    <fieldset disabled={busy}><legend>{fr`Mods`}</legend><div className="segments">{(inst.loader === 'paper' ? [PAPER] : inst.host && inst.loader === 'vanilla' ? [...LOADERS, PAPER] : LOADERS).map(([l, label]) => <label key={l}><input type="radio" name="move-loader" checked={loader === l} onChange={() => setLoader(l)} />{label}</label>)}</div></fieldset>
     <small>{fr`Basalt prend la bonne version de chaque mod et sauvegarde tes mondes. Tu pourras annuler depuis l'onglet Contenu.`}{inst.pack && ` ${fr`L'instance ne suivra plus son modpack.`}`}</small>
     {older && <p className="warn">{fr`C'est une version plus ancienne : les mondes déjà ouverts en ${inst.mcVersion} risquent de ne plus marcher.`}</p>}
     {(error || ready === false) && <p className="error" role="alert">{error || fr`${loaderName({ loader })} n'est pas disponible pour Minecraft ${mc}`}</p>}

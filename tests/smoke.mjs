@@ -43,7 +43,8 @@ for (const [loader, mc] of mine) {
     // Seul le Mac à puce Apple affiche les versions 26, qui savent s'en passer : là, l'affichage est exigé.
     const noScreen = /does not appear to support OpenGL|suitable pixel format|GLFW window with any profile|Setting user: Demo/
     const strict = !process.env.CI || (process.platform === 'darwin' && process.arch === 'arm64' && mc.startsWith('26.'))
-    await log(strict ? atlas : new RegExp(`${atlas.source}|${noScreen.source}`)).first().waitFor({ timeout: 3 * 60_000 })
+    // Ce délai compte aussi les téléchargements : les machines de GitHub sont parfois très lentes.
+    await log(strict ? atlas : new RegExp(`${atlas.source}|${noScreen.source}`)).first().waitFor({ timeout: 7 * 60_000 })
     await w.waitForTimeout(strict ? 5_000 : 15_000)
     shown = await log(atlas).count() > 0
     ok = true

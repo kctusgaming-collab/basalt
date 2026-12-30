@@ -22,14 +22,16 @@ type Install = (projectId: string, versionId?: string) => Promise<void>
 export function Discover({ target, kind: firstKind, open: firstOpen, from, query: firstQuery = '', ...p }: Shared & { target?: string; kind?: ProjectKind; open?: string; from?: string; query?: string }) {
   const { state, run, go, say } = p
   const [kind, setKind] = useState<ProjectKind>(firstKind ?? 'mod')
-  const [source, setSource] = useState<Source>(firstOpen?.startsWith('cf:') ? 'curseforge' : 'modrinth')
+  const [wanted, setSource] = useState<Source>(firstOpen?.startsWith('cf:') ? 'curseforge' : 'modrinth')
+  const [into, setInto] = useState(target ?? state.instances[0]?.id ?? '')
+  // Les plugins se prennent sur Modrinth.
+  const plugins = kind === 'mod' && state.hosts.some(h => h.id === into && h.loader === 'paper'), source: Source = plugins ? 'modrinth' : wanted
   const site = source === 'curseforge' ? 'CurseForge' : 'Modrinth', locked = source === 'curseforge' && !state.curseforge
   const [open, setOpen] = useState(firstOpen)
   const [text, setText] = useState(firstQuery)
   const [query, setQuery] = useState(firstQuery)
   const [category, setCategory] = useState('')
   const [sort, setSort] = useState<SearchQuery['sort']>('relevance')
-  const [into, setInto] = useState(target ?? state.instances[0]?.id ?? '')
   const [hits, setHits] = useState<SearchHit[]>([])
   const [total, setTotal] = useState(0)
   const [status, setStatus] = useState<'loading' | 'ready' | string>('loading')
@@ -84,8 +86,8 @@ export function Discover({ target, kind: firstKind, open: firstOpen, from, query
     {open && <ProjectPage key={open} id={open} kind={kind} inst={inst} back={back} run={run} busy={busy.includes(open)} install={install} origin={origin} action={title => action(open, title, true)} picker={picker} />}
     {choosing && <VersionDialog {...choosing} kind={kind} inst={inst} close={() => setChoosing(null)} install={v => install(choosing.id, v)} />}
     <div className="stack" hidden={!!open}>
-      <div className="head"><h1>{fr`Découvrir`}</h1><div className="segments two" role="radiogroup" aria-label={fr`Site`}>{(['modrinth', 'curseforge'] as const).map(s => <label key={s}><input type="radio" name="source" checked={source === s} onChange={() => setSource(s)} />{s === 'modrinth' ? 'Modrinth' : 'CurseForge'}</label>)}</div></div>
-      <Tabs items={KINDS} value={kind} onChange={k => { setKind(k); setCategory('') }} />
+      <div className="head"><h1>{fr`Découvrir`}</h1>{!plugins && <div className="segments two" role="radiogroup" aria-label={fr`Site`}>{(['modrinth', 'curseforge'] as const).map(s => <label key={s}><input type="radio" name="source" checked={source === s} onChange={() => setSource(s)} />{s === 'modrinth' ? 'Modrinth' : 'CurseForge'}</label>)}</div>}</div>
+      <Tabs items={plugins ? KINDS.map(([k, l]) => [k, k === 'mod' ? fr`Plugins` : l]) : KINDS} value={kind} onChange={k => { setKind(k); setCategory('') }} />
       <div className="toolbar">
         <div className="search"><Search /><input type="search" aria-label={fr`Rechercher`} placeholder={fr`Rechercher sur ${site}`} value={text} onChange={e => setText(e.target.value)} /></div>
         {source === 'modrinth' && <select aria-label={fr`Catégorie`} value={category} onChange={e => setCategory(e.target.value)}><option value="">{fr`Toutes catégories`}</option>{CATEGORIES[kind].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>}
@@ -135,7 +137,7 @@ function ProjectPage({ id, kind, inst, back, run, busy, install, action, origin,
   const top = <button className="link back" onClick={back}><ArrowLeft />{origin ? fr`Retour à ${origin.name}` : fr`Retour aux résultats`}</button>
   if (error) return <>{top}<Empty title={fr`Ce projet n'a pas pu s'ouvrir`}><p>{error}</p></Empty></>
   if (!project) return <>{top}<p className="note">{fr`Chargement…`}</p></>
-  const links = [id.startsWith('cf:') ? [fr`Voir sur CurseForge`, project.page] : [fr`Voir sur Modrinth`, `https://modrinth.com/${kind}/${project.slug}`], [fr`Code source`, project.source_url], [fr`Signaler un bug`, project.issues_url], ['Wiki', project.wiki_url], ['Discord', project.discord_url]].filter((l): l is [string, string] => !!l[1]?.startsWith('https://'))
+  const links = [id.startsWith('cf:') ? [fr`Voir sur CurseForge`, project.page] : [fr`Voir sur Modrinth`, `https://modrinth.com/${inst?.loader === 'paper' ? 'plugin' : kind}/${project.slug}`], [fr`Code source`, project.source_url], [fr`Signaler un bug`, project.issues_url], ['Wiki', project.wiki_url], ['Discord', project.discord_url]].filter((l): l is [string, string] => !!l[1]?.startsWith('https://'))
   return <>{top}
     <div className="project-head">{project.icon_url ? <img src={project.icon_url} alt="" width={96} height={96} /> : <span className="noicon"><Package /></span>}
       <div className="row-text"><h1>{project.title}</h1><p>{project.description}</p><small>{compact(project.downloads)}{' '}{fr`téléchargements ·`}{' '}{compact(project.followers)}{' '}{fr`abonnés · mis à jour`}{' '}{ago(project.updated)}</small></div>

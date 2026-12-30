@@ -36,7 +36,7 @@ export interface PackIndex {
 }
 
 export function searchUrl(q: SearchQuery): string {
-  const facets = [[`project_type:${q.kind}`]]
+  const facets = [[`project_type:${q.loader === 'paper' ? 'plugin' : q.kind}`]]
   if (q.kind === 'mod') facets.push(loadersFor('mod', q.loader).map(l => `categories:${l}`), q.server ? ['server_side:required', 'server_side:optional'] : ['client_side:required', 'client_side:optional'])
   if (q.kind === 'modpack') facets.push(MODDED.map(l => `categories:${l}`))
   if (q.kind === 'shader') facets.push(['categories:iris'])
@@ -48,7 +48,7 @@ export function searchUrl(q: SearchQuery): string {
 const MODDED = ['fabric', 'neoforge', 'forge', 'quilt']
 /** Loaders acceptés par Modrinth pour un type de contenu dans une instance donnée. Quilt lit aussi les mods Fabric. */
 const loadersFor = (kind: ProjectKind, loader?: Loader): string[] =>
-  kind === 'shader' ? ['iris'] : kind === 'resourcepack' ? ['minecraft'] : kind === 'mod' && loader && loader !== 'vanilla' ? loader === 'quilt' ? ['quilt', 'fabric'] : [loader] : MODDED
+  kind === 'shader' ? ['iris'] : kind === 'resourcepack' ? ['minecraft'] : kind === 'mod' && loader && loader !== 'vanilla' ? loader === 'quilt' ? ['quilt', 'fabric'] : loader === 'paper' ? ['paper', 'spigot', 'bukkit'] : [loader] : MODDED
 /** Le mod qui affiche les shaders : Oculus est la version Forge d'Iris. */
 const shaderMod = (loader: Loader) => loader === 'forge' ? 'GchcoXML' : 'YL57xq9U'
 const PACK_LOADERS: Record<string, Loader> = { 'fabric-loader': 'fabric', 'quilt-loader': 'quilt', forge: 'forge', neoforge: 'neoforge' }

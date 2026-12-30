@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -29,7 +29,68 @@ const servers = new Servers(root)
 const hosting = new Hosting({
   root, instances, mojang, onLog: (id, l) => addLog(id, l), logs: id => logs.get(id) ?? [], onChange: () => { awake(); push() },
   onCrash: (id, d) => { if (d) { crashes.set(id, d); void instances.get(id).then(i => alert(fr`${i.name} s'est arrêté`, tr(d.title)), () => {}) } else crashes.delete(id); push() },
+  backup: async id => { const { name } = await instances.get(id); await task(`Sauvegarde de ${name}`, id, step => hosting.freeze(id, () => saves.autoBackup(id, step('Sauvegarde des mondes')))) },
+  async restart(id, why) { const { name } = await instances.get(id); alert(fr`${name} a planté, Basalt le rouvre`, tr(why)); await openHost(id, true) },
+  onEmpty: (id, minutes) => void instances.get(id).then(i => alert(fr`${i.name} s'est arrêté`, fr`Personne n'y jouait depuis ${minutes} minutes.`), () => {}),
 })
+const searches = new Searches({
+  root, instances, onChange: () => push(), trial: id => tryOnce(id),
+  async abort(id) { trying.get(id)?.(); if (isHost(id)) await hosting.stop(id, true) },
+  onEnd(id, view, error) {
+    if (error) { note(`recherche arrêtée : ${error.message}`); alert(fr`La recherche du mod en cause s'est arrêtée`, tr(error.message)) }
+    else if (view) {
+      void (async () => {
+        const { name } = await instances.get(id)
+        if (view.result!.kind === 'needs') crashes.set(id, await diagnose(instances, await instances.get(id), logs.get(id) ?? []))
+        push()
+        alert(name, view.result!.kind === 'mods' ? fr`Le mod en cause est trouvé.` : fr`La recherche du mod en cause est finie.`)
+      })().catch(() => {})
+    }
+  },
+})
+/** Arrête l'essai en cours. */
+const trying = new Map<string, () => void>()
+/** Lance le jeu ou le serveur, attend de savoir s'il plante, puis le ferme. */
+async function tryOnce(id: string): Promise<Outcome> {
+  const inst = await instances.get(id), needs = () => (logs.get(id) ?? []).some(l => GAME_NEEDS.test(l))
+  logs.set(id, [])
+  if (isHost(id)) return task(`Essai de ${inst.name}`, id, async step => await hosting.trial(id, step) === 'ok' ? 'ok' : needs() ? 'needs' : 'crash')
+  running.set(id, null)
+  push()
+  try {
+    if (account) await saveAccount(await auth.refresh(CLIENT_ID, account))
+    let tell!: (o: Outcome) => void, sure = false
+    const told = new Promise<Outcome>(ok => { tell = ok })
+    const later = (o: Outcome, ms: number) => { if (sure && o === 'ok') return; sure = true; setTimeout(() => tell(o), ms) }
+    const child = await task(`Essai de ${inst.name}`, id, step => launch({
+      inst, root, gameDir: instances.gameDir(id), mojang, session: account, step, onLoader: v => instances.update(id, i => { i.loaderVersion = v }),
+      onLog: l => { addLog(id, l); for (const x of l) if (GAME_NEEDS.test(x)) later('needs', 2000); else if (GAME_BROKEN.test(x)) later('crash', 3000); else if (GAME_READY.test(x)) later('ok', 12_000) },
+    }))
+    const closed = new Promise<void>(ok => child.once('close', () => ok()))
+    running.set(id, child)
+    trying.set(id, () => child.kill('SIGKILL'))
+    push()
+    // Fermé trop tôt : planté. Une fenêtre figée compte aussi, après huit minutes.
+    const limit = setTimeout(() => tell('crash'), 8 * 60_000)
+    child.once('close', code => tell(needs() ? 'needs' : code || !sure ? 'crash' : 'ok'))
+    const out = await told
+    clearTimeout(limit)
+    child.kill('SIGKILL')
+    await closed
+    return out
+  } finally { trying.delete(id); running.delete(id); await skipRuns(id).catch(() => {}); push() }
+}
+async function openHost(id: string, again = false) {
+  const inst = await instances.get(id)
+  if (searches.busy(id)) throw new Error(SEARCHING)
+  // Relancé après un plantage, il garde son journal : le joueur peut voir ce qui s'est passé.
+  if (!hosting.running(id) && !again) logs.set(id, [])
+  await task(`Ouverture de ${inst.name}`, id, async step => {
+    if (inst.autoBackup && !hosting.running(id)) await saves.autoBackup(id, step('Sauvegarde des mondes'))
+    await hosting.start(id, step, { again })
+  })
+}
+const SEARCHING = "Termine d'abord la recherche du mod en cause"
 /** L'ordinateur ne s'endort pas tant qu'un serveur est ouvert. */
 let blocker: number | null = null
 function awake() {
@@ -66,7 +127,7 @@ const tasks = new Map<string, Task>()
 
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
-  instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
+  instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes), searches: searches.list(),
   account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
@@ -124,7 +185,7 @@ function applyTheme() {
   if (process.platform === 'darwin') win.setWindowButtonPosition(lights())
   else win.setTitleBarOverlay(overlay())
 }
-const idle = (id: string) => { hosting.idle(id); if (running.has(id)) throw new Error("Ferme d'abord le jeu") }
+const idle = (id: string) => { if (searches.busy(id)) throw new Error(SEARCHING); hosting.idle(id); if (running.has(id)) throw new Error("Ferme d'abord le jeu") }
 
 async function saveAccount(a: auth.Account | null) {
   account = a
@@ -398,7 +459,7 @@ const api: Api = {
   worlds: id => saves.list(id),
   async backupWorld(id, folder) { if (!isHost(id)) idle(id); await task(`Sauvegarde de ${folder}`, id, () => hosting.freeze(id, () => saves.backup(id, folder))) },
   async restoreBackup(id, file) { await task('Restauration du monde', id, () => saves.restore(id, file)) },
-  async deleteWorld(id, folder) { idle(id); await shell.trashItem(instances.child(id, 'saves', folder)) },
+  async deleteWorld(id, folder) { idle(id); for (const f of (await saves.folders(id, folder)).reverse()) await shell.trashItem(instances.child(id, 'saves', f)) },
   screenshots: id => saves.screenshots(id),
   async screenshot(id, file, action) {
     const path = instances.child(id, 'screenshots', file)
@@ -438,7 +499,9 @@ const api: Api = {
   },
   async changeVersion(id, mc, wanted) {
     idle(id)
-    const inst = await instances.get(id), loader = (['fabric', 'forge', 'neoforge', 'quilt'] as const).find(l => l === wanted) ?? 'vanilla'
+    const inst = await instances.get(id), loader = (['fabric', 'forge', 'neoforge', 'quilt'] as const).find(l => l === wanted) ?? (wanted === 'paper' && isHost(id) ? 'paper' : 'vanilla')
+    // Paper range les dimensions du monde autrement, et ses plugins ne sont pas des mods.
+    if ((loader === 'paper') !== (inst.loader === 'paper') && inst.loader !== 'vanilla') throw new Error("Un serveur ne peut pas passer de mods à plugins. Crées-en un autre.")
     if (!(await mojang.versions()).some(v => v.id === mc)) throw new Error(`La version ${mc} de Minecraft n'existe pas`)
     if (mc === inst.mcVersion && loader === inst.loader) throw new Error("C'est déjà la version de cette instance")
     return task(`Passage de ${inst.name} en ${mc}`, id, step => lock(`install:${id}`, async () => {
@@ -548,23 +611,19 @@ const api: Api = {
   servers: () => servers.list(),
   async createHost(o) {
     if (o.eula !== true) throw new Error('Accepte le contrat de Minecraft pour créer un serveur')
-    const loader = (['fabric', 'forge', 'neoforge', 'quilt'] as const).find(l => l === o.loader) ?? 'vanilla'
+    const loader = (['fabric', 'forge', 'neoforge', 'quilt'] as const).find(l => l === o.loader) ?? (o.loader === 'paper' ? 'paper' : 'vanilla')
     if (!(await mojang.versions()).some(v => v.id === o.mcVersion)) throw new Error(`La version ${o.mcVersion} de Minecraft n'existe pas`)
     const inst = await task(`Création de ${String(o.name).trim() || 'ton serveur'}`, undefined, step => hosting.create({
       name: String(o.name), mcVersion: o.mcVersion, loader, loaderVersion: loader !== 'vanilla' && o.loaderVersion ? String(o.loaderVersion) : undefined, memoryMb: memory(o.memoryMb),
       from: o.from, world: o.world, seed: o.seed?.trim().slice(0, 100), props: Object.fromEntries(Object.entries(o.props).map(([k, v]) => [k, String(v)])), op: account ? { name: account.name, uuid: account.uuid } : undefined, step,
     }))
-    await instances.update(inst.id, i => { i.autoBackup = true })
+    await instances.update(inst.id, i => { i.autoBackup = true; i.host!.restart = true; i.host!.backupEvery = 30 })
     push()
     return (await hosting.list()).find(h => h.id === inst.id)!
   },
   async startHost(id) {
-    const inst = await instances.get(id)
-    if (!hosting.running(id)) logs.set(id, [])
-    await task(`Ouverture de ${inst.name}`, id, async step => {
-      if (inst.autoBackup && !hosting.running(id)) await saves.autoBackup(id, step('Sauvegarde des mondes'))
-      await hosting.start(id, step)
-    })
+    if (!isHost(id)) throw new Error('Serveur inconnu')
+    await openHost(id)
   },
   stopHost: (id, force) => hosting.stop(id, force === true),
   async restartHost(id) { await hosting.stop(id); await api.startHost(id) },
@@ -587,6 +646,19 @@ const api: Api = {
   hostProps: id => hosting.props(id),
   saveHostProps: (id, patch) => hosting.saveProps(id, patch),
   async updateHost(id, p) { await hosting.setHost(id, p); push() },
+  hostRules: id => hosting.rules(id),
+  async setHostRule(id, rule, value) { await hosting.setRule(id, String(rule), String(value)); push() },
+  async startSearch(id, auto) {
+    idle(id)
+    // Un serveur s'essaie toujours tout seul, dans un monde jetable.
+    const alone = auto === true || isHost(id), inst = await instances.get(id)
+    if (!alone) await task(`Sauvegarde de ${inst.name}`, id, step => saves.autoBackup(id, step('Sauvegarde des mondes')))
+    await searches.start(id, alone)
+    crashes.delete(id)
+    push()
+  },
+  async answerSearch(id, bad) { if (running.has(id)) throw new Error("Ferme d'abord le jeu"); crashes.delete(id); searches.answer(id, bad === true); push() },
+  stopSearch: id => searches.stop(id),
   hostPlayers: id => hosting.people(id),
   hostPlayer: (id, action, name, reason) => hosting.player(id, action, String(name).trim(), reason && String(reason)),
   hostMemory: id => hosting.memory(id),
@@ -647,6 +719,7 @@ const api: Api = {
   async play(id, demo, world, server) {
     if (running.has(id)) throw new Error('Cette instance est déjà lancée')
     if (isHost(id)) throw new Error('Instance inconnue')
+    if (searches.busy(id, true)) throw new Error(SEARCHING)
     if (!demo && !account) throw new Error('Connecte ton compte Microsoft pour jouer')
     running.set(id, null)
     crashes.delete(id)
@@ -683,7 +756,8 @@ const api: Api = {
     } catch (e) { if (!running.get(id)) running.delete(id); throw e } finally { push() }
   },
   async playOfficial(id, server) {
-    idle(id)
+    if (searches.busy(id, true)) throw new Error(SEARCHING)
+    if (running.has(id)) throw new Error("Ferme d'abord le jeu")
     const inst = await instances.get(id)
     await task(`Préparation de ${inst.name}`, id, step => lock(`official:${root}`, async () => {
       if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
@@ -866,6 +940,7 @@ else {
       try { return { value: await (api[method] as (...a: unknown[]) => unknown)(...args) } }
       catch (err) { console.error(method, err); errors.push(`${new Date().toISOString()} ${method} : ${(err as Error).message}${(err as Error).cause ? ` (${((err as Error).cause as Error).message})` : ''}`); errors.splice(0, errors.length - 50); return { error: (err as Error).message } }
     })
+    await searches.resume().catch(e => note(`recherches non reprises : ${(e as Error).message}`))
     note('réglages lus')
     createWindow()
     note('fenêtre créée')

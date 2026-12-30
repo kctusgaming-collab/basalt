@@ -4,6 +4,7 @@ import type { Backup, ContentItem, ContentKind, ContentUpdate, Instance, LoaderV
 import { fr, lang } from '../shared/i18n'
 import { Emblem, Landscape } from './Columns'
 import { Dialog, Empty, KIND_ONE, loaderName, PlayButton, Tabs, type Shared, type Tab } from './common'
+import { FindCulprit, SearchCard } from './Culprit'
 import { Shots } from './Shots'
 import { MoveDialog, VersionDialog } from './Versions'
 import { ago, api, canQuickPlay, fileSize, gigas, on, playtime } from './lib'
@@ -23,8 +24,10 @@ export function InstancePage({ inst, view, sheet, ...p }: Shared & { inst: Insta
       <div className="hero-text"><Emblem inst={inst} size={76} /><div><h1 className="clip">{inst.name}</h1><p>{version} · {playtime(inst)}</p></div>
         <div className="actions"><button className="glass icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
     </section>}
+    <SearchCard {...props} />
     {crash && <div className="crash" role="alert"><TriangleAlert /><div><strong>{crash.title}</strong>{crash.details.map(d => <p key={d}>{d}</p>)}
       {crash.mods?.map(m => inst.content.some(c => c.kind === 'mod' && c.file === m.file && c.enabled) && <button key={m.file} disabled={live} onClick={() => p.run(async () => { await api.toggleContent(inst.id, 'mod', m.file, false); await api.dismissCrash(inst.id); p.play(inst) })}><Play />{fr`Désactiver`}{' '}{m.title}{' '}{fr`et relancer`}</button>)}
+      {!crash.mods?.length && <FindCulprit {...props} />}
       {inst.history?.[0] && <button disabled={live} onClick={() => p.run(async () => { await undo(inst, p.say); await api.dismissCrash(inst.id) })}><Undo2 />{fr`Annuler la dernière mise à jour`}</button>}
       <div className="actions">{tab !== 'logs' && <button className="link" onClick={() => setTab('logs')}>{fr`Voir le journal`}</button>}<button className="link" onClick={() => p.report(inst.id)}>{fr`Signaler le problème`}</button></div></div><button className="icon" aria-label={fr`Fermer`} onClick={() => api.dismissCrash(inst.id)}><X /></button></div>}
     <Tabs value={tab} onChange={setTab} items={[['content', fr`Contenu`], ['worlds', fr`Mondes`], ['shots', fr`Captures`], ['logs', fr`Journal`], ['settings', fr`Réglages`]]} />
@@ -87,13 +90,13 @@ export function Content(p: Props & { focus?: string; hosted?: boolean }) {
   const check = () => wait(async () => { const u = await api.checkUpdates(inst.id); setUpdates(u); if (!u.length) say(fr`Tout est à jour`) })
   const apply = (list: ContentUpdate[]) => wait(async () => { await api.applyUpdates(inst.id, list); setUpdates(u => u.filter(x => !list.includes(x))); say(list.length > 1 ? fr`${list.length} éléments mis à jour` : fr`${list[0].title} est à jour`) })
   const add = <button className="primary" onClick={() => go({ page: 'discover', target: inst.id })}><Plus />{fr`Ajouter`}</button>
-  if (!inst.content.length) return <><Pack {...p} /><MissingFiles {...p} /><Empty title={fr`Rien d'installé pour l'instant`}><p>{hosted ? fr`Ajoute des mods depuis Modrinth ou CurseForge, ou dépose des fichiers dans cette fenêtre. Tes joueurs devront souvent avoir les mêmes.` : fr`Ajoute des mods, des textures ou des shaders depuis Modrinth ou CurseForge, ou dépose des fichiers dans cette fenêtre.`}</p>{add}</Empty></>
+  if (!inst.content.length) return <><Pack {...p} /><MissingFiles {...p} /><Empty title={fr`Rien d'installé pour l'instant`}><p>{inst.loader === 'paper' ? fr`Ajoute des plugins depuis Modrinth, ou dépose des fichiers dans cette fenêtre. Tes joueurs n'ont rien à installer.` : hosted ? fr`Ajoute des mods depuis Modrinth ou CurseForge, ou dépose des fichiers dans cette fenêtre. Tes joueurs devront souvent avoir les mêmes.` : fr`Ajoute des mods, des textures ou des shaders depuis Modrinth ou CurseForge, ou dépose des fichiers dans cette fenêtre.`}</p>{add}</Empty></>
   return <><Pack {...p} /><MissingFiles {...p} />
     <div className="toolbar"><div className="search"><Search /><input type="search" aria-label={fr`Filtrer`} placeholder={fr`Filtrer le contenu (${inst.content.length})`} value={filter} onChange={e => setFilter(e.target.value)} /></div>
       {!hosted && <select aria-label={fr`Type`} value={kind} onChange={e => setKind(e.target.value as ContentKind | '')}><option value="">{fr`Tout`}</option><option value="mod">{fr`Mods`}</option><option value="resourcepack">{fr`Packs de textures`}</option><option value="shader">{fr`Shaders`}</option></select>}
       {updates.length ? <button disabled={busy || live} onClick={() => apply(updates)}><Download />{busy ? fr`Mise à jour…` : fr`Tout mettre à jour (${updates.length})`}</button>
-        : <button disabled={busy} onClick={check}><RefreshCw className={busy ? 'spin' : ''} />{busy ? fr`Vérification…` : fr`Mises à jour`}</button>}{add}</div>
-    {live && <p className="note">{hosted ? fr`Arrête le serveur pour modifier ses mods.` : fr`Ferme le jeu pour modifier le contenu.`}</p>}
+        : <button disabled={busy} onClick={check}><RefreshCw className={busy ? 'spin' : ''} />{busy ? fr`Vérification…` : fr`Mises à jour`}</button>}<FindCulprit {...p} icon />{add}</div>
+    {live && <p className="note">{hosted ? inst.loader === 'paper' ? fr`Arrête le serveur pour modifier ses plugins.` : fr`Arrête le serveur pour modifier ses mods.` : fr`Ferme le jeu pour modifier le contenu.`}</p>}
     {last && <div className="undo"><span>{last.pack ? last.pack.version ? fr`Version changée, avant : ${last.pack.title}` : fr`${last.pack.title} mis à jour` : last.items.length > 1 ? fr`${last.items.length} éléments mis à jour` : fr`${last.items[0]?.old.title} mis à jour`} {ago(last.at)}</span><button disabled={busy || live} onClick={() => wait(async () => { await undo(inst, say); setUpdates([]) })}><Undo2 />{fr`Annuler`}</button></div>}
     {choosing && <VersionDialog id={choosing.projectId!} title={choosing.title} kind={choosing.kind} inst={inst} close={() => setChoosing(null)} install={v => wait(async () => {
       const added = await api.installProject(inst.id, choosing.projectId!, choosing.kind, v)
@@ -103,7 +106,7 @@ export function Content(p: Props & { focus?: string; hosted?: boolean }) {
       const u = updates.find(u => u.kind === c.kind && u.file === c.file)
       return <li key={c.kind + c.file} data-project={c.projectId} data-off={!c.enabled || undefined}>
         <button className="row-main" disabled={!c.projectId} onClick={() => go(c.projectId!.startsWith('own:') ? { page: 'projects', open: c.projectId, from: inst.id } : { page: 'discover', target: inst.id, kind: c.kind, open: c.projectId, from: inst.id })}>{c.icon ? <img src={c.icon} alt="" width={40} height={40} /> : <span className="noicon"><Package /></span>}
-          <span className="row-text"><strong className="clip">{c.title}</strong><small className="clip">{KIND_ONE[c.kind]} · {c.versionName ?? c.file}{u && ` → ${u.to}`}</small></span></button>
+          <span className="row-text"><strong className="clip">{c.title}</strong><small className="clip">{inst.loader === 'paper' ? fr`Plugin` : KIND_ONE[c.kind]} · {c.versionName ?? c.file}{u && ` → ${u.to}`}</small></span></button>
         {u && <button disabled={busy || live} onClick={() => apply([u])}><Download />{fr`Mettre à jour`}</button>}
         {c.projectId && <button className="icon" aria-label={fr`Changer la version de ${c.title}`} title={fr`Changer de version`} disabled={live || busy} onClick={() => setChoosing(c)}><History /></button>}
         <input type="checkbox" className="switch" aria-label={fr`Activer ${c.title}`} disabled={live || busy} checked={c.enabled} onChange={e => { const v = e.target.checked; void run(() => api.toggleContent(inst.id, c.kind, c.file, v)) }} />

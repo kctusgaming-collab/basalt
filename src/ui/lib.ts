@@ -32,6 +32,6 @@ export const canQuickPlay = (mc: string) => { const [a, b] = mc.split('.').map(N
 /** Le moteur parle français : on traduit ce qu'il envoie à l'arrivée. */
 export const translated = (s: AppState): AppState => lang === 'fr' ? s : {
   ...s, tasks: s.tasks.map(k => ({ ...k, title: tr(k.title), step: tr(k.step), error: k.error && tr(k.error) })),
-  hosts: s.hosts.map(h => ({ ...h, live: { ...h.live, problem: h.live.problem && tr(h.live.problem) } })),
+  hosts: s.hosts.map(h => ({ ...h, live: { ...h.live, problem: h.live.problem && tr(h.live.problem), restarted: h.live.restarted && { ...h.live.restarted, why: tr(h.live.restarted.why) } } })),
   crashes: Object.fromEntries(Object.entries(s.crashes).map(([id, c]) => [id, { ...c, title: tr(c.title), details: c.details.map(tr) }])),
 }

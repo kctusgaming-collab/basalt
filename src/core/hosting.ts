@@ -4,7 +4,7 @@ import { createServer } from 'node:net'
 import { totalmem } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { promisify } from 'node:util'
-import type { Diagnosis, Host, HostLive, HostPlayers, Instance, PlayerAction } from '../shared/types'
+import type { Diagnosis, Host, HostInfo, HostLive, HostPlayers, Instance, PlayerAction } from '../shared/types'
 import { diagnose } from './culprit'
 import type { Instances } from './instances'
 import { parseServer, splitArgs } from './launch'
@@ -50,6 +50,18 @@ export function patchProps(text: string, patch: Record<string, string>, mc: stri
 /** Ces réglages se changent ailleurs, ou contiennent un secret. */
 const HIDDEN = /^(server-port|server-ip|level-name|query\.port|.*(password|secret).*)$/
 
+/* --- Règles du monde --- */
+
+/** Nom de chaque règle avant et depuis la 1.21.11, qui les a toutes renommées. */
+export const RULES: Record<string, string> = {
+  keepInventory: 'keep_inventory', mobGriefing: 'mob_griefing', doDaylightCycle: 'advance_time', doWeatherCycle: 'advance_weather', doMobSpawning: 'spawn_mobs', doInsomnia: 'spawn_phantoms',
+  doImmediateRespawn: 'immediate_respawn', fallDamage: 'fall_damage', naturalRegeneration: 'natural_health_regeneration', pvp: 'pvp', showDeathMessages: 'show_death_messages', announceAdvancements: 'show_advancement_messages',
+  playersSleepingPercentage: 'players_sleeping_percentage', randomTickSpeed: 'random_tick_speed',
+}
+const ruleName = (rule: string, mc: string) => /^1\./.test(mc) && compareVersions(mc, '1.21.11') < 0 ? rule : RULES[rule]
+/** Réponse du serveur quand on lui demande une règle. */
+export const readRule = (t: string): [string, string] | null => { const m = /^(?:Game ?rule )?(?:minecraft:)?(\w+)(?: is currently set to:? ?| = )(\w+)$/.exec(t); return m && [m[1], m[2]] }
+
 /* --- Joueurs --- */
 
 const NAME = /^\w{1,16}$/
@@ -57,13 +69,16 @@ const dashed = (u: string) => u.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1
 interface Entry { uuid: string; name: string; reason?: string; level?: number }
 const FILES = { ops: 'ops.json', whitelist: 'whitelist.json', banned: 'banned-players.json' } as const
 
+/** Texte d'une ligne du journal, sans l'heure. Paper écrit « [12:00:00 INFO]: ». */
+const message = (l: string): string | null => /^(?:\[[^\]]*\] \[[^\]]*\](?: \[[^\]]*\])?|\[[\d:]+ [A-Z]+\]): (.*)$/.exec(l)?.[1] ?? null
+
 /** Ce que raconte une ligne du journal d'un serveur. */
 export function readLine(l: string): { ready?: true; join?: string; leave?: string; saved?: true; stopping?: true; broken?: true } {
   // Les messages des joueurs commencent par « <nom> » : ils ne peuvent pas passer pour ceux du serveur.
-  const m = /^\[[^\]]*\] \[[^\]]*\](?: \[[^\]]*\])?: (.*)$/.exec(l)
-  if (!m) return {}
+  const said = message(l)
+  if (said === null) return {}
   // Depuis 2026, les annonces du serveur commencent par « System chat ».
-  const t = m[1].replace(/^System chat: /, '')
+  const t = said.replace(/^System chat: /, '')
   if (/^Done \([\d.,]+s\)!/.test(t)) return { ready: true }
   if (/^Saved the (game|world)/.test(t)) return { saved: true }
   if (/^\*{4} FAILED TO BIND TO PORT|^This crash report has been saved to/.test(t)) return { broken: true }
@@ -84,6 +99,8 @@ export function explainHost(lines: string[], port: number): Diagnosis | null {
 /** Arguments ajoutés contre la faille Log4Shell, qui permettait à un joueur de prendre la main sur un serveur. */
 async function shield(mc: string, loader: string, dir: string): Promise<string[]> {
   if (!/^1\.\d/.test(mc) || compareVersions(mc, '1.18.1') >= 0) return []
+  // Toutes les versions de Paper proposées sont déjà corrigées.
+  if (loader === 'paper') return ['-Dlog4j2.formatMsgNoLookups=true']
   // Forge a corrigé ses versions de la 1.12 à la 1.16, et ne démarre pas avec ce fichier.
   if (compareVersions(mc, '1.17') >= 0 || (loader === 'forge' && compareVersions(mc, '1.12') >= 0)) return ['-Dlog4j2.formatMsgNoLookups=true']
   const [file, sha1] = compareVersions(mc, '1.12') >= 0 ? ['log4j2_112-116.xml', '02937d122c86ce73319ef9975b58896fc1b491d1'] : ['log4j2_17-111.xml', 'dd2b723346a8dcd48e7f4d245f6bf09e98db9696']
@@ -93,7 +110,10 @@ async function shield(mc: string, loader: string, dir: string): Promise<string[]
 
 const freePort = (port: number) => new Promise<boolean>(ok => { const s = createServer().once('error', () => ok(false)).once('listening', () => s.close(() => ok(true))).listen(port) })
 
-interface Live { status: HostLive['status']; child?: ChildProcess; since?: number; players: Set<string>; asked?: boolean; stopping?: boolean; broken?: boolean; opened?: Opened; timer?: NodeJS.Timeout; internet?: string; problem?: string; waiting: Set<(e: ReturnType<typeof readLine>) => void>; closed?: Promise<void> }
+/** Monde jetable des essais. */
+const TRIAL = 'basalt-essai'
+
+interface Live { status: HostLive['status']; child?: ChildProcess; since?: number; players: Set<string>; asked?: boolean; stopping?: boolean; broken?: boolean; opened?: Opened; timer?: NodeJS.Timeout; internet?: string; problem?: string; ready?: number; emptySince?: number; savedAt?: number; played?: boolean; trial?: boolean; asking?: { left: Set<string>; got: Map<string, string>; heard: () => void }; waiting: Set<(e: ReturnType<typeof readLine>) => void>; closed?: Promise<void> }
 interface Options {
   root: string; instances: Instances; mojang: Mojang
   onLog: (id: string, lines: string[]) => void
@@ -101,12 +121,21 @@ interface Options {
   onCrash: (id: string, d: Diagnosis | null) => void
   onPlayer?: (id: string, name: string, joined: boolean) => void
   logs: (id: string) => string[]
+  /** Sauvegarde le monde pendant le jeu. */
+  backup?: (id: string) => Promise<unknown>
+  /** Rouvre le serveur après un plantage. */
+  restart?: (id: string, why: string) => Promise<unknown>
+  /** Le serveur se ferme tout seul : il n'y a plus personne. */
+  onEmpty?: (id: string, minutes: number) => void
   open?: typeof openPort
 }
 
 /** Serveurs que le joueur héberge sur son ordinateur. Leur dossier se gère comme celui d'une instance. */
 export class Hosting {
   private live = new Map<string, Live>()
+  private restarts = new Map<string, { at: number; why: string }[]>()
+  private ending = false
+  private clock?: NodeJS.Timeout
   constructor(private o: Options) {}
   private dir = (id: string) => this.o.instances.gameDir(id)
   private file = (id: string, name: string) => join(this.dir(id), name)
@@ -118,7 +147,7 @@ export class Hosting {
     const home = homeAddress()
     return (await this.o.instances.hosts()).map(i => {
       const l = this.live.get(i.id), tail = i.host!.port === 25565 ? '' : `:${i.host!.port}`
-      return { ...i, host: i.host!, live: { status: l?.status ?? 'stopped', since: l?.since, players: [...l?.players ?? []], home: home && `${home}${tail}`, internet: i.host!.address ?? (l?.internet && `${l.internet}${tail}`), problem: l?.problem } }
+      return { ...i, host: i.host!, live: { status: l?.status ?? 'stopped', since: l?.since, players: [...l?.players ?? []], home: home && `${home}${tail}`, internet: i.host!.address ?? (l?.internet && `${l.internet}${tail}`), problem: l?.problem, restarted: l && this.restarts.get(i.id)?.at(-1) } }
     })
   }
   async players(): Promise<number> { return [...this.live.values()].reduce((n, l) => n + l.players.size, 0) }
@@ -167,9 +196,12 @@ export class Hosting {
 
   private change(id: string, l: Live, status: Live['status']) { if (this.live.get(id) !== l) return; l.status = status; this.o.onChange() }
 
-  async start(id: string, step: Step): Promise<void> {
+  /** `again` : relancé tout seul. `trial` : essai dans un monde jetable, pour chercher un mod qui plante. */
+  async start(id: string, step: Step, { again = false, trial = false } = {}): Promise<void> {
     if (this.live.has(id)) throw new Error('Ce serveur est déjà ouvert')
-    const l: Live = { status: 'preparing', players: new Set(), waiting: new Set() }
+    const l: Live = { status: 'preparing', players: new Set(), waiting: new Set(), trial }
+    if (!again) this.restarts.delete(id)
+    this.clock ??= setInterval(() => void this.tick(), 30_000).unref()
     this.live.set(id, l)
     this.o.onCrash(id, null)
     this.o.onChange()
@@ -177,11 +209,16 @@ export class Hosting {
       const { instances, root, mojang } = this.o, dir = this.dir(id)
       let inst = await instances.get(id)
       await this.sweep(id)
-      const { port, world } = inst.host!
+      const { port } = inst.host!, world = trial ? TRIAL : inst.host!.world
       if (!await freePort(port)) throw new Error(`Le port ${port} est déjà pris par un autre programme. Choisis un autre port dans les réglages du serveur.`)
       if (inst.loader !== 'vanilla' && !inst.loaderVersion) {
         const loaderVersion = await latestLoader(root, inst.loader, inst.mcVersion)
         inst = await instances.update(id, i => { i.loaderVersion = loaderVersion })
+      }
+      // Paper corrige ses failles au fil de l'eau : on suit sa dernière version, si on peut la joindre.
+      else if (inst.loader === 'paper') {
+        const loaderVersion = await latestLoader(root, 'paper', inst.mcVersion).catch(() => inst.loaderVersion!)
+        if (loaderVersion !== inst.loaderVersion) inst = await instances.update(id, i => { i.loaderVersion = loaderVersion })
       }
       const { java, args } = await lock(`host:${id}`, () => serverSoftware({ root, mojang, inst, dir, step }))
       const safe = await shield(inst.mcVersion, inst.loader, dir)
@@ -201,21 +238,26 @@ export class Hosting {
           const all = (rest + d).split(/\r?\n/)
           rest = all.pop()!.slice(-10_000)
           const lines = all.filter(x => x.trim()).map(x => x.replace(/\x1b\[[\d;]*[A-Za-z]/g, '').replace(/^> /, ''))
-          if (lines.length) { this.o.onLog(id, lines); for (const x of lines) this.hear(id, l, x) }
+          const shown = lines.filter(x => !this.reply(l, x))
+          if (shown.length) { this.o.onLog(id, shown); for (const x of shown) this.hear(id, l, x) }
         })
       }
       child.once('close', code => { void this.closed(id, l, code).finally(done) })
       l.since = Date.now()
       this.change(id, l, 'starting')
-      await instances.update(id, i => { i.lastPlayed = Date.now() })
+      if (!trial) await instances.update(id, i => { i.lastPlayed = Date.now() })
     } finally { if (!l.child) { this.live.delete(id); this.o.onChange() } }
   }
 
   private hear(id: string, l: Live, line: string) {
     const e = readLine(line)
-    if (e.ready && l.status === 'starting') { this.change(id, l, 'running'); void this.expose(id) }
-    if (e.join) l.players.add(e.join)
-    if (e.leave) l.players.delete(e.leave)
+    if (e.ready && l.status === 'starting') {
+      l.ready = l.emptySince = l.savedAt = Date.now()
+      this.change(id, l, 'running')
+      if (!l.trial) { void this.expose(id); void this.learn(id).catch(() => {}) }
+    }
+    if (e.join) { l.players.add(e.join); l.played = true }
+    if (e.leave) { l.players.delete(e.leave); l.emptySince = Date.now() }
     // Certains serveurs plantés restent figés au lieu de se fermer.
     if (e.broken && !l.broken) { l.broken = true; const t = setTimeout(() => { if (this.live.get(id) === l) l.child?.kill('SIGKILL') }, 20_000); void l.closed?.then(() => clearTimeout(t)) }
     if (e.stopping) { l.stopping = true; this.change(id, l, 'stopping') }
@@ -227,15 +269,50 @@ export class Hosting {
   private async closed(id: string, l: Live, code: number | null) {
     await this.hide(l)
     await rm(this.file(id, 'basalt.pid'), { force: true }).catch(() => {})
-    if (!l.asked && (l.broken || !(l.stopping && code === 0))) {
+    let again = ''
+    if (!l.trial && !l.asked && (l.broken || !(l.stopping && code === 0))) {
       const inst = await this.o.instances.get(id).catch(() => null), lines = this.o.logs(id)
       if (inst) {
         const why = explainHost(lines, inst.host!.port), found = await diagnose(this.o.instances, inst, lines).catch(() => null)
-        this.o.onCrash(id, why ? { ...why, mods: why.vague ? found?.mods : undefined } : found?.vague && !found.mods?.length ? { vague: true, title: "Le serveur s'est arrêté à cause d'une erreur", details: ['La console contient le détail.'] } : found)
+        const crash = why ? { ...why, mods: why.vague ? found?.mods : undefined } : found?.vague && !found.mods?.length ? { vague: true, title: "Le serveur s'est arrêté à cause d'une erreur", details: ['La console contient le détail.'] } : found
+        // Trois plantages en un quart d'heure : le relancer ne sert à rien.
+        const recent = (this.restarts.get(id) ?? []).filter(r => Date.now() - r.at < 15 * 60_000)
+        if (inst.host!.restart && l.ready && !this.ending && recent.length < 3 && this.o.restart) { again = crash?.title ?? "Le serveur s'est arrêté à cause d'une erreur"; this.restarts.set(id, [...recent, { at: Date.now(), why: again }]) }
+        else this.o.onCrash(id, crash)
       }
     }
     this.live.delete(id)
     this.o.onChange()
+    if (again) setTimeout(() => { if (!this.live.has(id) && !this.ending) void this.o.restart!(id, again).catch(() => {}) }, 2000)
+  }
+
+  /** Fait ce que le joueur a demandé de faire tout seul : sauvegarder, ou fermer un serveur vide. */
+  async tick(now = Date.now()): Promise<void> {
+    for (const [id, l] of this.live) {
+      if (l.status !== 'running' || l.trial) continue
+      const host = (await this.o.instances.get(id).catch(() => null))?.host
+      if (!host) continue
+      if (host.stopEmpty && !l.players.size && now - l.emptySince! >= host.stopEmpty * 60_000) { this.o.onEmpty?.(id, host.stopEmpty); void this.stop(id); continue }
+      // Personne n'a joué depuis la dernière sauvegarde : rien n'a changé.
+      if (host.backupEvery && l.played && now - l.savedAt! >= host.backupEvery * 60_000) { l.savedAt = now; l.played = l.players.size > 0; void this.o.backup?.(id).catch(() => {}) }
+    }
+  }
+
+  /** Ouvre le serveur dans un monde jetable, et dit s'il démarre. */
+  async trial(id: string, step: Step): Promise<'ok' | 'crash'> {
+    const clear = async () => { for (const s of ['', '_nether', '_the_end']) await rm(this.o.instances.child(id, 'saves', TRIAL + s), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) }
+    await clear()
+    try {
+      await this.start(id, step, { trial: true })
+      const l = this.live.get(id)
+      if (!l) return 'crash'
+      const up = l.status === 'running' || await this.until(l, e => e.ready, 8 * 60_000)
+      // Certains mods plantent juste après l'ouverture.
+      if (up) await Promise.race([l.closed, new Promise(ok => setTimeout(ok, 5000))])
+      const fine = up && this.live.get(id) === l && !l.broken
+      await this.stop(id, !up)
+      return fine ? 'ok' : 'crash'
+    } finally { await clear() }
   }
 
   /** Après un arrêt brutal de Basalt, le serveur continue seul : on le ferme avant d'en rouvrir un. */
@@ -270,6 +347,7 @@ export class Hosting {
   }
   /** Avant de quitter Basalt. */
   async stopAll(limit = 60_000): Promise<void> {
+    this.ending = true
     await Promise.all([...this.live].map(async ([id, l]) => {
       const t = setTimeout(() => { l.child?.kill('SIGKILL') }, limit)
       await this.stop(id).finally(() => clearTimeout(t))
@@ -294,11 +372,58 @@ export class Hosting {
       this.command(id, 'save-off')
       try {
         const saved = this.until(l, e => e.saved, 60_000)
-        this.command(id, 'save-all flush')
+        // Les vieux Paper tournent en boucle sans fin avec « flush » : on leur laisse le temps de finir d'écrire.
+        const { loader, mcVersion } = await this.o.instances.get(id), old = loader === 'paper' && /^1\./.test(mcVersion) && compareVersions(mcVersion, '1.13') < 0
+        this.command(id, old ? 'save-all' : 'save-all flush')
         if (!await saved) throw new Error("Le serveur n'a pas réussi à enregistrer le monde")
+        if (old) await new Promise(ok => setTimeout(ok, 5000))
         return await fn()
       } finally { if (this.live.get(id) === l && l.status === 'running') this.command(id, 'save-on') }
     })
+  }
+
+  /* --- Règles du monde --- */
+
+  /** Garde pour elle les réponses aux questions posées par Basalt : la console reste lisible. */
+  private reply(l: Live, line: string): boolean {
+    const t = l.asking && message(line)?.replace(/^System chat: /, '')
+    if (!t) return false
+    const r = readRule(t)
+    if (r && l.asking!.left.delete(r[0])) { l.asking!.got.set(r[0], r[1]); l.asking!.heard(); return true }
+    if (/^(Unknown|Incorrect argument|No game rule called|Can't find element)|<--\[HERE\]$/.test(t)) { l.asking!.heard(); return true }
+    return false
+  }
+  /** Applique les règles choisies serveur fermé, puis lit celles du monde. */
+  private learn(id: string): Promise<Record<string, string>> {
+    return lock(`rules:${id}`, async () => {
+      const l = this.live.get(id), { mcVersion: mc, host } = await this.o.instances.get(id)
+      if (l?.status !== 'running') return { ...host!.rules, ...host!.pending }
+      const pending = Object.entries(host!.pending ?? {})
+      for (const [k, v] of pending) this.command(id, `gamerule ${ruleName(k, mc)} ${v}`)
+      const names = new Map(Object.keys(RULES).map(k => [ruleName(k, mc), k]))
+      const got = await new Promise<Map<string, string>>(ok => {
+        const asking = { left: new Set(names.keys()), got: new Map<string, string>(), heard: () => { clearTimeout(t); t = setTimeout(end, asking.left.size ? 700 : 0) } }
+        const end = () => { clearTimeout(t); if (l.asking === asking) l.asking = undefined; ok(asking.got) }
+        let t = setTimeout(end, 4000)
+        l.asking = asking
+        for (const n of names.keys()) this.command(id, `gamerule ${n}`)
+      })
+      const rules = Object.fromEntries([...got].map(([n, v]) => [names.get(n)!, v]))
+      await this.o.instances.update(id, i => { if (Object.keys(rules).length) i.host!.rules = rules; for (const [k, v] of pending) if (i.host!.pending?.[k] === v) delete i.host!.pending[k] })
+      return rules
+    })
+  }
+  async rules(id: string): Promise<Record<string, string> | null> {
+    const l = this.live.get(id)
+    if (l?.status === 'running') return this.learn(id)
+    const { host } = await this.o.instances.get(id)
+    return host!.rules ? { ...host!.rules, ...host!.pending } : null
+  }
+  async setRule(id: string, rule: string, value: string): Promise<void> {
+    if (!Object.hasOwn(RULES, rule) || !/^(true|false|\d{1,4})$/.test(value)) throw new Error('Règle inconnue')
+    const live = this.live.get(id)?.status === 'running', { mcVersion } = await this.o.instances.get(id)
+    if (live) this.command(id, `gamerule ${ruleName(rule, mcVersion)} ${value}`)
+    await this.o.instances.update(id, i => { if (live) i.host!.rules = { ...i.host!.rules, [rule]: value }; else i.host!.pending = { ...i.host!.pending, [rule]: value } })
   }
 
   /* --- Internet --- */
@@ -343,14 +468,15 @@ export class Hosting {
     // La liste des invités s'applique tout de suite ; le reste, au prochain démarrage.
     if ('white-list' in clean && this.live.get(id)?.status === 'running') this.command(id, `whitelist ${clean['white-list'] === 'true' ? 'on' : 'off'}`)
   }
-  async setHost(id: string, p: { port?: number; world?: string; internet?: boolean; instanceId?: string; address?: string }): Promise<void> {
+  async setHost(id: string, p: Partial<HostInfo>): Promise<void> {
+    const minutes = (n?: number) => n === undefined ? undefined : Number.isFinite(n) ? Math.min(1440, Math.max(0, Math.round(n))) : 0
     const { instances } = this.o, address = p.address?.trim()
     if (address && !parseServer(address)) throw new Error('Adresse de serveur invalide. Exemple : play.exemple.fr')
     if (p.port !== undefined || p.world !== undefined) this.idle(id)
     if (p.port !== undefined && !(Number.isInteger(p.port) && p.port >= 1024 && p.port <= 65535)) throw new Error('Le port doit être un nombre entre 1024 et 65535')
     if (p.port !== undefined && (await instances.hosts()).some(h => h.id !== id && h.host!.port === p.port)) throw new Error('Un autre de tes serveurs utilise déjà ce port')
     if (p.world !== undefined && !await exists(join(instances.child(id, 'saves', p.world), 'level.dat'))) throw new Error('Monde introuvable')
-    await instances.update(id, i => { Object.assign(i.host!, Object.fromEntries(Object.entries({ port: p.port, world: p.world, internet: p.internet === undefined ? undefined : p.internet === true, instanceId: p.instanceId }).filter(([, v]) => v !== undefined))); if (address !== undefined) i.host!.address = address || undefined })
+    await instances.update(id, i => { Object.assign(i.host!, Object.fromEntries(Object.entries({ port: p.port, world: p.world, internet: p.internet === undefined ? undefined : p.internet === true, instanceId: p.instanceId, restart: p.restart === undefined ? undefined : p.restart === true, backupEvery: minutes(p.backupEvery), stopEmpty: minutes(p.stopEmpty) }).filter(([, v]) => v !== undefined))); if (address !== undefined) i.host!.address = address || undefined; if (p.world !== undefined) i.host!.rules = i.host!.pending = undefined })
     if (p.internet !== undefined) void this.expose(id).catch(() => {})
   }
 

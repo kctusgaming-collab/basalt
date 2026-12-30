@@ -883,3 +883,69 @@ test('box : ouvre, prolonge et referme un port', async t => {
   await assert.rejects(core.openPort(25565, { address: '127.0.0.1', port: 9 }, 100), /pas répondu/)
   assert.equal(core.homeAddress({ docker0: [{ family: 'IPv4', address: '172.17.0.1' }], en0: [{ family: 'IPv4', address: '192.168.1.20' }] }), '192.168.1.20')
 })
+
+test('mod en cause : trouve un mod, une combinaison, et respecte les dépendances', async () => {
+  const list = [...Array(40)].map((_, i) => ({ file: `m${i}`, needs: i === 30 ? ['m3'] : [] })), tries = []
+  const run = (bad, l = list, check) => { tries.length = 0; return core.narrow(l, async on => { tries.push(on); for (const p of l) if (on.includes(p.file)) assert.ok(p.needs.every(n => on.includes(n))); return bad(new Set(on)) }, check) }
+  for (const i of [0, 17, 30, 39]) assert.deepEqual(await run(on => on.has(`m${i}`)), { files: [`m${i}`] })
+  assert.ok(tries.length <= 9, `${tries.length} essais`)
+  // Deux mods qui ne se supportent pas : seuls, ils marchent.
+  assert.deepEqual((await run(on => on.has('m5') && on.has('m33'))).files.sort(), ['m33', 'm5'])
+  assert.equal(await run(() => false), 'fine')
+  assert.equal(await run(() => true), 'without')
+  assert.deepEqual(await run(on => on.has('m1'), list.slice(0, 2), false), { files: ['m1'] })
+})
+
+test('mod en cause : lit les dépendances et remet toujours les mods', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'basalt-')); t.after(() => rm(root, { recursive: true, force: true }))
+  const instances = new core.Instances(root), i = await instances.create({ name: 'A', mcVersion: '1.21.1', loader: 'fabric', memoryMb: 2048 }), mods = join(instances.gameDir(i.id), 'mods')
+  const jar = async (name, files) => core.writeZip(join(mods, name), Object.entries(files).map(([n, d]) => ({ name: n, data: Buffer.isBuffer(d) ? d : Buffer.from(typeof d === 'string' ? d : JSON.stringify(d)) })))
+  await jar('zlib.jar', { 'fabric.mod.json': { id: 'dedans' } }); const inner = await readFile(join(mods, 'zlib.jar'))
+  await jar('zlib.jar', { 'fabric.mod.json': { id: 'zlib' }, 'META-INF/jars/dedans.jar': inner })
+  await jar('a.jar', { 'fabric.mod.json': { id: 'a', depends: { dedans: '*', minecraft: '*' } } })
+  await jar('b.jar', { 'META-INF/mods.toml': 'modLoader="javafml"\n[[mods]]\nmodId="b"\n[[dependencies.b]]\nmodId="a"\nmandatory=true\n[[dependencies.b]]\nmodId="c"\nmandatory=false' })
+  await jar('c.jar', { 'plugin.yml': 'name: C\ndepend: [Zlib]\n' })
+  await instances.toggle(i.id, 'mod', 'c.jar', true)
+  const got = await core.pieces(instances, await instances.get(i.id), root)
+  assert.deepEqual(got.map(p => p.file), ['zlib.jar', 'a.jar', 'b.jar', 'c.jar'])
+  assert.deepEqual(got.map(p => p.needs), [[], ['zlib.jar'], ['a.jar'], ['zlib.jar']])
+  const on = async () => (await instances.get(i.id)).content.filter(c => c.enabled).map(c => c.file).sort(), all = await on()
+  const make = trial => { let end; const done = new Promise(ok => { end = (id, view, error) => ok({ view, error }) }); return { done, s: new core.Searches({ root, instances, trial, abort: async () => {}, onChange() {}, onEnd: end }) } }
+  let one = make(async () => (await on()).includes('b.jar') ? 'crash' : 'ok')
+  await one.s.start(i.id, true); assert.ok(one.s.busy(i.id)); await assert.rejects(one.s.start(i.id, true), /déjà/)
+  assert.deepEqual((await one.done).view.result.mods.map(m => m.file), ['b.jar']); assert.deepEqual(await on(), all); assert.ok(!one.s.busy(i.id))
+  one = make(async () => 'needs'); await one.s.start(i.id, true); assert.equal((await one.done).view.result.kind, 'needs'); assert.deepEqual(await on(), all)
+  one = make(async () => { throw new Error('panne') }); await one.s.start(i.id, true); assert.equal((await one.done).error.message, 'panne'); assert.deepEqual(await on(), all)
+  // À la main : Basalt se ferme au milieu, puis reprend où il en était.
+  const reply = async (s, bad) => { for (let n = 0; n < 200 && s.list()[i.id]?.status !== 'asking'; n++) await new Promise(r => setTimeout(r, 5)); s.answer(i.id, await bad()) }
+  const guilty = async () => (await on()).includes('c.jar')
+  one = make(); await one.s.start(i.id, false); await reply(one.s, guilty); await reply(one.s, guilty); for (let n = 0; n < 200 && one.s.list()[i.id].status !== 'asking'; n++) await new Promise(r => setTimeout(r, 5))
+  assert.notDeepEqual(await on(), all)
+  const two = make(); await two.s.resume(); let over = false; void two.done.then(() => { over = true })
+  while (!over) { if (two.s.list()[i.id]?.status === 'asking') two.s.answer(i.id, await guilty()); await new Promise(r => setTimeout(r, 5)) }
+  assert.deepEqual((await two.done).view.result.mods.map(m => m.file), ['c.jar']); assert.deepEqual(await on(), all)
+  const three = make(); await three.s.start(i.id, false); await three.s.stop(i.id); await three.done; assert.deepEqual(await on(), all)
+})
+
+test('serveurs Paper : plugins à leur place, journal, règles et dimensions', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'basalt-')); t.after(() => rm(root, { recursive: true, force: true }))
+  assert.deepEqual(core.readLine('[12:00:00 INFO]: Done (5.2s)! For help, type "help"'), { ready: true })
+  assert.deepEqual(core.readLine('[12:00:00 INFO]: Steve joined the game'), { join: 'Steve' })
+  assert.deepEqual(core.readLine('[12:00:00 INFO]: <Steve> Done (5.2s)!'), {})
+  for (const l of ['Gamerule keep_inventory is currently set to: true', 'Game rule keep_inventory is currently set to true', 'minecraft:keep_inventory = true']) assert.deepEqual(core.readRule(l), ['keep_inventory', 'true'])
+  assert.match(decodeURIComponent(core.searchUrl({ kind: 'mod', loader: 'paper', query: '', sort: 'relevance', offset: 0 })), /project_type:plugin.*categories:paper/)
+  const instances = new core.Instances(root), hosting = new core.Hosting({ root, instances, mojang: null, logs: () => [], onLog() {}, onChange() {}, onCrash() {} }), saves = new core.Saves(instances)
+  const h = await hosting.create({ name: 'P', mcVersion: '1.21.11', loader: 'paper', memoryMb: 2048, props: {}, step: () => () => {} }), dir = instances.gameDir(h.id)
+  await mkdir(join(dir, 'plugins')); await writeFile(join(dir, 'plugins', 'x.jar'), 'x')
+  assert.deepEqual((await instances.get(h.id)).content.map(c => c.file), ['x.jar'])
+  await instances.toggle(h.id, 'mod', 'x.jar', false); assert.ok((await readdir(join(dir, 'plugins'))).includes('x.jar.disabled'))
+  for (const w of ['world', 'world_nether']) { await mkdir(join(dir, 'saves', w), { recursive: true }); await writeFile(join(dir, 'saves', w, 'level.dat'), w) }
+  assert.deepEqual((await saves.list(h.id)).worlds.map(w => w.folder), ['world'])
+  await saves.backup(h.id, 'world'); await saves.restore(h.id, (await saves.list(h.id)).backups[0].file)
+  assert.equal(await readFile(join(dir, 'saves', 'world-restore_nether', 'level.dat'), 'utf8'), 'world_nether')
+  assert.equal(await hosting.rules(h.id), null)
+  await hosting.setRule(h.id, 'keepInventory', 'true'); assert.deepEqual((await instances.get(h.id)).host.pending, { keepInventory: 'true' })
+  await assert.rejects(hosting.setRule(h.id, 'keepInventory', 'true\nop x'), /inconnue/); await assert.rejects(hosting.setRule(h.id, 'constructor', '1'), /inconnue/)
+  await hosting.setHost(h.id, { restart: true, backupEvery: 30, stopEmpty: 99999 }); const { host } = await instances.get(h.id)
+  assert.deepEqual([host.restart, host.backupEvery, host.stopEmpty], [true, 30, 1440])
+})

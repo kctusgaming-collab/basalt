@@ -13,6 +13,8 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Mes mods :** un projet par mod personnel, avec ses versions lues dans les `.jar`, installé et mis à jour dans les instances, à partager avec un autre joueur dans un fichier `.basalt`
 - **Serveurs :** tes serveurs préférés avec les joueurs en ligne, à rejoindre dans l'instance choisie ; reprise de ceux déjà enregistrés dans Minecraft
 - **Héberger un serveur :** vanilla, Fabric, Forge, NeoForge ou Quilt, à partir d'une instance ou de zéro ; console, joueurs, réglages, mods, mondes, sauvegardes, et ouverture de la box par UPnP
+- **Gérer le serveur sans y penser :** plugins avec Paper, règles du monde, redémarrage après un plantage, sauvegardes pendant le jeu, arrêt quand il est vide
+- **Trouver le mod qui fait planter :** Basalt désactive les mods par moitié jusqu'au coupable
 - **Inviter un ami :** un seul fichier `.basalt` avec l'instance, ses mods et le serveur à rejoindre
 - **Recherche rapide :** Cmd+K ou Ctrl+K pour les instances, les serveurs, les pages et les mods ; clic droit sur une instance dans toutes les interfaces
 - **Statistiques :** temps de jeu par semaine, records et instances les plus jouées

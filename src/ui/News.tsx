@@ -1,4 +1,4 @@
-import { Archive, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
+import { Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,12 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.20.0', items: [
+    { icon: <SearchCheck />, title: fr`Trouver le mod qui fait planter`, text: fr`Basalt désactive tes mods par moitié et relance le jeu jusqu'à trouver le coupable, puis remet tout en place. Le bouton est dans l'onglet Contenu, et sous chaque plantage.` },
+    { icon: <Plug />, title: fr`Des plugins sur ton serveur`, text: fr`Choisis Plugins en créant un serveur : protections, économie, commandes comme /home… Tes amis n'ont rien à installer.`, open: [{ page: 'servers' }, fr`Voir mes serveurs`] },
+    { icon: <ScrollText />, title: fr`Les règles du monde en un clic`, text: fr`Garder son inventaire en mourant, creepers sans dégâts, nuit passée par un seul dormeur : tout est dans l'onglet Règles.` },
+    { icon: <RotateCw />, title: fr`Un serveur qui se gère tout seul`, text: fr`Il se rouvre après un plantage, sauvegarde le monde pendant le jeu et peut se fermer quand il n'y a plus personne.` },
+  ] },
   { version: '0.19.0', items: [
     { icon: <Rack />, title: fr`Ton propre serveur`, text: fr`Crée un serveur Minecraft sur ton ordinateur en quelques clics, tout neuf ou à partir d'une instance, avec ses mods et son monde.`, open: [{ page: 'servers' }, fr`Créer mon serveur`] },
     { icon: <Terminal />, title: fr`Une vraie interface pour le gérer`, text: fr`Démarre, arrête, redémarre, suis la console, envoie des commandes, change l'heure ou la météo en un clic.` },

@@ -21,14 +21,24 @@ const STAMP = / \d{4}-\d\d-\d\d \d\d-\d\d-\d\d( auto)?\.zip$/
 /** Sauvegardes automatiques gardées par monde. Celles faites à la main ne sont jamais effacées. */
 const KEEP = 5
 
+/** Paper range le Nether et l'End à côté du monde, dans leurs propres dossiers. */
+const SIDES = ['_nether', '_the_end']
+
 /** Mondes, sauvegardes et captures d'écran d'une instance. */
 export class Saves {
   constructor(private instances: Instances) {}
   private backups = (id: string) => join(this.instances.path(id), 'backups')
 
+  /** Dossiers d'un monde : le sien, puis ceux de ses dimensions s'ils sont à part. */
+  async folders(id: string, folder: string): Promise<string[]> {
+    const sides = isHost(id) ? SIDES.map(s => folder + s) : []
+    return [folder, ...(await Promise.all(sides.map(async s => await exists(this.instances.child(id, 'saves', s)) ? s : null))).filter(s => s !== null)]
+  }
+
   async list(id: string): Promise<{ worlds: World[]; backups: Backup[] }> {
-    const dir = join(this.instances.gameDir(id), 'saves')
-    const worlds = await Promise.all((await readdir(dir).catch(() => [])).map(async (folder): Promise<World | null> => {
+    const dir = join(this.instances.gameDir(id), 'saves'), names = await readdir(dir).catch(() => [] as string[])
+    const own = isHost(id) ? names.filter(n => !SIDES.some(s => n.endsWith(s) && names.includes(n.slice(0, -s.length)))) : names
+    const worlds = await Promise.all(own.map(async (folder): Promise<World | null> => {
       const level = join(dir, folder, 'level.dat')
       const info = await exists(level)
       if (!info) return null
@@ -48,7 +58,7 @@ export class Saves {
     const source = this.instances.child(id, 'saves', folder)
     if (!(await exists(join(source, 'level.dat')))) throw new Error('Monde introuvable')
     const stamp = new Date().toISOString().slice(0, 19).replace('T', ' ').replaceAll(':', '-')
-    await writeZip(join(this.backups(id), `${folder} ${stamp}${auto ? ' auto' : ''}.zip`), [{ name: 'world', path: source }])
+    await writeZip(join(this.backups(id), `${folder} ${stamp}${auto ? ' auto' : ''}.zip`), (await this.folders(id, folder)).map(f => ({ name: `world${f.slice(folder.length)}`, path: this.instances.child(id, 'saves', f) })))
   }
 
   /** Sauvegarde les mondes joués depuis leur dernière sauvegarde automatique. */
@@ -94,8 +104,8 @@ export class Saves {
     for (let n = 2; await exists(this.instances.child(id, 'saves', folder)); n++) folder = `${base}${isHost(id) ? '-' : ' '}${n}`
     const target = this.instances.child(id, 'saves', folder)
     await mkdir(target, { recursive: true })
-    try { await readZip(zip, n => n.startsWith('world/') ? safeJoin(target, n.slice(6)) : null) }
-    catch (e) { await rm(target, { recursive: true, force: true }); throw e }
+    try { await readZip(zip, n => { const m = /^world(_nether|_the_end)?\/(.+)$/s.exec(n); return m ? safeJoin(target + (m[1] ?? ''), m[2]) : null }) }
+    catch (e) { for (const s of SIDES) if (isHost(id)) await rm(target + s, { recursive: true, force: true }); await rm(target, { recursive: true, force: true }); throw e }
     return folder
   }
 

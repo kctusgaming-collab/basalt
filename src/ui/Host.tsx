@@ -3,7 +3,8 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 import { fr, lang } from '../shared/i18n'
 import type { Backup, GameVersion, Host, HostPlayers, Instance, Loader, LoaderVersion, PlayerAction, World } from '../shared/types'
 import { Emblem } from './Columns'
-import { Dialog, loaderName, LOADERS, Tabs, type HostTab, type Shared } from './common'
+import { FindCulprit, SearchCard } from './Culprit'
+import { Dialog, loaderName, LOADERS, PAPER, Empty, Tabs, type HostTab, type Shared } from './common'
 import { Content, Logs, Memory } from './Instance'
 import { ago, api, fileSize, gigas } from './lib'
 import { duration } from './Stats'
@@ -15,7 +16,7 @@ export const HostStatus = ({ host }: { host: Host }) => <span className="status"
 /** Instance qui peut rejoindre ce serveur : celle choisie, sinon une avec la même version et le même loader. */
 export function partner(h: Host, instances: Instance[]): Instance | undefined {
   const same = instances.filter(i => i.mcVersion === h.mcVersion)
-  return same.find(i => i.id === h.host.instanceId) ?? same.find(i => i.loader === h.loader) ?? (h.loader === 'vanilla' ? same[0] : undefined)
+  return same.find(i => i.id === h.host.instanceId) ?? same.find(i => i.loader === h.loader) ?? (h.loader === 'vanilla' || h.loader === 'paper' ? same.find(i => i.loader === 'vanilla') ?? same[0] : undefined)
 }
 export const localAddress = (h: Host) => `127.0.0.1${h.host.port === 25565 ? '' : `:${h.host.port}`}`
 
@@ -38,23 +39,25 @@ export function HostList({ state, go, run, play }: Shared) {
 }
 
 export function HostPage({ host: h, view, ...p }: Shared & { host: Host; view: { tab?: HostTab; focus?: string } }) {
-  const { state, go, run, play } = p, { status } = h.live, on = status === 'running', live = status !== 'stopped', crash = state.crashes[h.id]
+  const { state, go, run, play } = p, { status } = h.live, on = status === 'running', live = status !== 'stopped', crash = state.crashes[h.id], search = state.searches[h.id], searching = !!search && search.status !== 'done'
   const [tab, setTab] = useState<HostTab>(view.tab ?? 'home')
   useEffect(() => { if (view.tab) setTab(view.tab) }, [view])
   const [moving, setMoving] = useState(false)
   const i = partner(h, state.instances), props = { ...p, host: h, live, on }
-  const items: [HostTab, string][] = [['home', fr`Aperçu`], ['console', fr`Console`], ['players', fr`Joueurs`], ...(h.loader !== 'vanilla' ? [['content', fr`Mods`] as [HostTab, string]] : []), ['worlds', fr`Mondes`], ['settings', fr`Réglages`]]
+  const items: [HostTab, string][] = [['home', fr`Aperçu`], ['console', fr`Console`], ['players', fr`Joueurs`], ...(h.loader !== 'vanilla' ? [['content', h.loader === 'paper' ? fr`Plugins` : fr`Mods`] as [HostTab, string]] : []), ['worlds', fr`Mondes`], ['rules', fr`Règles`], ['settings', fr`Réglages`]]
   return <>
     <button className="link back" onClick={() => go({ page: 'servers' })}><ArrowLeft />{fr`Tous les serveurs`}</button>
     <div className="host-head"><Emblem inst={h} size={72} /><div className="row-text"><h1 className="clip">{h.name}</h1>
       <p><button className="version" disabled={live} title={fr`Changer de version`} onClick={() => setMoving(true)}>{h.mcVersion} · {loaderName(h)}{h.loaderVersion && ` ${h.loaderVersion}`}<ChevronDown /></button><HostStatus host={h} /></p></div>
       <div className="actions">
         <button className="icon framed" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => run(() => api.openFolder(h.id))}><FolderOpen /></button>
-        {on && <button className="icon framed" title={fr`Redémarrer`} aria-label={fr`Redémarrer`} onClick={() => run(() => api.restartHost(h.id))}><RotateCw /></button>}
-        {on && <button className="primary" disabled={!i || state.running.includes(i.id)} title={i ? undefined : fr`Crée une instance en ${h.mcVersion} pour y jouer`} onClick={() => play(i!, undefined, localAddress(h))}><Play />{fr`Rejoindre`}</button>}
-        <HostPower host={h} run={run} /></div></div>
+        {on && !searching && <button className="icon framed" title={fr`Redémarrer`} aria-label={fr`Redémarrer`} onClick={() => run(() => api.restartHost(h.id))}><RotateCw /></button>}
+        {on && !searching && <button className="primary" disabled={!i || state.running.includes(i.id)} title={i ? undefined : fr`Crée une instance en ${h.mcVersion} pour y jouer`} onClick={() => play(i!, undefined, localAddress(h))}><Play />{fr`Rejoindre`}</button>}
+        {!searching && <HostPower host={h} run={run} />}</div></div>
+    <SearchCard {...p} inst={h} live={live} />
     {crash && <div className="crash" role="alert"><TriangleAlert /><div><strong>{crash.title}</strong>{crash.details.map(d => <p key={d}>{d}</p>)}
       {crash.mods?.map(m => h.content.some(c => c.file === m.file && c.enabled) && <button key={m.file} disabled={live} onClick={() => run(async () => { await api.toggleContent(h.id, 'mod', m.file, false); await api.startHost(h.id) })}><Play />{fr`Désactiver`}{' '}{m.title}{' '}{fr`et relancer`}</button>)}
+      {!crash.mods?.length && <FindCulprit inst={h} state={state} run={run} live={live} />}
       <div className="actions">{tab !== 'console' && <button className="link" onClick={() => setTab('console')}>{fr`Voir la console`}</button>}<button className="link" onClick={() => p.report(h.id)}>{fr`Signaler le problème`}</button></div></div><button className="icon" aria-label={fr`Fermer`} onClick={() => api.dismissCrash(h.id)}><X /></button></div>}
     <Tabs value={tab} onChange={setTab} items={items} />
     {tab === 'home' && <Overview {...props} partner={i} />}
@@ -62,6 +65,7 @@ export function HostPage({ host: h, view, ...p }: Shared & { host: Host; view: {
     {tab === 'players' && <Players {...props} />}
     {tab === 'content' && <Content {...p} inst={h} live={live} hosted focus={view.focus} />}
     {tab === 'worlds' && <HostWorlds {...props} />}
+    {tab === 'rules' && <Rules {...props} />}
     {tab === 'settings' && <HostSettings {...props} />}
     {moving && <MoveDialog inst={h} close={() => setMoving(false)} say={p.say} />}
   </>
@@ -81,11 +85,12 @@ function Overview({ host: h, on, live, run, say, state, invite, partner: i }: Pr
     ask(); const t = setInterval(ask, 5000)
     return () => { alive = false; clearInterval(t) }
   }, [h.id, live])
-  const { home, internet, problem, since, players } = h.live
+  const { home, internet, problem, since, players, restarted } = h.live
   const copy = (a: string) => run(async () => { await navigator.clipboard.writeText(a); say(fr`Adresse copiée`) })
   const tell = (command: string, done: string) => run(async () => { await api.hostCommand(h.id, command); say(done) })
   const address = (icon: ReactNode, name: string, a: string | undefined, note: string) => <li>{icon}<div><small>{name}</small>{a ? <strong>{a}</strong> : <span>{note}</span>}</div>{a && <button onClick={() => copy(a)}><Copy />{fr`Copier`}</button>}</li>
   return <>
+    {restarted && <p className="advice"><RotateCw /><span>{fr`Le serveur a planté à ${new Date(restarted.at).toLocaleTimeString(lang, { timeStyle: 'short' })}, Basalt l'a rouvert.`}{' '}{restarted.why}.</span></p>}
     <section className="figures"><div><small>{fr`Joueurs`}</small><strong>{on ? players.length : '–'}</strong><small>{max && fr`sur ${max} places`}</small></div>
       <div><small>{fr`Mémoire utilisée`}</small><strong>{memory ? gigas(memory) : '–'}</strong><small>{fr`sur ${gigas(h.memoryMb)} pour le jeu`}</small></div>
       <div><small>{fr`Ouvert depuis`}</small><strong>{live && since ? Date.now() - since < 60_000 ? fr`1 min` : duration((Date.now() - since) / 1000) : '–'}</strong><small>{!live && h.lastPlayed ? fr`dernière fois ${ago(h.lastPlayed)}` : ''}</small></div></section>
@@ -198,6 +203,26 @@ function HostWorlds({ host: h, live, on, run, say }: Props) {
   </>
 }
 
+type Rule = [rule: string, label: string, kind: 'bool' | [number, number], note?: string]
+const RULES: Rule[] = [
+  ['keepInventory', fr`Garder son inventaire en mourant`, 'bool'], ['doImmediateRespawn', fr`Revenir tout de suite après une mort`, 'bool'], ['fallDamage', fr`Dégâts de chute`, 'bool'], ['naturalRegeneration', fr`Retrouver sa vie en mangeant`, 'bool'], ['pvp', fr`Combats entre joueurs`, 'bool'],
+  ['mobGriefing', fr`Les créatures abîment les blocs`, 'bool', fr`Coupé, les creepers explosent sans rien casser, mais les villageois ne cultivent plus.`], ['doMobSpawning', fr`Apparition des créatures`, 'bool'], ['doInsomnia', fr`Phantoms quand on ne dort pas`, 'bool'],
+  ['doDaylightCycle', fr`Le jour et la nuit défilent`, 'bool'], ['doWeatherCycle', fr`La météo change`, 'bool'], ['playersSleepingPercentage', fr`Joueurs endormis pour passer la nuit`, [0, 100], fr`En pour cent. Avec 0, un seul joueur suffit.`], ['randomTickSpeed', fr`Vitesse de pousse des plantes`, [0, 100], fr`3 dans le jeu normal. Une grande valeur ralentit le serveur.`],
+  ['showDeathMessages', fr`Annoncer les morts`, 'bool'], ['announceAdvancements', fr`Annoncer les progrès`, 'bool'],
+]
+/** Règles du monde : elles s'appliquent tout de suite, ou à la prochaine ouverture. */
+function Rules({ host: h, on, live, run }: Props) {
+  const [rules, setRules] = useState<Record<string, string> | null>()
+  useEffect(() => { let alive = true; api.hostRules(h.id).then(r => { if (alive) setRules(r) }, () => { if (alive) setRules(null) }); return () => { alive = false } }, [h.id, h.host.world, on])
+  if (rules === undefined) return <p className="note">{fr`Lecture des règles…`}</p>
+  if (!rules || !Object.keys(rules).length) return <Empty title={fr`Règles du monde`}><p>{live ? fr`Elles s'afficheront quand le serveur sera ouvert.` : fr`Démarre le serveur une première fois : Basalt lira les règles que ta version propose.`}</p></Empty>
+  const set = (k: string, v: string) => { const before = rules[k]; setRules(r => ({ ...r, [k]: v })); void run(() => api.setHostRule(h.id, k, v)).then(ok => { if (!ok) setRules(r => ({ ...r, [k]: before })) }) }
+  return <><p className="note">{on ? fr`Un changement s'applique tout de suite, pour tout le monde.` : fr`Les changements s'appliqueront à la prochaine ouverture.`}</p>
+    <div className="settings rules">{RULES.filter(([k]) => k in rules).map(([k, label, kind, note]) => kind === 'bool'
+      ? <label key={k} className="line"><span>{label}{note && <small>{note}</small>}</span><input type="checkbox" className="switch" checked={rules[k] === 'true'} onChange={e => set(k, String(e.target.checked))} /></label>
+      : <label key={k} className="line"><span>{label}{note && <small>{note}</small>}</span><input key={rules[k]} type="number" min={kind[0]} max={kind[1]} defaultValue={rules[k]} onBlur={e => { const v = e.target; if (v.value !== rules[k]) { if (v.value && v.validity.valid) set(k, v.value); else v.value = rules[k] } }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>)}</div></>
+}
+
 const MODES: [string, string][] = [['survival', fr`Survie`], ['creative', fr`Créatif`], ['adventure', fr`Aventure`], ['spectator', fr`Spectateur`]]
 const LEVELS: [string, string][] = [['peaceful', fr`Paisible`], ['easy', fr`Facile`], ['normal', fr`Normal`], ['hard', fr`Difficile`]]
 type Field = [key: string, label: string, kind: 'text' | 'bool' | [number, number] | [string, string][], note?: string]
@@ -219,7 +244,7 @@ function PropField({ field: [k, label, kind, note], value, set }: { field: Field
 }
 
 function HostSettings({ host: h, live, on, state, run, say, go }: Props) {
-  const mine = () => ({ name: h.name, memoryMb: h.memoryMb, jvmArgs: h.jvmArgs, autoBackup: !!h.autoBackup, port: String(h.host.port), instanceId: h.host.instanceId ?? '' })
+  const mine = () => ({ name: h.name, memoryMb: h.memoryMb, jvmArgs: h.jvmArgs, autoBackup: !!h.autoBackup, port: String(h.host.port), instanceId: h.host.instanceId ?? '', restart: !!h.host.restart, backupEvery: h.host.backupEvery ?? 0, stopEmpty: h.host.stopEmpty ?? 0 })
   const [d, setD] = useState(mine)
   const [saved, setSaved] = useState<Record<string, string> | null>(null)
   const [props, setProps] = useState<Record<string, string>>({})
@@ -235,10 +260,12 @@ function HostSettings({ host: h, live, on, state, run, say, go }: Props) {
     e.preventDefault()
     void run(async () => {
       if (Number(d.port) !== h.host.port) await api.updateHost(h.id, { port: Number(d.port) })
-      if (d.instanceId !== (h.host.instanceId ?? '')) await api.updateHost(h.id, { instanceId: d.instanceId })
+      const { instanceId, restart, backupEvery, stopEmpty } = d
+      await api.updateHost(h.id, { instanceId, restart, backupEvery, stopEmpty })
       await api.updateInstance(h.id, { name: d.name, memoryMb: d.memoryMb, jvmArgs: d.jvmArgs, autoBackup: d.autoBackup })
       if (Object.keys(patch).length) { await api.saveHostProps(h.id, patch); setSaved(props) }
-      if (live) setStale(true)
+      const { restart: _, backupEvery: __, stopEmpty: ___, instanceId: ____, ...slow } = d, old = mine()
+      if (live && (Object.keys(patch).length || Object.entries(slow).some(([k, v]) => old[k as keyof typeof old] !== v))) setStale(true)
       say(fr`Réglages enregistrés`)
     })
   }
@@ -249,6 +276,10 @@ function HostSettings({ host: h, live, on, state, run, say, go }: Props) {
       <Memory value={d.memoryMb} max={state.totalMemoryMb} onChange={memoryMb => setD({ ...d, memoryMb })} />
       <label>{fr`Port`}<input type="number" min={1024} max={65535} required disabled={live} value={d.port} onChange={e => setD({ ...d, port: e.target.value })} /><small>{fr`25565 est celui de Minecraft : les joueurs n'ont pas à l'écrire dans l'adresse.`}</small></label>
       {same.length > 0 && <label>{fr`Instance pour y jouer`}<select value={d.instanceId} onChange={e => setD({ ...d, instanceId: e.target.value })}><option value="">{fr`Choisie par Basalt`}</option>{same.map(i => <option key={i.id} value={i.id}>{i.name} ({loaderName(i)})</option>)}</select></label>}
+      <h2>{fr`Tout seul`}</h2>
+      <label className="line"><span>{fr`Rouvrir le serveur s'il plante`}<small>{fr`Basalt abandonne après trois plantages en un quart d'heure.`}</small></span><input type="checkbox" className="switch" checked={d.restart} onChange={e => setD({ ...d, restart: e.target.checked })} /></label>
+      <label>{fr`Sauvegarder pendant le jeu`}<select value={d.backupEvery} onChange={e => setD({ ...d, backupEvery: +e.target.value })}><option value={0}>{fr`Jamais`}</option><option value={15}>{fr`Tous les quarts d'heure`}</option><option value={30}>{fr`Toutes les demi-heures`}</option><option value={60}>{fr`Toutes les heures`}</option><option value={180}>{fr`Toutes les 3 heures`}</option></select><small>{fr`Seulement si quelqu'un a joué. Les joueurs ne sont pas coupés.`}</small></label>
+      <label>{fr`Fermer le serveur quand il n'y a plus personne`}<select value={d.stopEmpty} onChange={e => setD({ ...d, stopEmpty: +e.target.value })}><option value={0}>{fr`Jamais`}</option><option value={5}>{fr`Après 5 minutes`}</option><option value={15}>{fr`Après un quart d'heure`}</option><option value={30}>{fr`Après une demi-heure`}</option><option value={60}>{fr`Après une heure`}</option></select></label>
       <label className="line"><span>{fr`Sauvegarder le monde avant chaque ouverture`}<small>{fr`Garde les 5 dernières sauvegardes automatiques de chaque monde.`}</small></span><input type="checkbox" className="switch" checked={d.autoBackup} onChange={e => setD({ ...d, autoBackup: e.target.checked })} /></label>
       <details><summary>{fr`Réglages avancés`}</summary><div className="settings">
         <label>{fr`Arguments Java`}<input value={d.jvmArgs} spellCheck={false} placeholder="-XX:+UseZGC" onChange={e => setD({ ...d, jvmArgs: e.target.value })} /><small>{fr`Pour les utilisateurs avancés. Laisse vide en cas de doute.`}</small></label>
@@ -267,6 +298,7 @@ export function CreateHost({ state, run, go, close, from: first = '' }: Shared &
   const [versions, setVersions] = useState<GameVersion[]>([])
   const [mc, setMc] = useState('')
   const [loader, setLoader] = useState<Loader>('vanilla')
+  const [plugins, setPlugins] = useState(false)
   const [builds, setBuilds] = useState<LoaderVersion[] | null>(null)
   const [worlds, setWorlds] = useState<World[]>([])
   const [world, setWorld] = useState('')
@@ -276,16 +308,16 @@ export function CreateHost({ state, run, go, close, from: first = '' }: Shared &
   const [eula, setEula] = useState(false)
   const [busy, setBusy] = useState(false)
   useEffect(() => { void run(async () => { const v = (await api.gameVersions()).filter(v => v.type === 'release'); setVersions(v.slice(0, v.findIndex(x => x.id === '1.7.10') + 1 || undefined)); setMc(v[0].id) }) }, [run])
-  const src = state.instances.find(i => i.id === from), version = src?.mcVersion ?? mc, kind = src?.loader ?? loader
+  const src = state.instances.find(i => i.id === from), version = src?.mcVersion ?? mc, kind: Loader = src ? src.loader === 'vanilla' && plugins ? 'paper' : src.loader : loader, picked = !src || kind === 'paper'
   useEffect(() => { setWorlds([]); setWorld(''); if (from) api.worlds(from).then(w => setWorlds(w.worlds), () => {}) }, [from])
   useEffect(() => {
     setBuilds(null)
-    if (src || kind === 'vanilla' || !version) return
+    if (!picked || kind === 'vanilla' || !version) return
     let alive = true
     api.loaderVersions(kind, version).then(b => { if (alive) setBuilds(b) }, () => { if (alive) setBuilds([]) })
     return () => { alive = false }
-  }, [kind, version, !!src])
-  const missing = !src && kind !== 'vanilla' && builds?.length === 0
+  }, [kind, version, picked])
+  const missing = picked && kind !== 'vanilla' && builds?.length === 0
   const field = (k: string) => { const f = FIELDS.find(f => f[0] === k)!; return <PropField field={f} value={props[k]} set={v => setProps(o => ({ ...o, [k]: v }))} /> }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -304,8 +336,11 @@ export function CreateHost({ state, run, go, close, from: first = '' }: Shared &
       {src && <small>{src.loader === 'vanilla' ? fr`Même version que ton instance.` : fr`Même version, avec les mods de ton instance. Ceux qui ne servent qu'à l'affichage sont laissés de côté.`}</small>}</label>
     {src ? <label>{fr`Monde`}<select value={world} onChange={e => setWorld(e.target.value)}><option value="">{fr`Nouveau monde`}</option>{worlds.map(w => <option key={w.folder} value={w.folder}>{w.name}</option>)}</select>{world && <small>{fr`Il est copié : ton monde solo ne change pas.`}</small>}</label>
       : <><label>{fr`Version de Minecraft`}<select value={mc} onChange={e => setMc(e.target.value)}>{versions.map(v => <option key={v.id}>{v.id}</option>)}</select></label>
-        <fieldset><legend>{fr`Mods`}</legend><div className="segments">{[...LOADERS].reverse().map(([l, label]) => <label key={l}><input type="radio" name="hostloader" checked={loader === l} onChange={() => setLoader(l)} />{label}</label>)}</div></fieldset>
-        {missing && <p className="error" role="alert">{loaderName({ loader })}{' '}{fr`n'est pas disponible pour Minecraft`}{' '}{mc}.</p>}</>}
+        <fieldset><legend>{fr`Mods`}</legend><div className="segments">{[...LOADERS.slice().reverse(), PAPER].map(([l, label]): [Loader, string] => [l, l === 'paper' ? fr`Plugins` : label]).map(([l, label]) => <label key={l}><input type="radio" name="hostloader" checked={loader === l} onChange={() => setLoader(l)} />{label}</label>)}</div></fieldset>
+      </>}
+    {src?.loader === 'vanilla' && <label className="line"><span>{fr`Pouvoir ajouter des plugins`}</span><input type="checkbox" className="switch" checked={plugins} onChange={e => setPlugins(e.target.checked)} /></label>}
+    {kind === 'paper' && !missing && <p className="note">{fr`Le serveur utilise Paper : protections, économie, commandes comme /home… Tes joueurs n'ont rien à installer.`}</p>}
+    {missing && <p className="error" role="alert">{loaderName({ loader: kind })}{' '}{fr`n'est pas disponible pour Minecraft`}{' '}{version}.</p>}
     <div className="trio">{field('gamemode')}{field('difficulty')}{field('max-players')}</div>
     <details><summary>{fr`Plus d'options`}</summary><div className="settings">{!world && <label>{fr`Graine du monde`}<input value={seed} maxLength={100} placeholder={fr`Au hasard`} onChange={e => setSeed(e.target.value)} /></label>}<Memory value={memoryMb} max={state.totalMemoryMb} onChange={setMemory} /></div></details>
     <label className="check"><input type="checkbox" required checked={eula} onChange={e => setEula(e.target.checked)} /><span>{fr`J'accepte le contrat d'utilisation de Minecraft.`}{' '}<button type="button" className="link" onClick={() => run(() => api.openExternal(EULA))}>{fr`Le lire`}</button></span></label>

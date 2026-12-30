@@ -29,7 +29,7 @@ export async function readMod(path: string): Promise<{ ids: string[]; classes: S
 export async function diagnose(instances: Instances, inst: Instance, lines: string[]): Promise<Diagnosis> {
   const base = explain(lines), { ids, classes } = suspects(lines)
   if (!ids.length && !classes.length) return base
-  const dir = join(instances.gameDir(inst.id), 'mods'), on = inst.content.filter(c => c.kind === 'mod' && c.enabled), here = new Set(await readdir(dir).catch(() => []))
+  const dir = join(instances.gameDir(inst.id), instances.folder(inst.id, 'mod')), on = inst.content.filter(c => c.kind === 'mod' && c.enabled), here = new Set(await readdir(dir).catch(() => []))
   const mods = (await Promise.all(on.filter(c => here.has(c.file)).map(async c => ({ c, ...await readMod(join(dir, c.file)).catch(() => ({ ids: [] as string[], classes: new Set<string>() })) }))))
   const same = (a: string, b: string) => a.toLowerCase().replaceAll('-', '_') === b.toLowerCase().replaceAll('-', '_')
   const found = ids.flatMap(id => mods.filter(m => m.ids.some(x => same(x, id))))

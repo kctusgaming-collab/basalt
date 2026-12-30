@@ -12,7 +12,7 @@ export type View =
   /** focus : projet à retrouver dans la liste du contenu. */
   | { page: 'instance'; id: string; tab?: Tab; focus?: string }
 export type Tab = 'content' | 'worlds' | 'shots' | 'logs' | 'settings'
-export type HostTab = 'home' | 'console' | 'players' | 'content' | 'worlds' | 'settings'
+export type HostTab = 'home' | 'console' | 'players' | 'content' | 'worlds' | 'rules' | 'settings'
 /** Page où gérer ce contenu : une instance, ou un serveur du joueur. */
 export const contentOf = (i: Instance, focus?: string): View => i.host ? { page: 'host', id: i.id, tab: 'content', focus } : { page: 'instance', id: i.id, tab: 'content', focus }
 export type Run = (fn: () => Promise<unknown>) => Promise<boolean>
@@ -20,7 +20,8 @@ export interface Shared { state: AppState; go: (v: View) => void; run: Run; play
 
 export const KIND_ONE: Record<ContentKind, string> = { mod: fr`Mod`, resourcepack: fr`Pack de textures`, shader: fr`Shader` }
 export const LOADERS: [Loader, string][] = [['fabric', 'Fabric'], ['neoforge', 'NeoForge'], ['forge', 'Forge'], ['quilt', 'Quilt'], ['vanilla', fr`Sans mods`]]
-export const loaderName = (i: { loader: string }) => LOADERS.find(([l]) => l === i.loader)?.[1] ?? i.loader
+export const PAPER: [Loader, string] = ['paper', 'Paper']
+export const loaderName = (i: { loader: string }) => [...LOADERS, PAPER].find(([l]) => l === i.loader)?.[1] ?? i.loader
 
 /** `steady` : centrée à l'ouverture, puis seul le bas bouge quand le contenu change de taille. */
 export function Dialog({ title, close, children, steady }: { title: string; close: () => void; children: ReactNode; steady?: boolean }) {

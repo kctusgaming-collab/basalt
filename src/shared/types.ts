@@ -1,4 +1,5 @@
-export type Loader = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'quilt'
+/** « paper » n'existe que pour les serveurs : il ajoute des plugins au jeu normal. */
+export type Loader = 'vanilla' | 'fabric' | 'forge' | 'neoforge' | 'quilt' | 'paper'
 export interface LoaderVersion { version: string; recommended: boolean }
 export type ContentKind = 'mod' | 'resourcepack' | 'shader'
 export type ProjectKind = ContentKind | 'modpack'
@@ -76,7 +77,21 @@ export interface Instance {
 }
 
 /** `world` : dossier du monde ouvert. `internet` : ouvrir la box aux joueurs. `instanceId` : instance pour y jouer soi-même. */
-export interface HostInfo { port: number; world: string; internet: boolean; instanceId?: string; /** Adresse saisie par le joueur pour ses amis. */ address?: string }
+export interface HostInfo { port: number; world: string; internet: boolean; instanceId?: string; /** Adresse saisie par le joueur pour ses amis. */ address?: string
+  /** Relance le serveur après un plantage. */
+  restart?: boolean
+  /** Minutes entre deux sauvegardes pendant le jeu, et avant l'arrêt quand il n'y a personne. 0 : jamais. */
+  backupEvery?: number
+  stopEmpty?: number
+  /** Dernières règles connues du monde, et celles à appliquer à la prochaine ouverture. */
+  rules?: Record<string, string>
+  pending?: Record<string, string>
+}
+/** Recherche du mod qui cause un problème. `on` : mods activés pour cet essai. `left` : essais restants, environ. */
+export interface ModSearch {
+  auto: boolean; status: 'running' | 'asking' | 'done'; tries: number; left: number; suspects: number; total: number; on: number
+  result?: { kind: 'mods' | 'fine' | 'without' | 'needs'; mods: { file: string; title: string }[] }
+}
 export interface HostLive {
   status: 'stopped' | 'preparing' | 'starting' | 'running' | 'stopping'
   since?: number
@@ -86,6 +101,8 @@ export interface HostLive {
   internet?: string
   /** Pourquoi la box ne s'est pas ouverte. */
   problem?: string
+  /** Dernier redémarrage automatique, et le plantage qui l'a causé. */
+  restarted?: { at: number; why: string }
 }
 export interface Host extends Instance { host: HostInfo; live: HostLive }
 export interface HostPlayers { ops: string[]; whitelist: string[]; banned: { name: string; reason?: string }[]; known: string[]; /** Seuls les invités entrent. */ closed: boolean }
@@ -217,6 +234,7 @@ export interface AppState {
   update: { version: string; page: string } | null
   /** Dernier plantage de chaque instance, avec son explication. */
   crashes: Record<string, Diagnosis>
+  searches: Record<string, ModSearch>
   totalMemoryMb: number
   dataDir: string
   version: string
@@ -279,6 +297,13 @@ export interface Api {
   hostProps(id: string): Promise<Record<string, string>>
   saveHostProps(id: string, patch: Record<string, string>): Promise<void>
   updateHost(id: string, p: Partial<HostInfo>): Promise<void>
+  /** Règles du monde, ou null si on ne les connaît pas encore. */
+  hostRules(id: string): Promise<Record<string, string> | null>
+  setHostRule(id: string, rule: string, value: string): Promise<void>
+  /** Cherche le mod qui fait planter. `auto` : Basalt lance le jeu lui-même ; sinon le joueur essaie et répond. */
+  startSearch(id: string, auto: boolean): Promise<void>
+  answerSearch(id: string, bad: boolean): Promise<void>
+  stopSearch(id: string): Promise<void>
   hostPlayers(id: string): Promise<HostPlayers>
   hostPlayer(id: string, action: PlayerAction, name: string, reason?: string): Promise<void>
   /** Mémoire utilisée par le serveur, en Mo. */

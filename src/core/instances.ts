@@ -19,6 +19,8 @@ export const isHost = (id: string) => id.startsWith(HOST)
 const HISTORY = 5
 
 export class Instances {
+  /** Serveurs Paper : leurs « mods » sont des plugins, rangés dans le dossier qu'ils attendent. */
+  private plugins = new Set<string>()
   private dir: string
   private hosted: string
   constructor(root: string) { this.dir = join(root, 'instances'); this.hosted = join(root, 'hosted') }
@@ -34,6 +36,7 @@ export class Instances {
     if (!/^[a-z0-9-]{1,60}$/.test(id)) throw new Error('Instance inconnue')
     return join(isHost(id) ? this.hosted : this.dir, id)
   }
+  folder = (id: string, kind: ContentKind) => kind === 'mod' && this.plugins.has(id) ? 'plugins' : FOLDERS[kind]
   gameDir = (id: string) => join(this.path(id), 'minecraft')
   private file = (id: string) => join(this.path(id), 'instance.json')
 
@@ -49,9 +52,10 @@ export class Instances {
   /** Lit l'instance et accorde sa liste de contenu avec les fichiers réellement présents. */
   async get(id: string): Promise<Instance> {
     const inst = JSON.parse(await readFile(this.file(id), 'utf8')) as Instance
+    if (inst.loader === 'paper') this.plugins.add(id); else this.plugins.delete(id)
     const content: ContentItem[] = []
     for (const kind of Object.keys(FOLDERS) as ContentKind[]) {
-      const files = await readdir(join(this.gameDir(id), FOLDERS[kind])).catch(() => [] as string[])
+      const files = await readdir(join(this.gameDir(id), this.folder(id, kind))).catch(() => [] as string[])
       for (const f of files) {
         const file = f.replace(/\.disabled$/, '')
         if (!EXT[kind].test(file)) continue
@@ -116,7 +120,7 @@ export class Instances {
 
   contentPath = (id: string, kind: ContentKind, file: string) => {
     if (!FOLDERS[kind] || /[\\/]/.test(file)) throw new Error('Fichier inconnu')
-    return safeJoin(join(this.gameDir(id), FOLDERS[kind]), file)
+    return safeJoin(join(this.gameDir(id), this.folder(id, kind)), file)
   }
 
   /** Remplace des fichiers déjà téléchargés dans `staging` (nommés 0, 1, 2…), en gardant les anciens pour pouvoir annuler. */
@@ -173,6 +177,16 @@ export class Instances {
     if (!enabled && await exists(path)) await rename(path, path + '.disabled')
     const item = inst.content.find(c => c.kind === kind && c.file === file)
     if (item) item.enabled = enabled
+  })
+
+  /** Parmi ces mods, active ceux de `on` et désactive les autres. */
+  setMods = (id: string, files: string[], on: Set<string>) => this.update(id, async inst => {
+    for (const c of inst.content) {
+      if (c.kind !== 'mod' || !files.includes(c.file) || c.enabled === on.has(c.file)) continue
+      const path = this.contentPath(id, 'mod', c.file)
+      await rename(c.enabled ? path : path + '.disabled', c.enabled ? path + '.disabled' : path)
+      c.enabled = !c.enabled
+    }
   })
 
   async deleteFile(id: string, kind: ContentKind, file: string) {
