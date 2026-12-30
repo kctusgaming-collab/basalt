@@ -22,7 +22,7 @@ Minecraft itself, mods and plugins have their own rules and may send other data.
 
 Your sign-in and your CurseForge key are encrypted on your computer. Problem reports are shown to you and copied, never sent by Basalt.
 
-Privacy policies: [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Microsoft and Minecraft](https://privacy.microsoft.com/privacystatement), [Modrinth](https://modrinth.com/legal/privacy), [CurseForge](https://www.curseforge.com/privacy-policy), [MineSkin](https://mineskin.org).
+Privacy policies: [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Microsoft and Minecraft](https://privacy.microsoft.com/privacystatement), [Modrinth](https://modrinth.com/legal/privacy), [CurseForge](https://www.overwolf.com/legal/privacy/). For MineSkin, see [mineskin.org](https://mineskin.org).
 
 ## En français
 
