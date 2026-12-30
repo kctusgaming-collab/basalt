@@ -1,4 +1,4 @@
-import { CircleHelp, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
+import { CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.21.1', items: [
+    { icon: <FolderInput />, title: fr`Importe en créant une instance`, text: fr`La fenêtre Nouvelle instance a un onglet pour reprendre tes instances d'un autre launcher, avec leurs mods et leurs mondes.` },
+  ] },
   { version: '0.21.0', items: [
     { icon: <Sparkles />, title: fr`Un départ guidé`, text: fr`Dis comment tu veux jouer : avec des mods, sans mods, avec un modpack ou depuis un autre launcher. Basalt choisit la version et prépare tout.` },
     { icon: <CircleHelp />, title: fr`Les mots difficiles expliqués`, text: fr`Un « ? » à côté de loader, shader, mémoire ou modpack dit en une phrase à quoi ça sert.` },

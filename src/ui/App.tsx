@@ -9,7 +9,7 @@ import { Discover } from './Discover'
 import { Home, Library } from './Home'
 import { HexEditor } from './HexEditor'
 import { HostPage } from './Host'
-import { ImportDialog } from './Import'
+import { ImportDialog, ImportForm } from './Import'
 import { InstancePage, Memory } from './Instance'
 import { InviteDialog } from './Invite'
 import { ago, api, on, translated } from './lib'
@@ -200,7 +200,7 @@ export function App() {
       {reporting && <ReportDialog {...shared} id={reporting.id} close={() => setReporting(null)} />}
       {importing && <ImportDialog {...shared} close={() => setImporting(false)} />}
       {guiding && <Guide {...shared} close={() => setGuiding(false)} onImport={() => setImporting(true)} onCreate={onCreate} />}
-      {creating && <CreateDialog run={run} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
+      {creating && <CreateDialog {...shared} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
       {signIn && <SignIn state={state} close={() => setSignIn(false)} />}
       {demoFor && <Dialog title={fr`Aucun compte connecté`} close={() => setDemoFor(null)}>
         <p>{fr`Joue avec ton compte grâce au launcher officiel de Minecraft : Basalt y ajoute cette instance avec ses mods, et tu cliques sur Jouer là-bas.`}</p>
@@ -253,7 +253,9 @@ function Tasks({ tasks }: { tasks: Task[] }) {
     </div>)}</div>
 }
 
-function CreateDialog({ run, close, done }: { run: Run; close: () => void; done: (i: Instance) => void }) {
+function CreateDialog({ close, done, ...p }: Shared & { close: () => void; done: (i: Instance) => void }) {
+  const { run } = p
+  const [from, setFrom] = useState<'new' | 'other'>('new')
   const [versions, setVersions] = useState<GameVersion[]>([])
   const [snapshots, setSnapshots] = useState(false)
   const [name, setName] = useState('')
@@ -274,7 +276,10 @@ function CreateDialog({ run, close, done }: { run: Run; close: () => void; done:
   useEffect(() => { void run(async () => { const v = await api.gameVersions(); setVersions(v); setMc(v.find(x => x.type === 'release')!.id) }) }, [run])
   const shown = versions.filter(v => snapshots ? v.type === 'release' || v.type === 'snapshot' : v.type === 'release')
   const submit = (e: FormEvent) => { e.preventDefault(); void run(async () => done(await api.createInstance({ name, mcVersion: mc, loader, loaderVersion: build || best?.version }))) }
-  return <Dialog title={fr`Nouvelle instance`} close={close} steady><form onSubmit={submit}>
+  return <Dialog title={fr`Nouvelle instance`} close={close} steady>
+    <Tabs items={[['new', fr`Partir de zéro`], ['other', fr`Depuis un autre launcher`]]} value={from} onChange={setFrom} />
+    {from === 'other' && <ImportForm {...p} close={close} />}
+    <form hidden={from === 'other'} onSubmit={submit}>
     <label>{fr`Nom`}<input autoFocus value={name} maxLength={60} placeholder={mc && fr`Minecraft ${mc}`} onChange={e => setName(e.target.value)} /></label>
     <label>{fr`Version de Minecraft`}<select value={mc} onChange={e => setMc(e.target.value)}>{shown.map(v => <option key={v.id}>{v.id}</option>)}</select></label>
     <label className="check"><input type="checkbox" checked={snapshots} onChange={e => setSnapshots(e.target.checked)} /><span className="helped">{fr`Afficher les snapshots`}<Help word="snapshot" /></span></label>

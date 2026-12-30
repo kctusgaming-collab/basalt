@@ -5,8 +5,10 @@ import type { ForeignInstance } from '../shared/types'
 import { Dialog, loaderName, type Shared } from './common'
 import { ago, api } from './lib'
 
+export const ImportDialog = (p: Shared & { close: () => void }) => <Dialog title={fr`Importer depuis un autre launcher`} close={p.close}><ImportForm {...p} /></Dialog>
+
 /** Choix des instances à copier depuis les autres launchers. */
-export function ImportDialog({ go, run, say, close }: Shared & { close: () => void }) {
+export function ImportForm({ go, run, say, close }: Shared & { close: () => void }) {
   const [list, setList] = useState<ForeignInstance[] | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [error, setError] = useState('')
@@ -34,8 +36,8 @@ export function ImportDialog({ go, run, say, close }: Shared & { close: () => vo
     })
   }
   const launchers = [...new Set(list?.map(i => i.launcher))]
-  return <Dialog title={fr`Importer depuis un autre launcher`} close={close}>
-    <p>{fr`Basalt copie les mods, les mondes et les réglages. Tes instances d'origine ne changent pas.`}</p>
+  return <>
+    <p className="note">{fr`Basalt copie les mods, les mondes et les réglages. Tes instances d'origine ne changent pas.`}</p>
     {list === null ? <div className="looking"><LoaderCircle className="spin" />{fr`Recherche des launchers…`}</div>
       : list.length ? <div className="foreign">{launchers.map(l => <fieldset key={l}><legend>{tr(l)}</legend>
         {list.filter(i => i.launcher === l).map(i => <label key={i.key} className={i.problem ? 'check off' : 'check'}>
@@ -46,5 +48,5 @@ export function ImportDialog({ go, run, say, close }: Shared & { close: () => vo
     {error && <p className="error" role="alert">{error}</p>}
     <div className="actions end"><button onClick={browse}><FolderOpen />{fr`Choisir un dossier`}</button>
       <button className="primary" disabled={!picked.size} onClick={start}>{picked.size > 1 ? fr`Importer ${picked.size} instances` : fr`Importer`}</button></div>
-  </Dialog>
+  </>
 }
