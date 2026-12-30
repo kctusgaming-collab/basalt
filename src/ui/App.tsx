@@ -114,9 +114,9 @@ export function App() {
   const version = state?.version
   useEffect(() => { const seen = state?.settings.seen; if (version && unread(version, seen)) setNews({ seen }) }, [version])
 
-  // Une seule fois, pour un joueur qui n'a encore rien.
+  // Pour un joueur qui n'a encore rien. Noté comme vu à la fermeture : quitter trop vite ne le fait pas perdre.
   const lost = !!state && !state.settings.guided && !state.instances.length && !state.hosts.length && !state.former
-  useEffect(() => { if (lost && !news) { setGuiding(true); void api.saveSettings({ guided: true }) } }, [lost, news])
+  useEffect(() => { if (lost && !news) setGuiding(true) }, [lost, news])
 
   if (!state) return null
   const start = (i: Instance, demo: boolean, world?: string, server?: string) => {
@@ -198,7 +198,7 @@ export function App() {
       {searching && <Palette {...shared} target={current?.id ?? picked?.id} onCreate={onCreate} onImport={() => setImporting(true)} close={() => setSearching(false)} />}
       {reporting && <ReportDialog {...shared} id={reporting.id} close={() => setReporting(null)} />}
       {importing && <ImportDialog {...shared} close={() => setImporting(false)} />}
-      {guiding && <Guide {...shared} close={() => setGuiding(false)} onImport={() => setImporting(true)} onCreate={onCreate} />}
+      {guiding && <Guide {...shared} close={() => { setGuiding(false); if (!state.settings.guided) void api.saveSettings({ guided: true }) }} onImport={() => setImporting(true)} onCreate={onCreate} />}
       {creating && <CreateDialog {...shared} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
       {signIn && <SignIn state={state} close={() => setSignIn(false)} />}
       {demoFor && <Dialog title={fr`Aucun compte connecté`} close={() => setDemoFor(null)}>
