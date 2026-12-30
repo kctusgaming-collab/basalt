@@ -1086,6 +1086,8 @@ export const en: Record<string, string> = {
   "Le dossier {} est introuvable": "The folder {} can't be found",
   "Ce fichier n'est pas celui de cette instance": "This file doesn't belong to this instance",
   "Il n'y a rien de nouveau pour cette instance": "There is nothing new for this instance",
+  "La 0.23 arrive aussi sur Windows": "0.23 comes to Windows too",
+  "Elle n'était sortie que sur Mac. Les deux ont maintenant les mêmes nouveautés.": "It had only come out on Mac. Both now have the same new features.",
   "Aucune capture": "No screenshots",
   "Appuie sur F2 en jeu (Fn + F2 sur certains Mac). Tes images arriveront ici.": "Press F2 in game (Fn + F2 on some Macs). Your pictures will show up here.",
   "Copier l'image": "Copy image",

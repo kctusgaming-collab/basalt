@@ -1036,15 +1036,16 @@ test('réglages communs : les touches suivent, le reste non', async () => {
 })
 
 test('Discord : le statut suit la partie, et rien sans Discord', async () => {
-  const { createServer } = await import('node:net'), path = join(await temp(), 'discord-ipc-0'), got = []
+  const { createServer } = await import('node:net'), // Windows n'a pas de socket dans un dossier, mais des canaux nommés.
+    path = process.platform === 'win32' ? `\\\\.\\pipe\\basalt-essai-${process.pid}` : join(await temp(), 'discord-ipc-0'), got = []
   const until = async f => { for (let n = 0; n < 200 && !f(); n++) await new Promise(r => setTimeout(r, 10)); assert.ok(f()) }
   const none = new core.Discord('', [path]); none.set({ details: 'x', state: 'y', start: 1 })
   const d = new core.Discord('42', [path + '-absent', path], 30); d.set({ details: 'A', state: 'Minecraft 1.21.11', start: 5 })
   await new Promise(r => setTimeout(r, 50))
   let sock
   const server = createServer(s => { sock = s; s.on('error', () => {}); s.on('data', b => { while (b.length) { const n = b.readInt32LE(4), op = b.readInt32LE(0), v = JSON.parse(b.subarray(8, 8 + n)); got.push([op, v]); if (op === 0) { const f = core.discordFrame(1, { evt: 'READY' }); s.write(f.subarray(0, 5)); setTimeout(() => s.write(f.subarray(5)), 5) } b = b.subarray(8 + n) } }) })
-  await new Promise(r => server.listen(path, r))
   try {
+    await new Promise((ok, no) => { server.once('error', no); server.listen(path, ok) })
     await until(() => got.length === 2)
     assert.deepEqual(got[0], [0, { v: 1, client_id: '42' }])
     assert.deepEqual([got[1][1].cmd, got[1][1].args.activity], ['SET_ACTIVITY', { details: 'A ', state: 'Minecraft 1.21.11', timestamps: { start: 5 } }])

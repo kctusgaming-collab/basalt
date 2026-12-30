@@ -23,6 +23,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
+        timeout-minutes: 6
       - run: npm run dist:win
         env: { BASALT_CURSEFORGE_KEY: '${{ secrets.CURSEFORGE_KEY }}' }
       - name: Démarrer Minecraft avec l'application construite
@@ -47,6 +48,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
+        timeout-minutes: 6
       - run: npm run dist:mac
         env: { BASALT_CURSEFORGE_KEY: '${{ secrets.CURSEFORGE_KEY }}' }
       - name: Vérifier la signature locale
@@ -91,7 +93,7 @@ jobs:
 
   # Éteint tant que SignPath n'est pas configuré : voir docs/signpath.md.
   signer:
-    if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && !failure() && !cancelled() && (inputs.quick || needs.essai-mac.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || inputs.publish) }}
+    if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' && !failure() && !cancelled() && needs.windows.result == 'success' && needs.mac.result == 'success' && (inputs.quick || needs.essai-mac.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || inputs.publish) }}
     needs: [windows, mac, essai-mac]
     runs-on: windows-latest
     # Quelqu'un doit accepter chaque version à la main dans SignPath.
@@ -129,7 +131,7 @@ jobs:
 
   publish:
     # Un essai raté, ou annulé faute de machine, bloque la publication ; seule la case « quick » permet de les passer.
-    if: ${{ !failure() && !cancelled() && (inputs.quick || needs.essai-mac.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || inputs.publish) }}
+    if: ${{ !failure() && !cancelled() && needs.windows.result == 'success' && needs.mac.result == 'success' && (inputs.quick || needs.essai-mac.result == 'success') && (startsWith(github.ref, 'refs/tags/v') || inputs.publish) }}
     needs: [windows, mac, essai-mac, signer]
     runs-on: ubuntu-latest
     permissions:

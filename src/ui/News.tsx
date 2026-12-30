@@ -10,6 +10,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.23.1', items: [
+    { icon: <Package />, title: fr`La 0.23 arrive aussi sur Windows`, text: fr`Elle n'était sortie que sur Mac. Les deux ont maintenant les mêmes nouveautés.` },
+  ] },
   { version: '0.23.0', items: [
     { icon: <Users />, title: fr`Une instance partagée qui reste à jour`, text: fr`Ajoute un mod, et tes amis reçoivent le changement en un clic. Ouvre l'instance, choisis Inviter un ami, puis Garder à jour.`, open: [{ page: 'library' }, fr`Voir mes instances`] },
     { icon: <Puzzle />, title: fr`Tu sais où vont tes mods`, text: fr`Dans Ajouter des mods, l'instance choisie s'affiche en grand, et tu en changes en un clic.`, open: [{ page: 'discover' }, fr`Ajouter des mods`] },
