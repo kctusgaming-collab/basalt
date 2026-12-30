@@ -46,4 +46,5 @@ jobs:
           Remove-AppxPackage $env:FULL
           Start-Sleep 5
           "données dans la zone à part après désinstallation : $(Test-Path "$env:LOCALAPPDATA\Packages\$env:PFN\LocalCache\Roaming\Basalt\data")"
+          "données dans le dossier personnel après désinstallation : $(Test-Path "$env:USERPROFILE\Basalt\instances")"
           "données dans AppData après désinstallation : $(Test-Path "$env:APPDATA\Basalt\data")"

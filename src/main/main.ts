@@ -14,7 +14,9 @@ import type { Api, AppState, Diagnosis, Events, ForeignInstance, Invite, Receive
 // Sans ce nom, Windows n'affiche aucune alerte.
 if (process.platform === 'win32') app.setAppUserModelId('app.basalt.launcher')
 if (process.env.BASALT_DATA) app.setPath('userData', process.env.BASALT_DATA)
-const root = join(app.getPath('userData'), 'data')
+/** Installé depuis le Microsoft Store : Windows cacherait nos fichiers aux autres programmes et les effacerait avec l'application. */
+const store = !!process.windowsStore
+const root = store && !process.env.BASALT_DATA ? join(app.getPath('home'), 'Basalt') : join(app.getPath('userData'), 'data')
 
 /** Journal de démarrage, écrit sans attendre pour rester lisible même si l'application se fige. */
 const startLog = join(app.getPath('userData'), 'demarrage.log')
@@ -392,6 +394,8 @@ const api: Api = {
   async openFolder(id) { await shell.openPath(instances.gameDir(id)) },
   async openDataFolder() { await mkdir(root, { recursive: true }); await shell.openPath(root) },
   async checkApp() {
+    // Le Store s'occupe des mises à jour.
+    if (store) return false
     update = await findUpdate(app.getVersion(), process.platform)
     push()
     return !!update
