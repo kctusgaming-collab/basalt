@@ -24,7 +24,8 @@ check('originale intacte', existsSync(join(APPDATA, 'Basalt', 'data', 'instances
 let id
 for (const [loader, mc] of [['fabric', '1.21.11'], ['forge', '1.20.1']]) {
   const c = await call('createInstance', { name: loader, mcVersion: mc, loader }); id ??= c.v?.id
-  const p = c.e ? c : await call('play', c.v.id, true)
+  // Les dépôts de Forge refusent parfois tout pendant une minute : ce n'est pas la faute du paquet.
+  let p = c; for (let i = 0; i < 4 && !c.e; i++) { p = await call('play', c.v.id, true); if (!/a répondu (404|5\d\d)/.test(p.e ?? '')) break; say(`${loader}, nouvel essai`, p.e); await sleep(30_000) }
   let l = []; for (let i = 0; i < 150 && !p.e; i++) { l = (await call('logs', c.v.id)).v ?? []; if (l.some(x => /Setting user|atlas|OpenGL|pixel format|GLFW/.test(x))) break; await sleep(2000) }
   check(`${loader} ${mc}`, l.some(x => /Setting user|atlas|OpenGL|pixel format|GLFW/.test(x)), p.e ?? l.slice(-3))
   if (c.v) await call('stop', c.v.id); await sleep(2000)

@@ -8,7 +8,7 @@ Basalt connects to other services to do its work. Like any website, they see you
 
 | Service | When | What is sent |
 | --- | --- | --- |
-| GitHub | On start, then every 6 hours | A request for the latest version |
+| GitHub | On start, then every 6 hours. Never in the Microsoft Store version, which the Store updates | A request for the latest version |
 | Mojang, Microsoft | Installing and starting the game, player lookups | Files requested, player names you look up |
 | Microsoft, Xbox, Minecraft | Only if you sign in | Your sign-in, and the skin you choose to wear |
 | Fabric, Forge, NeoForge, Quilt, Paper | Installing a mod loader or a server | Files requested |
@@ -30,7 +30,7 @@ Basalt n'a ni statistiques, ni publicité, ni serveur à lui. Le projet Basalt n
 
 Pour fonctionner, Basalt contacte les services du tableau ci-dessus. Comme n'importe quel site, ils voient ton adresse IP, le nom et la version de l'application.
 
-- **GitHub** : recherche d'une nouvelle version, à l'ouverture puis toutes les 6 heures.
+- **GitHub** : recherche d'une nouvelle version, à l'ouverture puis toutes les 6 heures. Jamais dans la version du Microsoft Store, que le Store met à jour.
 - **Mojang, Microsoft et les loaders** : les fichiers du jeu. Ta connexion n'est envoyée à Microsoft que si tu te connectes.
 - **Modrinth**, et **CurseForge** si tu l'actives : tes recherches, et l'empreinte de tes mods pour trouver leurs mises à jour.
 - **MineSkin** : tes recherches de skins de la communauté.
