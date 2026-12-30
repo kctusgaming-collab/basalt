@@ -237,6 +237,10 @@ export interface AppState {
   searches: Record<string, ModSearch>
   totalMemoryMb: number
   dataDir: string
+  /** Installé depuis le Microsoft Store, qui s'occupe des mises à jour. */
+  store: boolean
+  /** Instances et serveurs à reprendre de la version téléchargée sur GitHub. */
+  former: number
   version: string
   platform: string
   /** Fenêtre en plein écran : sur Mac, ses boutons disparaissent. */
@@ -374,6 +378,8 @@ export interface Api {
   cancelLogin(): Promise<void>
   logout(): Promise<void>
   openExternal(url: string): Promise<void>
+  /** Copie les données de la version téléchargée sur GitHub. */
+  takeFormer(): Promise<void>
   dismissTask(id: string): Promise<void>
 }
 export interface Events {

@@ -33,6 +33,7 @@ export function App() {
   const [importing, setImporting] = useState(false)
   const [demoFor, setDemoFor] = useState<{ inst: Instance; server?: string } | null>(null)
   const [signIn, setSignIn] = useState(false)
+  const [fresh, setFresh] = useState(false)
   const [news, setNews] = useState<{ seen?: string } | null>(null)
   /** Instance dont la gestion est affichée sous le décor de Panorama. */
   const [managing, manage] = useState<string>()
@@ -202,6 +203,11 @@ export function App() {
           <button className="primary" onClick={() => { const i = demoFor; setDemoFor(null); official(i) }}>{fr`Ouvrir le launcher officiel`}</button>
         </div>
       </Dialog>}
+      {state.former > 0 && !fresh && !state.tasks.some(t => t.status === 'running') && <Dialog title={fr`Reprendre tes instances ?`} close={() => setFresh(true)}>
+        <p>{fr`L'autre version de Basalt est déjà sur cet ordinateur, avec ${state.former} instances ou serveurs. Basalt peut les copier ici, avec tes mondes, tes mods et tes réglages.`}</p>
+        <small>{fr`Ferme d'abord l'autre Basalt et Minecraft. Rien n'y sera effacé : tu pourras la désinstaller ensuite.`}</small>
+        <div className="actions end"><button onClick={() => setFresh(true)}>{fr`Plus tard`}</button><button className="primary" onClick={() => { setFresh(true); void run(() => api.takeFormer()).then(ok => { if (ok) say(fr`Tes instances sont là`) }) }}>{fr`Tout reprendre`}</button></div>
+      </Dialog>}
       {news && <NewsScreen {...shared} seen={news.seen} close={() => { setNews(null); void run(() => api.saveSettings({ seen: state.version })) }} />}
       {dropping && <div className="dropzone"><p>{dropInto ? <>{fr`Dépose pour ajouter à`}{' '}<strong>{dropInto.name}</strong></> : onProjects ? fr`Dépose les fichiers .jar de tes mods` : onSkins ? fr`Dépose tes skins au format PNG` : fr`Dépose un modpack .mrpack, un .zip de CurseForge ou une invitation .basalt`}</p></div>}
       {toast && <div className="toast" data-error={toast.error || undefined} role={toast.error ? 'alert' : 'status'}><span>{toast.text}</span><button className="icon" aria-label={fr`Fermer`} onClick={() => setToast(null)}><X /></button></div>}
@@ -312,7 +318,7 @@ function SettingsPage({ showNews, ...p }: Shared & { showNews: () => void }) {
       <StoragePanel {...p} />
     </div>
     <div className="actions"><button onClick={() => report()}><LifeBuoy />{fr`Signaler un problème`}</button></div>
-    <p className="note">Basalt {state.version}. <button className="link" disabled={checking} onClick={check}>{checking ? fr`Vérification…` : fr`Chercher une mise à jour`}</button>{' '}<button className="link" onClick={showNews}>{fr`Revoir les nouveautés`}</button><br />{fr`Données :`}{' '}<code>{state.dataDir}</code> <button className="link" onClick={() => run(() => api.openDataFolder())}>{fr`Ouvrir le dossier`}</button><br />{fr`Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.`}</p></>
+    <p className="note">Basalt {state.version}. {!state.store && <button className="link" disabled={checking} onClick={check}>{checking ? fr`Vérification…` : fr`Chercher une mise à jour`}</button>}{' '}<button className="link" onClick={showNews}>{fr`Revoir les nouveautés`}</button><br />{fr`Données :`}{' '}<code>{state.dataDir}</code> <button className="link" onClick={() => run(() => api.openDataFolder())}>{fr`Ouvrir le dossier`}</button><br />{fr`Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.`}</p></>
 }
 
 function CurseKey({ state, run, say }: Pick<Shared, 'state' | 'run' | 'say'>) {

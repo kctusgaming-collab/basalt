@@ -959,3 +959,16 @@ test('téléchargement : un 404 passager d’un serveur Maven ne fait pas échou
   calls = 0
   await assert.rejects(core.download({ url: 'https://cdn.exemple.fr/b.jar', path: join(root, 'b.jar') }), /404/); assert.equal(calls, 1)
 })
+
+test('version du Store : reprend les données de l’autre version sans y toucher', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'basalt-')); t.after(() => rm(dir, { recursive: true, force: true }))
+  const from = join(dir, 'a'), to = join(dir, 'b'), put = async (p, s) => { await mkdir(join(p, '..'), { recursive: true }); await writeFile(p, s) }
+  assert.equal(await core.leftBehind(from, to), 0)
+  await put(join(from, 'instances/x/minecraft/saves/M/level.dat'), 'monde'); await put(join(from, 'hosted/s--y/minecraft/basalt.pid'), '12'); await put(join(from, 'hosted/s--y/instance.json'), '{}')
+  await put(join(from, 'skins/skins.json'), '[]'); await put(join(from, 'servers.json'), '[]'); await put(join(from, 'libraries/a.jar'), 'gros'); await put(join(from, 'settings.json'), '{"theme":"light"}'); await put(join(to, 'settings.json'), '{}')
+  assert.equal(await core.leftBehind(from, to), 2)
+  assert.deepEqual(await core.takeOver(from, to, () => {}), { theme: 'light' })
+  assert.equal(await readFile(join(to, 'instances/x/minecraft/saves/M/level.dat'), 'utf8'), 'monde')
+  assert.deepEqual((await readdir(to)).sort(), ['hosted', 'instances', 'servers.json', 'settings.json', 'skins', 'tmp']); assert.deepEqual(await readdir(join(to, 'tmp')), []); assert.deepEqual(await readdir(join(to, 'hosted/s--y')), ['instance.json', 'minecraft']); assert.deepEqual(await readdir(join(to, 'hosted/s--y/minecraft')), [])
+  assert.equal(await readFile(join(from, 'hosted/s--y/minecraft/basalt.pid'), 'utf8'), '12'); assert.equal(await core.leftBehind(from, to), 0)
+})

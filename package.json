@@ -13,6 +13,7 @@
     "test": "node scripts/build-main.mjs && node --test tests/*.test.mjs",
     "smoke": "node tests/smoke.mjs",
     "dist:win": "npm run build && electron-builder --win",
+    "dist:store": "npm run build && node scripts/store.mjs",
     "dist:mac": "npm run build && electron-builder --mac && ditto -c -k --sequesterRsrc --keepParent release/mac-universal/Basalt.app release/Basalt-$npm_package_version-mac-universal.zip"
   },
   "devDependencies": {

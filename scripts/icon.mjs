@@ -1,7 +1,7 @@
 // Dessine build/icon.png (1024 px) et build/icon.ico (Windows, avec convert d'ImageMagick). À relancer seulement si l'icône change.
 // Le logo : le soleil se lève derrière des colonnes de basalte. Sous 48 px, trois colonnes au lieu de cinq, comme dans src/ui/Logo.tsx.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,4 +19,15 @@ await draw('build/icon.png', 1024, 12.14, full, 21)
 const files = []
 for (const s of [256, 128, 64, 48, 32, 24, 16]) files.push(await draw(join(dir, `${s}.png`), s, 2, ...(s < 48 ? [small, 25] : [full, 21])))
 execFileSync('convert', [...files, 'build/icon.ico'])
+// Logos du Microsoft Store, aux tailles qu'il demande.
+const logo = 'build/appx', center = async (name, w, h, icon) => {
+  const p = await br.newPage({ viewport: { width: w, height: h } })
+  await p.setContent(`<body style="margin:0;height:100vh;display:grid;place-items:center;background:none">${svg(icon, 2, ...(icon < 48 ? [small, 25] : [full, 21]))}`)
+  await p.screenshot({ path: join(logo, name), omitBackground: true }); await p.close()
+}
+mkdirSync(logo, { recursive: true })
+for (const [name, w, h, icon] of [['StoreLogo', 50, 50, 46], ['Square44x44Logo', 44, 44, 42], ['Square150x150Logo', 150, 150, 84], ['Wide310x150Logo', 310, 150, 84]]) {
+  await center(`${name}.png`, w, h, icon); await center(`${name}.scale-200.png`, w * 2, h * 2, icon * 2)
+}
+for (const s of [16, 24, 32, 48, 256]) for (const plate of ['', '_altform-unplated']) await center(`Square44x44Logo.targetsize-${s}${plate}.png`, s, s, s)
 await br.close()

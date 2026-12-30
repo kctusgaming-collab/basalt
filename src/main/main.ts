@@ -5,16 +5,24 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
 import type { Api, AppState, Diagnosis, Events, ForeignInstance, Invite, Received, Settings, Task } from '../shared/types'
 
-// Sans ce nom, Windows n'affiche aucune alerte.
-if (process.platform === 'win32') app.setAppUserModelId('app.basalt.launcher')
+// Sans ce nom, Windows n'affiche aucune alerte. Le Store donne déjà le sien.
+if (process.platform === 'win32' && !process.windowsStore) app.setAppUserModelId('app.basalt.launcher')
 if (process.env.BASALT_DATA) app.setPath('userData', process.env.BASALT_DATA)
-const root = join(app.getPath('userData'), 'data')
+/** Installé depuis le Microsoft Store : Windows cacherait nos fichiers aux autres programmes et les effacerait avec l'application. */
+const store = !!process.windowsStore
+const root = store && !process.env.BASALT_DATA ? join(app.getPath('home'), 'Basalt') : join(app.getPath('userData'), 'data')
+
+// Java ouvre ses liaisons internes dans le dossier temporaire, ce qui échoue dans la zone à part du Store.
+if (store) { const temp = join(root, 'temp'); try { mkdirSync(temp, { recursive: true }); process.env.TEMP = process.env.TMP = temp } catch { /* dossier refusé */ } }
+
+/** Données de la version téléchargée sur GitHub, que celle du Store peut reprendre. */
+const former = process.env.BASALT_FORMER ?? (store ? join(app.getPath('appData'), 'Basalt', 'data') : '')
 
 /** Journal de démarrage, écrit sans attendre pour rester lisible même si l'application se fige. */
 const startLog = join(app.getPath('userData'), 'demarrage.log')
@@ -128,7 +136,7 @@ const tasks = new Map<string, Task>()
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
   instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes), searches: searches.list(),
-  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
+  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, store, former: former ? await leftBehind(former, root) : 0, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
 /** Regroupe les mises à jour : au plus une toutes les 100 ms. */
@@ -392,6 +400,8 @@ const api: Api = {
   async openFolder(id) { await shell.openPath(instances.gameDir(id)) },
   async openDataFolder() { await mkdir(root, { recursive: true }); await shell.openPath(root) },
   async checkApp() {
+    // Le Store s'occupe des mises à jour.
+    if (store) return false
     update = await findUpdate(app.getVersion(), process.platform)
     push()
     return !!update
@@ -818,6 +828,11 @@ const api: Api = {
     await writeJson(settingsFile, settings)
     if (lang !== before) load()
     push()
+  },
+  async takeFormer() {
+    if (!former || !await leftBehind(former, root)) throw new Error("Il n'y a rien à reprendre")
+    const theirs = await task("Reprise de l'autre version de Basalt", undefined, step => takeOver(former, root, step('Copie des instances et des mondes')))
+    await api.saveSettings({ ...theirs, seen: app.getVersion() })
   },
   async login() {
     if (!CLIENT_ID) throw new Error("La connexion Microsoft n'est pas encore activée dans cette version")

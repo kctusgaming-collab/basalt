@@ -1,0 +1,66 @@
+name: Paquet Microsoft Store
+
+# Lancé après chaque publication, ou à la main. Le paquet se récupère en bas de la page de l'essai, puis s'envoie dans l'Espace partenaires : voir docs/store/LISEZMOI.md.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  store:
+    name: paquet et essai
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # Sans ces variables, un nom d'essai : le paquet est testé, mais pas gardé.
+      STORE_NAME: ${{ vars.STORE_NAME || 'Basalt.Essai' }}
+      STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=BasaltEssai' }}
+      STORE_PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME || 'Basalt' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run dist:store
+        env: { BASALT_CURSEFORGE_KEY: '${{ secrets.CURSEFORGE_KEY }}' }
+      - uses: actions/upload-artifact@v4
+        if: ${{ vars.STORE_NAME != '' }}
+        with: { name: Paquet-Store, path: release/*.appx, if-no-files-found: error, retention-days: 30 }
+      - name: Installer comme le ferait le Store
+        shell: pwsh
+        run: |
+          # Une signature d'essai, valable sur cette machine seulement.
+          $c = New-SelfSignedCertificate -Type Custom -Subject $env:STORE_PUBLISHER -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
+          Export-Certificate -Cert $c -FilePath essai.cer | Out-Null
+          Import-Certificate -FilePath essai.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $sign = (Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName | Select-Object -Last 1).FullName
+          $appx = (Get-ChildItem release\*.appx)[0].FullName
+          & $sign sign /fd SHA256 /sha1 $c.Thumbprint $appx
+          if ($LASTEXITCODE) { throw 'Signature refusée' }
+          New-Item -Force 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' | Out-Null
+          Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' AllowDevelopmentWithoutDevLicense 1
+          Add-AppxPackage $appx
+          $p = Get-AppxPackage $env:STORE_NAME
+          "paquet : $($p.PackageFullName)"
+          "PFN=$($p.PackageFamilyName)" >> $env:GITHUB_ENV
+          "FULL=$($p.PackageFullName)" >> $env:GITHUB_ENV
+          "LOC=$($p.InstallLocation)" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force "$env:APPDATA\.minecraft" | Out-Null
+          '{"profiles":{},"settings":{},"version":3}' | Set-Content "$env:APPDATA\.minecraft\launcher_profiles.json"
+          $old = "$env:APPDATA\Basalt\data\instances\ancienne"
+          New-Item -ItemType Directory -Force "$old\minecraft\saves\Monde" | Out-Null
+          'monde' | Set-Content "$old\minecraft\saves\Monde\level.dat"
+          '{"id":"ancienne","name":"Ancienne","mcVersion":"1.21.11","loader":"vanilla","memoryMb":2048,"jvmArgs":"","created":1,"playSeconds":0,"content":[]}' | Set-Content "$old\instance.json"
+      - name: Essayer
+        shell: pwsh
+        run: |
+          Invoke-CommandInDesktopPackage -PackageFamilyName $env:PFN -AppId Basalt -Command "$env:LOC\app\Basalt.exe" -Args '--remote-debugging-port=9333'
+          node tests/store.mjs
+      - name: Désinstaller en gardant les mondes
+        shell: pwsh
+        run: |
+          Remove-AppxPackage $env:FULL
+          Start-Sleep 5
+          if (-not (Test-Path "$env:USERPROFILE\Basalt\instances\ancienne\instance.json")) { throw 'Les mondes ont été effacés' }
