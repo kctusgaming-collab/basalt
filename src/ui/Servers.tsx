@@ -4,6 +4,7 @@ import { fr, lang } from '../shared/i18n'
 import type { Instance, Server, ServerStatus } from '../shared/types'
 import { arrange } from './arrange'
 import { Dialog, Empty, loaderName, type Shared } from './common'
+import { CreateHost, HostList } from './Host'
 import { api } from './lib'
 
 /** L'instance choisie, sinon une qui a la version annoncée par le serveur, sinon la dernière jouée. */
@@ -14,7 +15,9 @@ export function fit(s: Server, instances: Instance[], status?: ServerStatus): In
 const number = (n = 0) => n.toLocaleString(lang)
 
 /** Serveurs préférés : qui est en ligne, et un bouton pour les rejoindre dans la bonne instance. */
-export function ServersPage({ state, run, say, play, invite }: Shared) {
+export function ServersPage(p: Shared) {
+  const { state, run, say, play, invite } = p
+  const [creating, setCreating] = useState(false)
   const [servers, setServers] = useState<Server[] | null>(null)
   const [seen, setSeen] = useState<Record<string, ServerStatus>>({})
   const [asking, setAsking] = useState(false)
@@ -36,11 +39,13 @@ export function ServersPage({ state, run, say, play, invite }: Shared) {
   const act = (fn: () => Promise<unknown>) => run(async () => { await fn(); await load() })
   const take = () => act(async () => { const n = await api.takeServers(); say(n > 1 ? fr`${n} serveurs repris de Minecraft` : n ? fr`1 serveur repris de Minecraft` : fr`Aucun nouveau serveur dans tes instances`) })
   if (!servers) return null
+  const create = <button onClick={() => setCreating(true)}><Rack />{fr`Créer un serveur`}</button>, hosts = state.hosts.length > 0
   const add = <button className="primary" onClick={() => setEditing({})}><Plus />{fr`Ajouter un serveur`}</button>
   const taking = <button onClick={take}><Download />{fr`Reprendre ceux de Minecraft`}</button>
-  return <><div className="head"><h1>{fr`Serveurs`}</h1>{servers.length > 0 && <div className="actions">
-      <button className="icon framed" aria-label={fr`Actualiser`} title={fr`Actualiser`} disabled={asking} onClick={() => ask()}><RefreshCw className={asking ? 'spin' : undefined} /></button>{taking}{add}</div>}</div>
-    {!servers.length ? <Empty title={fr`Aucun serveur`}><p>{fr`Ajoute les serveurs où tu joues : tu verras qui est en ligne, et tu les rejoindras en un clic.`}</p><div className="actions">{add}{taking}</div></Empty>
+  return <><div className="head"><h1>{fr`Serveurs`}</h1>{(servers.length > 0 || hosts) && <div className="actions">
+      {servers.length > 0 && <button className="icon framed" aria-label={fr`Actualiser`} title={fr`Actualiser`} disabled={asking} onClick={() => ask()}><RefreshCw className={asking ? 'spin' : undefined} /></button>}{taking}{create}{add}</div>}</div>
+    {hosts && <><h2>{fr`Tes serveurs`}</h2><HostList {...p} />{servers.length > 0 && <h2>{fr`Serveurs préférés`}</h2>}</>}
+    {!servers.length ? !hosts && <Empty title={fr`Aucun serveur`}><p>{fr`Ajoute les serveurs où tu joues : tu verras qui est en ligne, et tu les rejoindras en un clic.`} {fr`Tu peux aussi ouvrir ton propre serveur, sur cet ordinateur.`}</p><div className="actions">{add}{create}{taking}</div></Empty>
       : <ul className="servers">{servers.map(s => {
         const r = seen[s.address], i = fit(s, state.instances, r), busy = !!i && state.running.includes(i.id)
         return <li key={s.id} data-online={r?.online}>
@@ -55,6 +60,7 @@ export function ServersPage({ state, run, say, play, invite }: Shared) {
           <div className="server-tools">{i && <button className="icon" aria-label={fr`Inviter un ami sur ${s.name}`} title={fr`Inviter un ami`} onClick={() => invite(i, s.id)}><UserPlus /></button>}<button className="icon" aria-label={fr`Modifier ${s.name}`} title={fr`Modifier`} onClick={() => setEditing(s)}><Pencil /></button>
             <button className="icon" aria-label={fr`Retirer ${s.name}`} title={fr`Retirer`} onClick={() => setRemoving(s)}><Trash2 /></button></div></li>
       })}</ul>}
+    {creating && <CreateHost {...p} close={() => setCreating(false)} />}
     {editing && <Edit server={editing} close={() => setEditing(null)} save={async o => { if (await act(() => api.saveServer(o))) setEditing(null) }} />}
     {removing && <Dialog title={fr`Retirer ${removing.name} ?`} close={() => setRemoving(null)}><p>{fr`Il quitte cette page. La liste de Minecraft ne change pas.`}</p>
       <div className="actions end"><button onClick={() => setRemoving(null)}>{fr`Garder`}</button><button className="primary" onClick={() => { const { id } = removing; setRemoving(null); void act(() => api.removeServer(id)) }}>{fr`Retirer`}</button></div></Dialog>}

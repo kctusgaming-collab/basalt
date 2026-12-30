@@ -71,7 +71,25 @@ export interface Instance {
   missing?: Missing[]
   /** Parties faites dans le launcher officiel : secondes déjà comptées pour chaque journal. */
   official?: { since: number; seen: Record<string, number> }
+  /** Présent si c'est un serveur que le joueur héberge. */
+  host?: HostInfo
 }
+
+/** `world` : dossier du monde ouvert. `internet` : ouvrir la box aux joueurs. `instanceId` : instance pour y jouer soi-même. */
+export interface HostInfo { port: number; world: string; internet: boolean; instanceId?: string; /** Adresse saisie par le joueur pour ses amis. */ address?: string }
+export interface HostLive {
+  status: 'stopped' | 'preparing' | 'starting' | 'running' | 'stopping'
+  since?: number
+  players: string[]
+  /** Adresses pour rejoindre le serveur : dans la maison, et depuis Internet. */
+  home?: string
+  internet?: string
+  /** Pourquoi la box ne s'est pas ouverte. */
+  problem?: string
+}
+export interface Host extends Instance { host: HostInfo; live: HostLive }
+export interface HostPlayers { ops: string[]; whitelist: string[]; banned: { name: string; reason?: string }[]; known: string[]; /** Seuls les invités entrent. */ closed: boolean }
+export type PlayerAction = 'op' | 'deop' | 'allow' | 'disallow' | 'ban' | 'pardon' | 'kick'
 
 export interface World { folder: string; name: string; modified: number; icon?: string }
 export interface Backup { file: string; world: string; created: number; size: number; auto: boolean }
@@ -130,6 +148,8 @@ export interface SearchQuery {
   loader?: Loader
   category?: string
   sort: 'relevance' | 'downloads' | 'newest' | 'updated'
+  /** Cherche des mods pour un serveur. */
+  server?: boolean
   offset: number
 }
 
@@ -184,6 +204,7 @@ export interface AppState {
   /** Projet partagé que le joueur vient d'ouvrir depuis son ordinateur. */
   incoming?: string
   instances: Instance[]
+  hosts: Host[]
   running: string[]
   settings: Settings
   account: AccountInfo | null
@@ -248,6 +269,20 @@ export interface Api {
   /** L'instance ne suit plus son modpack : ses mods se mettent à jour un par un. */
   detachPack(id: string): Promise<void>
   servers(): Promise<Server[]>
+  /** Crée un serveur sur cet ordinateur. `eula` : le joueur accepte le contrat de Minecraft. `from` : instance dont on reprend les mods, et `world` l'un de ses mondes. */
+  createHost(o: { name: string; mcVersion: string; loader: Loader; loaderVersion?: string; from?: string; world?: string; seed?: string; memoryMb: number; props: Record<string, string>; eula: boolean }): Promise<Host>
+  startHost(id: string): Promise<void>
+  stopHost(id: string, force?: boolean): Promise<void>
+  restartHost(id: string): Promise<void>
+  deleteHost(id: string): Promise<boolean>
+  hostCommand(id: string, text: string): Promise<void>
+  hostProps(id: string): Promise<Record<string, string>>
+  saveHostProps(id: string, patch: Record<string, string>): Promise<void>
+  updateHost(id: string, p: Partial<HostInfo>): Promise<void>
+  hostPlayers(id: string): Promise<HostPlayers>
+  hostPlayer(id: string, action: PlayerAction, name: string, reason?: string): Promise<void>
+  /** Mémoire utilisée par le serveur, en Mo. */
+  hostMemory(id: string): Promise<number | null>
   saveServer(o: Partial<Server>): Promise<Server>
   /** Crée un fichier qui installe l'instance chez un ami, avec le serveur choisi. Faux si le joueur annule. */
   invite(id: string, serverId?: string): Promise<boolean>

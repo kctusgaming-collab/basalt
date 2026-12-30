@@ -7,10 +7,14 @@ import { api } from './lib'
 export type View =
   | { page: 'home' | 'library' | 'shots' | 'skins' | 'servers' | 'stats' | 'settings' }
   | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string; from?: string; query?: string }
+  | { page: 'host'; id: string; tab?: HostTab; focus?: string }
   | { page: 'projects'; open?: string; from?: string }
   /** focus : projet à retrouver dans la liste du contenu. */
   | { page: 'instance'; id: string; tab?: Tab; focus?: string }
 export type Tab = 'content' | 'worlds' | 'shots' | 'logs' | 'settings'
+export type HostTab = 'home' | 'console' | 'players' | 'content' | 'worlds' | 'settings'
+/** Page où gérer ce contenu : une instance, ou un serveur du joueur. */
+export const contentOf = (i: Instance, focus?: string): View => i.host ? { page: 'host', id: i.id, tab: 'content', focus } : { page: 'instance', id: i.id, tab: 'content', focus }
 export type Run = (fn: () => Promise<unknown>) => Promise<boolean>
 export interface Shared { state: AppState; go: (v: View) => void; run: Run; play: (i: Instance, world?: string, server?: string) => void; say: (text: string) => void; report: (id?: string) => void; menu: (e: MouseEvent, i: Instance) => void; invite: (i: Instance, serverId?: string) => void }
 

@@ -25,7 +25,7 @@ async function unused(root: string, instances: Instances): Promise<{ rel: string
   const keep = new Set<string>(), folders: string[] = []
   const versions = await readdir(join(root, 'meta', 'versions')).catch(() => []), loaders = await readdir(join(root, 'meta', 'loaders')).catch(() => [])
   const indexes = new Set<string>(), profiles = new Set<string>()
-  for (const i of await instances.list()) {
+  for (const i of [...await instances.list(), ...await instances.hosts()]) {
     folders.push(`versions/${i.mcVersion}/`, `natives/${i.mcVersion}/`)
     for (const f of versions.filter(f => f.replace(/-[0-9a-f]{8}\.json$/, '') === i.mcVersion)) {
       const v = await json<VersionJson>(join(root, 'meta', 'versions', f))
@@ -62,7 +62,7 @@ async function unused(root: string, instances: Instances): Promise<{ rel: string
 }
 
 export async function storage(root: string, instances: Instances): Promise<Storage> {
-  const all = await instances.list()
+  const all = [...await instances.list(), ...await instances.hosts()]
   const each = await Promise.all(all.map(async i => ({ id: i.id, name: i.name, size: sum(await files(instances.path(i.id))) })))
   const shared = await Promise.all(['versions', 'natives', 'libraries', 'java', 'assets', 'meta', 'tmp'].map(d => files(join(root, d)).then(sum)))
   return { instances: each.sort((a, b) => b.size - a.size), shared: shared.reduce((a, b) => a + b, 0), unused: sum(await unused(root, instances)) }

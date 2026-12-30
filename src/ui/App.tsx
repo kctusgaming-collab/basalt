@@ -8,6 +8,7 @@ import { Dialog, loaderName, LOADERS, type Run, type Shared, type View } from '.
 import { Discover } from './Discover'
 import { Home, Library } from './Home'
 import { HexEditor } from './HexEditor'
+import { HostPage } from './Host'
 import { ImportDialog } from './Import'
 import { InstancePage, Memory } from './Instance'
 import { InviteDialog } from './Invite'
@@ -75,7 +76,7 @@ export function App() {
 
   const onProjects = view.page === 'projects', project = onProjects ? view.open : undefined
   const onSkins = view.page === 'skins'
-  const instanceId = view.page === 'instance' ? view.id : undefined, dropId = instanceId ?? managing
+  const instanceId = view.page === 'instance' ? view.id : undefined, dropId = instanceId ?? (view.page === 'host' ? view.id : managing)
   useEffect(() => { if (instanceId) pick(instanceId) }, [instanceId])
   // Reçoit des mods ou des projets partagés, et montre le dernier arrivé.
   const closeMenu = useCallback(() => setMenu(null), [])
@@ -116,7 +117,7 @@ export function App() {
   const play = (i: Instance, world?: string, server?: string) => state.account ? start(i, false, world, server) : setDemoFor({ inst: i, server })
   const shared: Shared = { state, go: setView, run, play, say, report: id => setReporting({ id }), menu: (e, i) => setMenu(menuAt(e, i)), invite: (i, server) => setInviting({ id: i.id, server }) }
   const official = ({ inst: i, server }: { inst: Instance; server?: string }) => void run(async () => { await api.playOfficial(i.id, server); say(server ? fr`Choisis « ${i.name} (Basalt) », puis Jouer. Le serveur t'attend en haut du menu Multijoueur.` : fr`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
-  const current = state.instances.find(i => i.id === instanceId), dropInto = state.instances.find(i => i.id === dropId)
+  const current = state.instances.find(i => i.id === instanceId), dropInto = [...state.instances, ...state.hosts].find(i => i.id === dropId), hostId = view.page === 'host' ? view.id : undefined, host = state.hosts.find(h => h.id === hostId)
   const onCreate = () => setCreating(true)
   const styled = state.instances.find(i => i.id === styling), invited = state.instances.find(i => i.id === inviting?.id)
   const { look } = state.settings, classic = look === 'classique', { account } = state
@@ -126,7 +127,7 @@ export function App() {
   const home = { ...shared, onCreate, onImport: () => setImporting(true), picked, pick }
   const onHome = !classic && (view.page === 'home' || (look === 'atelier' && view.page === 'library') || (view.page === 'instance' && !current))
   const nav = (page: 'home' | 'library' | 'discover' | 'projects' | 'shots' | 'skins' | 'servers' | 'stats' | 'settings', label: string, icon: ReactNode) =>
-    <button className="nav" aria-current={view.page === page || (page === 'home' && look === 'atelier' && (view.page === 'library' || view.page === 'instance')) ? 'page' : undefined} title={classic ? undefined : label} onClick={() => setView({ page })}>{icon}<span className="clip">{label}</span></button>
+    <button className="nav" aria-current={view.page === page || (page === 'servers' && view.page === 'host') || (page === 'home' && look === 'atelier' && (view.page === 'library' || view.page === 'instance')) ? 'page' : undefined} title={classic ? undefined : label} onClick={() => setView({ page })}>{icon}<span className="clip">{label}</span></button>
 
   const small = look === 'atelier'
   const brand = <strong className="brand" aria-label="Basalt"><Logo size={small ? 34 : 24} />{!small && 'Basalt'}</strong>
@@ -168,13 +169,14 @@ export function App() {
           ? <div className="account"><UserRound /><span className="clip">{account.name}</span><button className="link" onClick={() => run(api.logout)}>{fr`Déconnecter`}</button></div>
           : <button className="account" onClick={() => setSignIn(true)}><UserRound />{fr`Connecter un compte`}</button>}</>}
       </aside>}
-      <main key={view.page === 'instance' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}${view.query ?? ''}` : view.page === 'projects' ? `p${view.open ?? ''}` : view.page}>
+      <main key={view.page === 'instance' || view.page === 'host' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}${view.query ?? ''}` : view.page === 'projects' ? `p${view.open ?? ''}` : view.page}>
         {onHome && (look === 'panorama' ? <Panorama {...home} view={view} manage={manage} /> : look === 'atelier' ? <Atelier {...home} /> : <Orgues {...home} />)}
         {classic && view.page === 'home' && <Home {...shared} onCreate={onCreate} onImport={() => setImporting(true)} />}
         {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} query={view.query} />}
         {view.page === 'projects' && <ProjectsPage {...shared} open={view.open} from={view.from} />}
         {view.page === 'stats' && <StatsPage {...shared} />}
-        {view.page === 'servers' && <ServersPage {...shared} />}
+        {(view.page === 'servers' || (view.page === 'host' && !host)) && <ServersPage {...shared} />}
+        {view.page === 'host' && host && <HostPage key={host.id} {...shared} host={host} view={view} />}
         {view.page === 'shots' && <ShotsPage {...shared} />}
         {view.page === 'skins' && <SkinsPage {...shared} added={skinsAdded} />}
         {view.page === 'settings' && <SettingsPage {...shared} showNews={() => setNews({})} />}
@@ -185,7 +187,7 @@ export function App() {
       {leaving && account && <Dialog title={account.name} close={() => setLeaving(false)}><p>{fr`Ton compte Minecraft est connecté à Basalt.`}</p><div className="actions end"><button onClick={() => { setLeaving(false); void run(api.logout) }}>{fr`Déconnecter`}</button></div></Dialog>}
       {menu && state.instances.some(i => i.id === menu.inst.id) && <InstanceMenu key={`${menu.x} ${menu.y}`} {...shared} at={{ ...menu, inst: state.instances.find(i => i.id === menu.inst.id)! }} close={closeMenu} customize={look === 'orgues' ? () => setStyling(menu.inst.id) : undefined} />}
       {styled && <HexEditor key={styled.id} inst={styled} state={state} run={run} close={() => setStyling('')} />}
-      {invited && <InviteDialog inst={invited} server={inviting!.server} run={run} say={say} close={() => setInviting(null)} />}
+      {invited && <InviteDialog inst={invited} server={inviting!.server} hosts={state.hosts} run={run} say={say} close={() => setInviting(null)} />}
       {searching && <Palette {...shared} target={current?.id ?? picked?.id} onCreate={onCreate} onImport={() => setImporting(true)} close={() => setSearching(false)} />}
       {reporting && <ReportDialog {...shared} id={reporting.id} close={() => setReporting(null)} />}
       {importing && <ImportDialog {...shared} close={() => setImporting(false)} />}

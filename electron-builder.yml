@@ -18,6 +18,7 @@ mac:
   hardenedRuntime: false
   extendInfo:
     NSMicrophoneUsageDescription: Certains mods de discussion vocale utilisent le micro.
+    NSLocalNetworkUsageDescription: Basalt parle à ta box pour ouvrir ton serveur Minecraft à tes amis.
     NSDocumentsFolderUsageDescription: Basalt y cherche les instances de CurseForge que tu peux importer.
 # Ces fichiers annexes servent à un système de mise à jour que Basalt n'utilise pas.
 dmg: { writeUpdateInfo: false }

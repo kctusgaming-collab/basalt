@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import type { Backup, Screenshot, World } from '../shared/types'
 import { fr } from '../shared/i18n'
-import type { Instances } from './instances'
+import { isHost, type Instances } from './instances'
 import { exists } from './net'
 import { readZip, safeJoin, writeZip } from './zip'
 
@@ -88,9 +88,10 @@ export class Saves {
   async restore(id: string, file: string): Promise<string> {
     if (/[\\/]/.test(file)) throw new Error('Sauvegarde inconnue')
     const zip = safeJoin(this.backups(id), file)
-    const base = fr`${file.replace(STAMP, '')} (restauré)`
+    // Le nom du monde d'un serveur passe dans une commande : sans espace ni accent, il marche partout.
+    const base = isHost(id) ? `${file.replace(STAMP, '').replace(/-restore.*$/, '')}-restore` : fr`${file.replace(STAMP, '')} (restauré)`
     let folder = base
-    for (let n = 2; await exists(this.instances.child(id, 'saves', folder)); n++) folder = `${base} ${n}`
+    for (let n = 2; await exists(this.instances.child(id, 'saves', folder)); n++) folder = `${base}${isHost(id) ? '-' : ' '}${n}`
     const target = this.instances.child(id, 'saves', folder)
     await mkdir(target, { recursive: true })
     try { await readZip(zip, n => n.startsWith('world/') ? safeJoin(target, n.slice(6)) : null) }

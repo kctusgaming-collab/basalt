@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Change, ContentItem, ContentKind, Instance, Loader } from '../shared/types'
+import type { Change, ContentItem, ContentKind, HostInfo, Instance, Loader } from '../shared/types'
 import { fr } from '../shared/i18n'
 import { compareVersions } from './mojang'
 import { exists, lock, writeJson } from './net'
@@ -11,12 +11,17 @@ import { safeJoin } from './zip'
 export const FOLDERS: Record<ContentKind, string> = { mod: 'mods', resourcepack: 'resourcepacks', shader: 'shaderpacks' }
 const EXT: Record<ContentKind, RegExp> = { mod: /\.jar$/i, resourcepack: /\.zip$/i, shader: /\.zip$/i }
 
+/** Début de l'identifiant d'un serveur. Celui d'une instance ne contient jamais deux tirets de suite. */
+const HOST = 's--'
+export const isHost = (id: string) => id.startsWith(HOST)
+
 /** Nombre de mises à jour que l'on peut annuler. */
 const HISTORY = 5
 
 export class Instances {
   private dir: string
-  constructor(root: string) { this.dir = join(root, 'instances') }
+  private hosted: string
+  constructor(root: string) { this.dir = join(root, 'instances'); this.hosted = join(root, 'hosted') }
 
   /** Fichier ou dossier placé directement dans un sous-dossier du jeu. */
   child(id: string, folder: string, name: string): string {
@@ -27,13 +32,16 @@ export class Instances {
   /** Dossier d'une instance. L'identifiant vient de l'interface : on le contrôle. */
   path(id: string): string {
     if (!/^[a-z0-9-]{1,60}$/.test(id)) throw new Error('Instance inconnue')
-    return join(this.dir, id)
+    return join(isHost(id) ? this.hosted : this.dir, id)
   }
   gameDir = (id: string) => join(this.path(id), 'minecraft')
   private file = (id: string) => join(this.path(id), 'instance.json')
 
-  async list(): Promise<Instance[]> {
-    const ids = await readdir(this.dir).catch(() => [] as string[])
+  list = () => this.read(this.dir)
+  /** Serveurs du joueur : ils se rangent à part, mais leurs mods et leurs mondes se gèrent comme ceux d'une instance. */
+  hosts = async () => (await this.read(this.hosted)).filter(i => i.host).sort((a, b) => a.created - b.created)
+  private async read(dir: string): Promise<Instance[]> {
+    const ids = await readdir(dir).catch(() => [] as string[])
     const all = await Promise.all(ids.map(id => this.get(id).catch(() => null)))
     return all.filter(i => i !== null).sort((a, b) => (b.lastPlayed ?? b.created) - (a.lastPlayed ?? a.created))
   }
@@ -57,10 +65,10 @@ export class Instances {
     return { ...inst, id, content, missing: missing?.length ? missing : undefined }
   }
 
-  async create(o: { name: string; mcVersion: string; loader: Loader; loaderVersion?: string; memoryMb: number; icon?: string }): Promise<Instance> {
+  async create(o: { name: string; mcVersion: string; loader: Loader; loaderVersion?: string; memoryMb: number; icon?: string; host?: HostInfo }): Promise<Instance> {
     const name = o.name.trim().slice(0, 60) || `Minecraft ${o.mcVersion}`
     const slug = name.normalize('NFD').replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase().replace(/^-|-$/g, '').slice(0, 40)
-    const id = `${slug || 'instance'}-${randomBytes(3).toString('hex')}`
+    const id = `${o.host ? HOST : ''}${slug || 'instance'}-${randomBytes(3).toString('hex')}`
     const inst: Instance = { ...o, id, name, jvmArgs: '', created: Date.now(), playSeconds: 0, content: [] }
     await mkdir(this.gameDir(id), { recursive: true })
     await writeJson(this.file(id), inst)

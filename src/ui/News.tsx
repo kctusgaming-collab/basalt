@@ -1,4 +1,4 @@
-import { Archive, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
+import { Archive, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,13 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.19.0', items: [
+    { icon: <Rack />, title: fr`Ton propre serveur`, text: fr`Crée un serveur Minecraft sur ton ordinateur en quelques clics, tout neuf ou à partir d'une instance, avec ses mods et son monde.`, open: [{ page: 'servers' }, fr`Créer mon serveur`] },
+    { icon: <Terminal />, title: fr`Une vraie interface pour le gérer`, text: fr`Démarre, arrête, redémarre, suis la console, envoie des commandes, change l'heure ou la météo en un clic.` },
+    { icon: <UsersRound />, title: fr`Les joueurs`, text: fr`Vois qui est en ligne, nomme des opérateurs, expulse, bannis, ou réserve le serveur à tes invités.` },
+    { icon: <Globe />, title: fr`Ouvert à tes amis`, text: fr`Basalt demande à ta box de laisser entrer les joueurs. Copie l'adresse, ou envoie une invitation avec les mods déjà prêts.` },
+    { icon: <SlidersHorizontal />, title: fr`Réglages, mods et mondes`, text: fr`Difficulté, places, mode de jeu, mods, sauvegardes : tout se change sans ouvrir un seul fichier.` },
+  ] },
   { version: '0.18.0', items: [
     { icon: <UserPlus />, title: fr`Invite un ami`, text: fr`Crée un fichier avec ton instance, ses mods et ton serveur. Ton ami l'ouvre dans son Basalt, tout s'installe et il te rejoint.`, open: [{ page: 'servers' }, fr`Ouvrir Serveurs`] },
     { icon: <Search />, title: fr`Recherche rapide`, text: fr`Cmd+K sur Mac, Ctrl+K sur Windows : lance une instance, rejoins un serveur, ouvre une page ou trouve un mod sans quitter le clavier.` },

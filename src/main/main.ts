@@ -1,12 +1,12 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, nativeTheme, net, Notification, protocol, safeStorage, shell, session } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, nativeTheme, net, Notification, powerSaveBlocker, protocol, safeStorage, shell, session } from 'electron'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
-import { fr, lang, setLang } from '../shared/i18n'
+import { Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
 import type { Api, AppState, Diagnosis, Events, ForeignInstance, Invite, Received, Settings, Task } from '../shared/types'
@@ -26,6 +26,17 @@ const saves = new Saves(instances)
 const skins = new Skins(root)
 const pixels = (png: Buffer) => { const i = nativeImage.createFromBuffer(png); return i.isEmpty() ? null : i.toBitmap() }
 const servers = new Servers(root)
+const hosting = new Hosting({
+  root, instances, mojang, onLog: (id, l) => addLog(id, l), logs: id => logs.get(id) ?? [], onChange: () => { awake(); push() },
+  onCrash: (id, d) => { if (d) { crashes.set(id, d); void instances.get(id).then(i => alert(fr`${i.name} s'est arrêté`, tr(d.title)), () => {}) } else crashes.delete(id); push() },
+})
+/** L'ordinateur ne s'endort pas tant qu'un serveur est ouvert. */
+let blocker: number | null = null
+function awake() {
+  if (hosting.running() === (blocker !== null)) return
+  if (blocker === null) blocker = powerSaveBlocker.start('prevent-app-suspension')
+  else { powerSaveBlocker.stop(blocker); blocker = null }
+}
 const sessions = new Sessions(root, instances)
 const community = new Community(root, pixels)
 const projects = new Projects(root, instances, square)
@@ -55,7 +66,7 @@ const tasks = new Map<string, Task>()
 
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
-  instances: await instances.list(), projects: await projects.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
+  instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes),
   account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
@@ -113,7 +124,7 @@ function applyTheme() {
   if (process.platform === 'darwin') win.setWindowButtonPosition(lights())
   else win.setTitleBarOverlay(overlay())
 }
-const idle = (id: string) => { if (running.has(id)) throw new Error("Ferme d'abord le jeu") }
+const idle = (id: string) => { hosting.idle(id); if (running.has(id)) throw new Error("Ferme d'abord le jeu") }
 
 async function saveAccount(a: auth.Account | null) {
   account = a
@@ -256,9 +267,10 @@ async function backupNow(quiet = false): Promise<number> {
         // Un monde écrit à l'instant est peut-être ouvert dans le launcher officiel : il attendra la prochaine fois, sauf si le joueur le demande.
         count += await saves.autoBackup(i.id, step('Sauvegarde des mondes'), quiet ? Date.now() - 10 * 60_000 : undefined)
       }
+      for (const h of await instances.hosts()) count += await hosting.freeze(h.id, () => saves.autoBackup(h.id, step('Sauvegarde des mondes'))).catch(e => { note(`serveur non sauvegardé : ${(e as Error).message}`); return 0 })
       settings.lastBackup = Date.now()
       await writeJson(settingsFile, settings)
-      if (settings.backupDir) { step('Copie des sauvegardes')(0, 0); for (const i of await instances.list()) await saves.copyBackups(i.id, settings.backupDir) }
+      if (settings.backupDir) { step('Copie des sauvegardes')(0, 0); for (const i of [...await instances.list(), ...await instances.hosts()]) await saves.copyBackups(i.id, settings.backupDir) }
     }
     if (quiet && !await somethingToSave()) { settings.lastBackup = Date.now(); await writeJson(settingsFile, settings); return 0 }
     await task('Sauvegarde des mondes', undefined, work)
@@ -267,7 +279,7 @@ async function backupNow(quiet = false): Promise<number> {
 }
 const somethingToSave = async () => {
   if (settings.backupDir) return true
-  for (const i of await instances.list()) { const { worlds, backups } = await saves.list(i.id); if (worlds.some(w => !backups.some(b => b.auto && b.world === w.folder && b.created >= w.modified))) return true }
+  for (const i of [...await instances.list(), ...await instances.hosts()]) { const { worlds, backups } = await saves.list(i.id); if (worlds.some(w => !backups.some(b => b.auto && b.world === w.folder && b.created >= w.modified))) return true }
   return false
 }
 const backupLater = async () => {
@@ -328,6 +340,7 @@ const api: Api = {
     if (!u) throw new Error('Basalt est déjà à jour')
     const ready = () => {
       if (running.size) throw new Error('Ferme Minecraft avant de mettre à jour Basalt')
+      if (hosting.running()) throw new Error('Arrête ton serveur avant de mettre à jour Basalt')
       if ([...tasks.values()].some(t => t.status === 'running')) throw new Error('Attends la fin des téléchargements en cours')
     }
     ready()
@@ -383,7 +396,7 @@ const api: Api = {
     return null
   },
   worlds: id => saves.list(id),
-  async backupWorld(id, folder) { idle(id); await task(`Sauvegarde de ${folder}`, id, () => saves.backup(id, folder)) },
+  async backupWorld(id, folder) { if (!isHost(id)) idle(id); await task(`Sauvegarde de ${folder}`, id, () => hosting.freeze(id, () => saves.backup(id, folder))) },
   async restoreBackup(id, file) { await task('Restauration du monde', id, () => saves.restore(id, file)) },
   async deleteWorld(id, folder) { idle(id); await shell.trashItem(instances.child(id, 'saves', folder)) },
   screenshots: id => saves.screenshots(id),
@@ -506,7 +519,9 @@ const api: Api = {
     return true
   },
   async invite(id, serverId) {
-    const inst = await instances.get(id), server = serverId ? (await servers.list()).find(s => s.id === serverId) : undefined
+    const inst = await instances.get(id), mine = serverId ? (await hosting.list()).find(h => h.id === serverId) : undefined, address = mine && (mine.live.internet ?? mine.live.home)
+    if (mine && !address) throw new Error("Ce serveur n'a pas encore d'adresse")
+    const server = mine ? { id: mine.id, name: mine.name, address: address! } : serverId ? (await servers.list()).find(s => s.id === serverId) : undefined
     if (serverId && !server) throw new Error('Serveur inconnu')
     const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('downloads'), `${inst.name.replace(/[\\/:*?"<>|]/g, '-')}.basalt`), filters: [{ name: fr`Invitation Basalt`, extensions: ['basalt'] }] })
     if (r.canceled || !r.filePath) return false
@@ -531,6 +546,50 @@ const api: Api = {
   async removeProject(id) { await projects.remove(id); push() },
   async removeProjectVersion(id, versionId) { await projects.removeVersion(id, versionId); push() },
   servers: () => servers.list(),
+  async createHost(o) {
+    if (o.eula !== true) throw new Error('Accepte le contrat de Minecraft pour créer un serveur')
+    const loader = (['fabric', 'forge', 'neoforge', 'quilt'] as const).find(l => l === o.loader) ?? 'vanilla'
+    if (!(await mojang.versions()).some(v => v.id === o.mcVersion)) throw new Error(`La version ${o.mcVersion} de Minecraft n'existe pas`)
+    const inst = await task(`Création de ${String(o.name).trim() || 'ton serveur'}`, undefined, step => hosting.create({
+      name: String(o.name), mcVersion: o.mcVersion, loader, loaderVersion: loader !== 'vanilla' && o.loaderVersion ? String(o.loaderVersion) : undefined, memoryMb: memory(o.memoryMb),
+      from: o.from, world: o.world, seed: o.seed?.trim().slice(0, 100), props: Object.fromEntries(Object.entries(o.props).map(([k, v]) => [k, String(v)])), op: account ? { name: account.name, uuid: account.uuid } : undefined, step,
+    }))
+    await instances.update(inst.id, i => { i.autoBackup = true })
+    push()
+    return (await hosting.list()).find(h => h.id === inst.id)!
+  },
+  async startHost(id) {
+    const inst = await instances.get(id)
+    if (!hosting.running(id)) logs.set(id, [])
+    await task(`Ouverture de ${inst.name}`, id, async step => {
+      if (inst.autoBackup && !hosting.running(id)) await saves.autoBackup(id, step('Sauvegarde des mondes'))
+      await hosting.start(id, step)
+    })
+  },
+  stopHost: (id, force) => hosting.stop(id, force === true),
+  async restartHost(id) { await hosting.stop(id); await api.startHost(id) },
+  async deleteHost(id) {
+    idle(id)
+    if (!isHost(id)) throw new Error('Serveur inconnu')
+    const inst = await instances.get(id)
+    const r = await dialog.showMessageBox(win!, {
+      type: 'warning', buttons: [fr`Garder`, fr`Supprimer le serveur`], defaultId: 0, cancelId: 0,
+      message: fr`Supprimer « ${inst.name} » ?`, detail: fr`Son monde, ses mods et ses sauvegardes seront effacés définitivement.`,
+    })
+    if (r.response !== 1) return false
+    idle(id)
+    await instances.remove(id)
+    crashes.delete(id)
+    push()
+    return true
+  },
+  async hostCommand(id, text) { hosting.command(id, String(text)) },
+  hostProps: id => hosting.props(id),
+  saveHostProps: (id, patch) => hosting.saveProps(id, patch),
+  async updateHost(id, p) { await hosting.setHost(id, p); push() },
+  hostPlayers: id => hosting.people(id),
+  hostPlayer: (id, action, name, reason) => hosting.player(id, action, String(name).trim(), reason && String(reason)),
+  hostMemory: id => hosting.memory(id),
   async saveServer(o) {
     const before = (await servers.list()).find(s => s.id === o.id), s = await servers.save(o)
     // Une adresse ou un seuil changé : on repart de zéro.
@@ -545,6 +604,7 @@ const api: Api = {
   storage: () => storage(root, instances),
   async clean() {
     if (running.size) throw new Error("Ferme d'abord le jeu")
+    if (hosting.running()) throw new Error("Arrête d'abord le serveur")
     if ([...tasks.values()].some(t => t.status === 'running')) throw new Error('Attends la fin des téléchargements en cours')
     return task('Nettoyage', undefined, () => clean(root, instances))
   },
@@ -586,6 +646,7 @@ const api: Api = {
   async dismissCrash(id) { crashes.delete(id); push() },
   async play(id, demo, world, server) {
     if (running.has(id)) throw new Error('Cette instance est déjà lancée')
+    if (isHost(id)) throw new Error('Instance inconnue')
     if (!demo && !account) throw new Error('Connecte ton compte Microsoft pour jouer')
     running.set(id, null)
     crashes.delete(id)
@@ -615,7 +676,7 @@ const api: Api = {
         if (hiddenByGame && !running.size) { hiddenByGame = false; win?.show() }
         await instances.update(id, i => { i.playSeconds += Math.round((Date.now() - start) / 1000) }).catch(() => {})
         push()
-        if (!running.size && win && !win.isVisible()) app.quit()
+        if (!running.size && !hosting.running() && win && !win.isVisible()) app.quit()
       })
       await instances.update(id, i => { i.lastPlayed = start })
       if (settings.hideOnLaunch) { hiddenByGame = true; win?.hide() }
@@ -708,6 +769,20 @@ const api: Api = {
 const load = () => { void win?.loadFile(join(__dirname, '../ui/index.html'), { query: { lang } }) }
 const applyLang = () => setLang(settings.language === 'system' ? app.getLocale() : settings.language)
 
+let leaving = false, stoppedAll = false
+/** Un serveur ouvert s'arrête avec Basalt : on prévient, puis on enregistre le monde avant de partir. */
+async function leave() {
+  if (leaving) return
+  leaving = true
+  const n = await hosting.players()
+  const r = await dialog.showMessageBox(win!, {
+    type: 'question', buttons: [fr`Laisser ouvert`, fr`Arrêter et quitter`], defaultId: 0, cancelId: 0, message: fr`Ton serveur est encore ouvert`,
+    detail: `${n > 1 ? fr`${n} joueurs y jouent en ce moment.` : n ? fr`1 joueur y joue en ce moment.` : fr`Personne n'y joue en ce moment.`} ${fr`Il s'arrête quand Basalt se ferme. Tu peux aussi réduire la fenêtre et le laisser tourner.`}`,
+  })
+  leaving = false
+  if (r.response === 1) app.quit()
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1240, height: 800, minWidth: 940, minHeight: 620, show: false, backgroundColor: colors().color, title: 'Basalt',
@@ -730,7 +805,11 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', e => e.preventDefault())
   // Tant qu'un jeu tourne, on se cache au lieu de quitter pour ne pas perdre son suivi.
-  win.on('close', e => { if (running.size && !quitting) { e.preventDefault(); win!.hide() } })
+  win.on('close', e => {
+    if (quitting) return
+    if (hosting.running()) { e.preventDefault(); void leave() }
+    else if (running.size) { e.preventDefault(); win!.hide() }
+  })
   load()
 }
 
@@ -760,7 +839,12 @@ else {
   app.on('second-instance', (_e, argv) => { incoming = sharedFile(argv) ?? incoming; win?.show(); win?.focus(); push() })
   // Mac : un clic sur l'icône du Dock ramène la fenêtre cachée.
   app.on('activate', () => { if (win && !win.isDestroyed()) win.show() })
-  app.on('before-quit', () => { quitting = true })
+  app.on('before-quit', e => {
+    quitting = true
+    if (stoppedAll || !hosting.running()) return
+    e.preventDefault()
+    void hosting.stopAll().finally(() => { stoppedAll = true; app.quit() })
+  })
   app.on('window-all-closed', () => app.quit())
   void app.whenReady().then(async () => {
     note('système prêt')

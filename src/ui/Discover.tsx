@@ -4,7 +4,7 @@ import { marked } from 'marked'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { Instance, Project, ProjectKind, ProjectVersion, SearchHit, SearchQuery, Source } from '../shared/types'
-import { Empty, loaderName, Tabs, type Shared } from './common'
+import { contentOf, Empty, loaderName, Tabs, type Shared } from './common'
 import { ago, api, compact } from './lib'
 import { VersionDialog } from './Versions'
 
@@ -34,7 +34,9 @@ export function Discover({ target, kind: firstKind, open: firstOpen, from, query
   const [total, setTotal] = useState(0)
   const [status, setStatus] = useState<'loading' | 'ready' | string>('loading')
   const [busy, setBusy] = useState<string[]>([])
-  const inst = state.instances.find(i => i.id === into)
+  const all = [...state.instances, ...state.hosts], chosen = all.find(i => i.id === into)
+  // Un serveur ne reçoit que des mods.
+  const inst = chosen?.host && kind !== 'mod' ? state.instances[0] : chosen, hosted = !!inst?.host
   const mcVersion = kind === 'modpack' ? undefined : inst?.mcVersion
   const loader = kind === 'mod' && inst?.loader !== 'vanilla' ? inst?.loader : undefined
   const seq = useRef(0), root = useRef<HTMLDivElement>(null), scroll = useRef(0)
@@ -46,24 +48,24 @@ export function Discover({ target, kind: firstKind, open: firstOpen, from, query
     setStatus('loading')
     if (!offset) setHits([])
     try {
-      const r = await api.search({ source, kind, query, sort, mcVersion, loader, category: source === 'modrinth' && category ? category : undefined, offset })
+      const r = await api.search({ source, kind, query, sort, mcVersion, loader, server: hosted || undefined, category: source === 'modrinth' && category ? category : undefined, offset })
       if (mine !== seq.current) return
       setHits(h => offset ? [...h, ...r.hits] : r.hits); setTotal(r.total); setStatus('ready')
     } catch (e) { if (mine === seq.current) setStatus((e as Error).message) }
-  }, [source, locked, kind, query, sort, mcVersion, loader, category])
+  }, [source, locked, kind, query, sort, mcVersion, loader, hosted, category])
   useEffect(() => { void load(0) }, [load])
 
   const main = () => root.current?.closest('main')
   const show = (id: string) => { scroll.current = main()?.scrollTop ?? 0; setOpen(id); requestAnimationFrame(() => main()?.scrollTo(0, 0)) }
   // Ouvert depuis une instance, le projet ramène à son contenu, à la même ligne.
-  const origin = open === firstOpen ? state.instances.find(i => i.id === from) : undefined
-  const back = () => { if (origin) return go({ page: 'instance', id: origin.id, tab: 'content', focus: open }); setOpen(undefined); requestAnimationFrame(() => main()?.scrollTo(0, scroll.current)) }
+  const origin = open === firstOpen ? all.find(i => i.id === from) : undefined
+  const back = () => { if (origin) return go(contentOf(origin, open)); setOpen(undefined); requestAnimationFrame(() => main()?.scrollTo(0, scroll.current)) }
 
   const install: Install = async (projectId, versionId) => {
     setBusy(b => [...b, projectId])
     await run(async () => {
       if (kind === 'modpack') { const i = await api.installModpack(projectId, versionId); go({ page: 'instance', id: i.id }) }
-      else { const added = await api.installProject(into, projectId, kind, versionId); say(added.length ? fr`Ajouté à ${inst!.name} : ${added.join(', ')}` : fr`À télécharger sur CurseForge : ouvre ${inst!.name} pour voir le lien`) }
+      else { const added = await api.installProject(inst!.id, projectId, kind, versionId); say(added.length ? fr`Ajouté à ${inst!.name} : ${added.join(', ')}` : fr`À télécharger sur CurseForge : ouvre ${inst!.name} pour voir le lien`) }
     })
     setBusy(b => b.filter(x => x !== projectId))
   }
@@ -74,8 +76,9 @@ export function Discover({ target, kind: firstKind, open: firstOpen, from, query
     if (kind !== 'modpack' && inst?.content.some(c => c.projectId === id || `cf:${c.curse}` === id)) return <button title={fr`Installé`} onClick={choose}>{fr`Changer de version`}</button>
     return <div className="split"><button className={main ? 'primary' : undefined} disabled={kind !== 'modpack' && !inst} title={kind === 'modpack' || inst ? undefined : fr`Crée d'abord une instance`} onClick={() => install(id)}><Download />{kind === 'modpack' ? fr`Installer` : fr`Ajouter`}</button><button className={main ? 'primary' : undefined} disabled={kind !== 'modpack' && !inst} title={fr`Choisir la version`} aria-label={fr`Choisir la version de ${title}`} onClick={choose}><ChevronDown /></button></div>
   }
-  const picker = kind !== 'modpack' && <select aria-label={fr`Installer dans`} title={fr`Installer dans`} value={into} onChange={e => setInto(e.target.value)}>
-    {!state.instances.length && <option value="">{fr`Aucune instance`}</option>}{state.instances.map(i => <option key={i.id} value={i.id}>{i.name} ({i.mcVersion} {loaderName(i)})</option>)}</select>
+  const picker = kind !== 'modpack' && <select aria-label={fr`Installer dans`} title={fr`Installer dans`} value={inst?.id ?? ''} onChange={e => setInto(e.target.value)}>
+    {!state.instances.length && <option value="">{fr`Aucune instance`}</option>}{state.instances.map(i => <option key={i.id} value={i.id}>{i.name} ({i.mcVersion} {loaderName(i)})</option>)}
+    {kind === 'mod' && state.hosts.some(h => h.loader !== 'vanilla') && <optgroup label={fr`Tes serveurs`}>{state.hosts.filter(h => h.loader !== 'vanilla').map(h => <option key={h.id} value={h.id}>{h.name} ({h.mcVersion} {loaderName(h)})</option>)}</optgroup>}</select>
 
   return <div ref={root} className="stack">
     {open && <ProjectPage key={open} id={open} kind={kind} inst={inst} back={back} run={run} busy={busy.includes(open)} install={install} origin={origin} action={title => action(open, title, true)} picker={picker} />}

@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, rm } from 'node:fs/promises'
-import { delimiter, join, relative } from 'node:path'
-import type { Loader, LoaderVersion } from '../shared/types'
+import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { basename, delimiter, join, relative } from 'node:path'
+import type { Instance, Loader, LoaderVersion } from '../shared/types'
 import { compareVersions, mavenPath, type Arg, type Library, type Mojang } from './mojang'
-import { cached, cachedJson, download, downloadAll, exists, getText, lock, writeJson, type Progress } from './net'
+import { cached, cachedJson, download, downloadAll, type Download, exists, getJson, getText, lock, writeJson, type Progress } from './net'
 import { readZip, safeJoin } from './zip'
 
 /** Ce qu'un loader ajoute à la version officielle du jeu. */
@@ -91,12 +91,15 @@ export async function loaderInstall(root: string, mojang: Mojang, loader: Modded
 
 interface Processor { sides?: string[]; jar: string; classpath: string[]; args: string[]; outputs?: Record<string, string> }
 interface InstallProfile {
-  data?: Record<string, { client: string }>
+  data?: Record<string, { client: string; server: string }>
   processors?: Processor[]
   libraries?: Library[]
+  /** Fichier à poser à côté du serveur, et place du serveur officiel. */
+  path?: string
+  serverJarPath?: string
   /** Ancien format, jusqu'à la 1.12. */
   install?: { path: string; filePath: string }
-  versionInfo?: Omit<LoaderProfile, 'libraries'> & { libraries: (Library & { clientreq?: boolean })[] }
+  versionInfo?: Omit<LoaderProfile, 'libraries'> & { libraries: (Library & { clientreq?: boolean; serverreq?: boolean })[] }
 }
 
 /** Installe Forge ou NeoForge comme le fait leur installateur officiel, sans ouvrir sa fenêtre. */
@@ -109,23 +112,9 @@ async function installForge(root: string, mojang: Mojang, loader: 'forge' | 'neo
   } catch { /* pas encore installé */ }
 
   step(`Téléchargement de ${name}`)(0, 1)
-  let url: string
-  if (loader === 'forge') {
-    const full = (await forgeList(root)).find(v => v === `${mc}-${version}` || v.startsWith(`${mc}-${version}-`))
-    if (!full) throw new Error(`Forge ${version} n'existe pas pour Minecraft ${mc}`)
-    url = `${FORGE}/${full}/forge-${full}-installer.jar`
-  } else {
-    // Le tout premier NeoForge, en 1.20.1, portait encore le nom de Forge.
-    url = mc === '1.20.1' ? `${NEO}/forge/1.20.1-${version}/forge-1.20.1-${version}-installer.jar` : `${NEO}/neoforge/${version}/neoforge-${version}-installer.jar`
-  }
   const work = join(root, 'tmp', randomBytes(6).toString('hex')), installer = join(work, 'installer.jar')
   try {
-    await mkdir(work, { recursive: true })
-    await download({ url, path: installer, sha1: (await getText(`${url}.sha1`)).trim().slice(0, 40) })
-    let raw = '', rawVersion = ''
-    await readZip(installer, n => n === 'install_profile.json' ? b => { raw = b.toString('utf8') } : n === 'version.json' ? b => { rawVersion = b.toString('utf8') } : null)
-    if (!raw) throw new Error(`L'installateur de ${name} est illisible`)
-    const spec = JSON.parse(raw) as InstallProfile
+    const { spec, rawVersion } = await fetchInstaller(root, loader, mc, version, work)
     const files: string[] = []
     let profile: LoaderProfile
 
@@ -152,11 +141,32 @@ async function installForge(root: string, mojang: Mojang, loader: 'forge' | 'neo
   } finally { await rm(work, { recursive: true, force: true }) }
 }
 
+/** Télécharge l'installateur officiel et lit ce qu'il contient. */
+async function fetchInstaller(root: string, loader: 'forge' | 'neoforge', mc: string, version: string, work: string): Promise<{ spec: InstallProfile; rawVersion: string }> {
+  const name = LOADER_NAMES[loader], installer = join(work, 'installer.jar')
+  let url: string
+  if (loader === 'forge') {
+    const full = (await forgeList(root)).find(v => v === `${mc}-${version}` || v.startsWith(`${mc}-${version}-`))
+    if (!full) throw new Error(`Forge ${version} n'existe pas pour Minecraft ${mc}`)
+    url = `${FORGE}/${full}/forge-${full}-installer.jar`
+  } else {
+    // Le tout premier NeoForge, en 1.20.1, portait encore le nom de Forge.
+    url = mc === '1.20.1' ? `${NEO}/forge/1.20.1-${version}/forge-1.20.1-${version}-installer.jar` : `${NEO}/neoforge/${version}/neoforge-${version}-installer.jar`
+  }
+  await mkdir(work, { recursive: true })
+  await download({ url, path: installer, sha1: (await getText(`${url}.sha1`)).trim().slice(0, 40) })
+  let raw = '', rawVersion = ''
+  await readZip(installer, n => n === 'install_profile.json' ? b => { raw = b.toString('utf8') } : n === 'version.json' ? b => { rawVersion = b.toString('utf8') } : null)
+  if (!raw) throw new Error(`L'installateur de ${name} est illisible`)
+  return { spec: JSON.parse(raw) as InstallProfile, rawVersion }
+}
+
 /** Applique les étapes de l'installateur (renommage, correctifs). Renvoie les fichiers créés. */
-async function runProcessors(spec: InstallProfile, o: { root: string; libs: string; work: string; installer: string; mc: string; name: string; mojang: Mojang; step: (label: string) => Progress }): Promise<string[]> {
-  const todo = (spec.processors ?? []).filter(p => !p.sides || p.sides.includes('client'))
+async function runProcessors(spec: InstallProfile, o: { side?: 'server'; jar?: { java: string; client: string; mappings?: Omit<Download, 'path'> }; root: string; libs: string; work: string; installer: string; mc: string; name: string; mojang: Mojang; step: (label: string) => Progress }): Promise<string[]> {
+  const side = o.side ?? 'client'
+  const todo = (spec.processors ?? []).filter(p => !p.sides || p.sides.includes(side))
   if (!todo.length) return []
-  const { java, client, mappings } = await o.mojang.base(o.mc, o.step)
+  const { java, client, mappings } = o.jar ?? await o.mojang.base(o.mc, o.step)
   const lib = (coords: string) => safeJoin(o.libs, mavenPath(coords))
   await downloadAll((spec.libraries ?? []).flatMap(l => {
     const a = l.downloads?.artifact
@@ -165,10 +175,11 @@ async function runProcessors(spec: InstallProfile, o: { root: string; libs: stri
 
   const value = (v: string) => /^\[.*\]$/.test(v) ? lib(v.slice(1, -1)) : /^'.*'$/s.test(v) ? v.slice(1, -1) : v
   const vars: Record<string, string> = {
-    SIDE: 'client', MINECRAFT_JAR: client, MINECRAFT_VERSION: o.mc, ROOT: o.root, INSTALLER: o.installer, LIBRARY_DIR: o.libs,
+    SIDE: side, MINECRAFT_JAR: client, MINECRAFT_VERSION: o.mc, ROOT: o.root, INSTALLER: o.installer, LIBRARY_DIR: o.libs,
   }
   const made: string[] = []
-  for (const [k, { client: v }] of Object.entries(spec.data ?? {})) {
+  for (const [k, both] of Object.entries(spec.data ?? {})) {
+    const v = both[side]
     vars[k] = v.startsWith('/') ? safeJoin(o.work, v.slice(1)) : value(v)
     if (v.startsWith('[')) made.push(vars[k])
   }
@@ -204,4 +215,63 @@ function runJava(java: string, args: string[], cwd: string, name: string): Promi
     p.once('error', e => ko(new Error("Java n'a pas pu démarrer", { cause: e })))
     p.once('close', code => code === 0 ? ok() : ko(new Error(`L'installation de ${name} a échoué : ${(out.split('\n').findLast(l => /(Exception|Error)\b/.test(l)) ?? out.trim().split('\n').pop())?.trim().slice(0, 200) || `code ${code}`}`)))
   })
+}
+
+/** Télécharge des bibliothèques dans un dossier, et renvoie leurs chemins. */
+async function fetchLibraries(libs: string, list: Library[], progress: Progress): Promise<string[]> {
+  const all = list.map(l => { const a = l.downloads?.artifact, rel = a?.path ?? mavenPath(l.name); return { url: a?.url ?? `${(l.url ?? 'https://libraries.minecraft.net/').replace(/^http:/, 'https:').replace(/\/?$/, '/')}${rel}`, sha1: a?.sha1 ?? l.sha1, size: a?.size ?? l.size, path: safeJoin(libs, rel) } })
+  // Sans adresse, le fichier est fourni par l'installateur.
+  await downloadAll(all.filter(d => d.url), progress)
+  return all.map(d => d.path)
+}
+
+/** Installe dans son dossier tout ce qu'il faut pour faire tourner un serveur. Renvoie Java et la fin de sa commande. */
+export async function serverSoftware({ root, mojang, inst, dir, step }: { root: string; mojang: Mojang; inst: Instance; dir: string; step: (label: string) => Progress }): Promise<{ java: string; args: string[] }> {
+  const { mcVersion: mc, loader, loaderVersion: version = '' } = inst, libs = join(dir, 'libraries'), saved = join(dir, 'basalt-server.json'), key = `${loader} ${mc} ${version}`
+  const known = await readFile(saved, 'utf8').then(s => JSON.parse(s) as { key: string; args: string[] }, () => null)
+  // Une autre version : l'ancienne partirait en morceaux dans la nouvelle.
+  if (known && known.key !== key) for (const f of [saved, libs, join(dir, 'versions'), join(dir, 'server.jar'), join(dir, '.fabric'), join(dir, '.quilt')]) await rm(f, { recursive: true, force: true, maxRetries: 3 })
+  const jar = join(dir, 'server.jar'), base = await mojang.server(mc, jar, step)
+  if (known?.key === key && await exists(libs).then(l => l || loader === 'vanilla')) return { java: base.java, args: known.args }
+  if (loader !== 'vanilla' && !/^[\w.+-]+$/.test(version)) throw new Error(`Version de ${LOADER_NAMES[loader]} invalide`)
+  let args: string[]
+  if (loader === 'vanilla') args = ['-jar', 'server.jar']
+  else if (loader === 'fabric' || loader === 'quilt') {
+    const p = await getJson<{ mainClass: string; libraries: Library[] }>(`${loader === 'quilt' ? QUILT : FABRIC}/${encodeURIComponent(mc)}/${encodeURIComponent(version)}/server/json`)
+    const paths = await fetchLibraries(libs, p.libraries, step(`Téléchargement de ${LOADER_NAMES[loader]}`))
+    args = [`-D${loader === 'quilt' ? 'loader' : 'fabric'}.gameJarPath=server.jar`, '-cp', paths.map(f => relative(dir, f)).join(delimiter), p.mainClass]
+  } else args = await forgeServer({ root, mojang, loader, mc, version, dir, libs, base, step })
+  await writeJson(saved, { key, args })
+  return { java: base.java, args }
+}
+
+async function forgeServer(o: { root: string; mojang: Mojang; loader: 'forge' | 'neoforge'; mc: string; version: string; dir: string; libs: string; base: { java: string; mappings?: Omit<Download, 'path'> }; step: (label: string) => Progress }): Promise<string[]> {
+  const { root, loader, mc, dir, libs, step } = o, name = LOADER_NAMES[loader], work = join(root, 'tmp', randomBytes(6).toString('hex')), installer = join(work, 'installer.jar')
+  step(`Téléchargement de ${name}`)(0, 1)
+  try {
+    const { spec, rawVersion } = await fetchInstaller(root, loader, mc, o.version, work)
+    // Le fichier principal des anciens Forge cherche le serveur officiel sous ce nom.
+    const place = safeJoin(dir, (spec.serverJarPath ?? '{ROOT}/minecraft_server.{MINECRAFT_VERSION}.jar').replace('{LIBRARY_DIR}', '{ROOT}/libraries').replace(/^\{ROOT\}\//, '').replaceAll('{MINECRAFT_VERSION}', mc))
+    await mkdir(join(place, '..'), { recursive: true })
+    await copyFile(join(dir, 'server.jar'), place)
+    if (spec.versionInfo && spec.install) {
+      const main = basename(spec.install.filePath)
+      await readZip(installer, n => n === spec.install!.filePath ? safeJoin(dir, main) : null)
+      await fetchLibraries(libs, spec.versionInfo.libraries.filter(l => l.serverreq === true), step(`Bibliothèques de ${name}`))
+      return ['-jar', main]
+    }
+    await readZip(installer, n => n.startsWith('maven/') ? safeJoin(libs, n.slice(6)) : n.startsWith('data/') ? safeJoin(work, n) : null)
+    await fetchLibraries(libs, (JSON.parse(rawVersion) as LoaderProfile).libraries, step(`Bibliothèques de ${name}`))
+    await runProcessors(spec, { side: 'server', jar: { java: o.base.java, client: place, mappings: o.base.mappings }, root: dir, libs, work, installer, mc, name, mojang: o.mojang, step })
+    let main = ''
+    if (spec.path) { main = basename(mavenPath(spec.path)); const from = safeJoin(libs, mavenPath(spec.path)); if (await exists(from)) await copyFile(from, join(dir, main)); else main = '' }
+    // Depuis la 1.17, la commande est écrite dans un fichier.
+    const folder = join(libs, 'net', ...(loader === 'neoforge' && mc !== '1.20.1' ? ['neoforged', 'neoforge'] : loader === 'neoforge' ? ['neoforged', 'forge'] : ['minecraftforge', 'forge']))
+    for (const v of await readdir(folder).catch(() => [])) {
+      const file = join(folder, v, process.platform === 'win32' ? 'win_args.txt' : 'unix_args.txt')
+      if (await exists(file)) return [`@${relative(dir, file).replaceAll('\\', '/')}`]
+    }
+    if (!main) throw new Error(`L'installation de ${name} est incomplète. Relance le serveur pour réessayer.`)
+    return ['-jar', main]
+  } finally { await rm(work, { recursive: true, force: true }) }
 }

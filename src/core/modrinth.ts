@@ -37,7 +37,7 @@ export interface PackIndex {
 
 export function searchUrl(q: SearchQuery): string {
   const facets = [[`project_type:${q.kind}`]]
-  if (q.kind === 'mod') facets.push(loadersFor('mod', q.loader).map(l => `categories:${l}`), ['client_side:required', 'client_side:optional'])
+  if (q.kind === 'mod') facets.push(loadersFor('mod', q.loader).map(l => `categories:${l}`), q.server ? ['server_side:required', 'server_side:optional'] : ['client_side:required', 'client_side:optional'])
   if (q.kind === 'modpack') facets.push(MODDED.map(l => `categories:${l}`))
   if (q.kind === 'shader') facets.push(['categories:iris'])
   if (q.category) facets.push([`categories:${q.category}`])

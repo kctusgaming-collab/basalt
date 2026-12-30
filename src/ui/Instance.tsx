@@ -69,8 +69,8 @@ function MissingFiles({ inst, run }: Props) {
       <button className="icon" aria-label={fr`Ignorer ${m.title}`} title={fr`Ignorer`} onClick={() => run(() => api.ignoreMissing(inst.id, m.file))}><X /></button></li>)}</ul></section>
 }
 
-function Content(p: Props & { focus?: string }) {
-  const { inst, go, run, live, say } = p, last = inst.history?.[0]
+export function Content(p: Props & { focus?: string; hosted?: boolean }) {
+  const { hosted, inst, go, run, live, say } = p, last = inst.history?.[0]
   const [filter, setFilter] = useState('')
   const [kind, setKind] = useState<ContentKind | ''>('')
   const [updates, setUpdates] = useState<ContentUpdate[]>([])
@@ -87,13 +87,13 @@ function Content(p: Props & { focus?: string }) {
   const check = () => wait(async () => { const u = await api.checkUpdates(inst.id); setUpdates(u); if (!u.length) say(fr`Tout est à jour`) })
   const apply = (list: ContentUpdate[]) => wait(async () => { await api.applyUpdates(inst.id, list); setUpdates(u => u.filter(x => !list.includes(x))); say(list.length > 1 ? fr`${list.length} éléments mis à jour` : fr`${list[0].title} est à jour`) })
   const add = <button className="primary" onClick={() => go({ page: 'discover', target: inst.id })}><Plus />{fr`Ajouter`}</button>
-  if (!inst.content.length) return <><Pack {...p} /><MissingFiles {...p} /><Empty title={fr`Rien d'installé pour l'instant`}><p>{fr`Ajoute des mods, des textures ou des shaders depuis Modrinth ou CurseForge, ou dépose des fichiers dans cette fenêtre.`}</p>{add}</Empty></>
+  if (!inst.content.length) return <><Pack {...p} /><MissingFiles {...p} /><Empty title={fr`Rien d'installé pour l'instant`}><p>{hosted ? fr`Ajoute des mods depuis Modrinth ou CurseForge, ou dépose des fichiers dans cette fenêtre. Tes joueurs devront souvent avoir les mêmes.` : fr`Ajoute des mods, des textures ou des shaders depuis Modrinth ou CurseForge, ou dépose des fichiers dans cette fenêtre.`}</p>{add}</Empty></>
   return <><Pack {...p} /><MissingFiles {...p} />
     <div className="toolbar"><div className="search"><Search /><input type="search" aria-label={fr`Filtrer`} placeholder={fr`Filtrer le contenu (${inst.content.length})`} value={filter} onChange={e => setFilter(e.target.value)} /></div>
-      <select aria-label={fr`Type`} value={kind} onChange={e => setKind(e.target.value as ContentKind | '')}><option value="">{fr`Tout`}</option><option value="mod">{fr`Mods`}</option><option value="resourcepack">{fr`Packs de textures`}</option><option value="shader">{fr`Shaders`}</option></select>
+      {!hosted && <select aria-label={fr`Type`} value={kind} onChange={e => setKind(e.target.value as ContentKind | '')}><option value="">{fr`Tout`}</option><option value="mod">{fr`Mods`}</option><option value="resourcepack">{fr`Packs de textures`}</option><option value="shader">{fr`Shaders`}</option></select>}
       {updates.length ? <button disabled={busy || live} onClick={() => apply(updates)}><Download />{busy ? fr`Mise à jour…` : fr`Tout mettre à jour (${updates.length})`}</button>
         : <button disabled={busy} onClick={check}><RefreshCw className={busy ? 'spin' : ''} />{busy ? fr`Vérification…` : fr`Mises à jour`}</button>}{add}</div>
-    {live && <p className="note">{fr`Ferme le jeu pour modifier le contenu.`}</p>}
+    {live && <p className="note">{hosted ? fr`Arrête le serveur pour modifier ses mods.` : fr`Ferme le jeu pour modifier le contenu.`}</p>}
     {last && <div className="undo"><span>{last.pack ? last.pack.version ? fr`Version changée, avant : ${last.pack.title}` : fr`${last.pack.title} mis à jour` : last.items.length > 1 ? fr`${last.items.length} éléments mis à jour` : fr`${last.items[0]?.old.title} mis à jour`} {ago(last.at)}</span><button disabled={busy || live} onClick={() => wait(async () => { await undo(inst, say); setUpdates([]) })}><Undo2 />{fr`Annuler`}</button></div>}
     {choosing && <VersionDialog id={choosing.projectId!} title={choosing.title} kind={choosing.kind} inst={inst} close={() => setChoosing(null)} install={v => wait(async () => {
       const added = await api.installProject(inst.id, choosing.projectId!, choosing.kind, v)
@@ -135,20 +135,23 @@ function Worlds({ inst, live, run, play, state, say }: Props) {
   </>
 }
 
-function Logs({ id, say, report }: { id: string } & Pick<Shared, 'say' | 'report'>) {
+export function Logs({ id, say, report, empty }: { id: string; empty?: string } & Pick<Shared, 'say' | 'report'>) {
   const [lines, setLines] = useState<string[]>([])
   const [filter, setFilter] = useState('')
-  const box = useRef<HTMLPreElement>(null), stick = useRef(true)
+  const box = useRef<HTMLPreElement>(null), stick = useRef(true), top = useRef(0)
   useEffect(() => {
     void api.logs(id).then(setLines)
     return on('log', l => { if (l.id === id) setLines(p => [...p, ...l.lines].slice(-5000)) })
   }, [id])
   useEffect(() => { if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight }, [lines])
-  if (!lines.length) return <Empty title={fr`Journal vide`}><p>{fr`Lance l'instance pour voir ici ce que Minecraft écrit.`}</p></Empty>
+  if (!lines.length) return <Empty title={fr`Journal vide`}><p>{empty ?? fr`Lance l'instance pour voir ici ce que Minecraft écrit.`}</p></Empty>
   const shown = filter ? lines.filter(l => l.toLowerCase().includes(filter.toLowerCase())) : lines
   return <><div className="toolbar"><div className="search"><Search /><input type="search" aria-label={fr`Filtrer le journal`} placeholder={fr`Filtrer le journal`} value={filter} onChange={e => setFilter(e.target.value)} /></div>
     <button onClick={() => navigator.clipboard.writeText(lines.join('\n')).then(() => say(fr`Journal copié`))}><Copy />{fr`Copier`}</button><button onClick={() => report(id)}><LifeBuoy />{fr`Signaler`}</button></div>
-    <pre className="logs" ref={box} tabIndex={0} onScroll={e => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 40 }}>
+    <pre className="logs" ref={box} tabIndex={0} onScroll={e => { const b = e.currentTarget; // Seul un défilement vers le haut arrête de suivre : les lignes arrivent parfois plus vite que cet événement.
+      if (b.scrollHeight - b.scrollTop - b.clientHeight < 40) stick.current = true
+      else if (b.scrollTop < top.current) stick.current = false
+      top.current = b.scrollTop }}>
       {shown.map((l, i) => <div key={i} data-level={/\[(?:[^\]]*\/)?(WARN|ERROR|FATAL)\]/.exec(l)?.[1]}>{l}</div>)}</pre></>
 }
 

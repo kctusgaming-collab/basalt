@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, writeFile, access, mkdir, readdir, utimes } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile, access, mkdir, readdir, rm, utimes } from 'node:fs/promises'
+import { createSocket } from 'node:dgram'
+import { createServer as createHttp } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -807,4 +809,77 @@ test('anglais : chaque texte a sa traduction', async () => {
     assert.equal(core.tr('« x » a besoin de « y » [4,), qui manque'), '“x” needs “y” [4,), which is missing')
     assert.equal(core.tr('Texte inconnu'), 'Texte inconnu')
   } finally { core.setLang('fr') }
+})
+
+test("serveurs : réglages, journal et explications", () => {
+  const old = '#Minecraft server properties\nmotd=\\u00c9t\\u00e9 \\: chez moi\ngamemode=1\nserver-port=25565\nlevel-seed=\n'
+  assert.deepEqual(core.parseProps(old), { motd: 'Été : chez moi', gamemode: 'creative', 'server-port': '25565', 'level-seed': '' })
+  const next = core.patchProps(old, { motd: 'Noël\nici', gamemode: 'adventure', pvp: 'false' }, '1.12.2')
+  assert.equal(next, '#Minecraft server properties\nmotd=No\\u00ebl\\nici\ngamemode=2\nserver-port=25565\nlevel-seed=\npvp=false\n')
+  assert.equal(core.parseProps(next).motd, 'Noël\nici')
+  assert.match(core.patchProps(old, { gamemode: 'adventure' }, '26.3'), /gamemode=adventure/)
+  const t = '[10:00:00] [Server thread/INFO]'
+  assert.deepEqual(core.readLine(`${t}: Steve joined the game`), { join: 'Steve' })
+  assert.deepEqual(core.readLine(`${t}: System chat: Steve left the game`), { leave: 'Steve' })
+  assert.deepEqual(core.readLine(`${t} [minecraft/DedicatedServer]: Done (1.5s)! For help, type "help"`), { ready: true })
+  // Un joueur ne peut pas se faire passer pour le serveur.
+  for (const l of ['<Steve> Alex joined the game', '<Steve> : Alex left the game', '[Not Secure] <Steve> Saved the game']) assert.deepEqual(core.readLine(`${t}: ${l}`), {})
+  assert.match(core.explainHost(['**** FAILED TO BIND TO PORT!'], 25570).title, /25570/)
+  assert.equal(core.explainHost(['Tout va bien'], 25565), null)
+})
+
+test('serveurs : rangés à part, mods et mondes gérés comme une instance', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'basalt-')); t.after(() => rm(root, { recursive: true, force: true }))
+  const instances = new core.Instances(root), hosting = new core.Hosting({ root, instances, mojang: null, logs: () => [], onLog() {}, onChange() {}, onCrash() {} })
+  const src = await instances.create({ name: 'Survie', mcVersion: '1.21.1', loader: 'fabric', memoryMb: 2048 }), game = instances.gameDir(src.id)
+  await mkdir(join(game, 'mods'), { recursive: true }); await mkdir(join(game, 'saves', 'Chez moi'), { recursive: true }); await mkdir(join(game, 'config'))
+  await writeFile(join(game, 'saves', 'Chez moi', 'level.dat'), 'x'); await writeFile(join(game, 'config', 'a.json'), '{}')
+  const jar = (name, j) => core.writeZip(join(game, 'mods', name), [{ name: 'fabric.mod.json', data: Buffer.from(JSON.stringify(j)) }])
+  await jar('carte.jar', { id: 'carte', environment: 'client' })
+  await jar('blocs.jar', { id: 'blocs', environment: '*', mixins: [{ config: 'a', environment: 'client' }] })
+  const make = (o = {}) => hosting.create({ name: 'Mon serveur', mcVersion: '1.21.1', loader: 'fabric', memoryMb: 2048, props: { motd: 'Salut' }, step: () => () => {}, ...o })
+  const h = await make({ from: src.id, world: 'Chez moi' })
+  assert.match(h.id, /^s--mon-serveur-/)
+  assert.deepEqual(h.content.map(c => c.file), ['blocs.jar'])
+  assert.deepEqual((await instances.list()).map(i => i.id), [src.id])
+  const saves = new core.Saves(instances)
+  assert.deepEqual((await saves.list(h.id)).worlds.map(w => w.folder), ['world'])
+  await saves.backup(h.id, 'world'); await saves.restore(h.id, (await saves.list(h.id)).backups[0].file)
+  await hosting.setHost(h.id, { world: 'world-restore' })
+  assert.equal((await instances.get(h.id)).host.world, 'world-restore')
+  await assert.rejects(hosting.setHost(h.id, { world: 'absent' }), /introuvable/)
+  await assert.rejects(hosting.setHost(h.id, { port: 80 }), /1024/)
+  const two = await make()
+  assert.notEqual(two.host.port, h.host.port)
+  await hosting.saveProps(h.id, { 'max-players': '5', 'server-port': '1', 'rcon.password': 'x' })
+  assert.deepEqual(await hosting.props(h.id), { motd: 'Salut', 'level-seed': '', 'max-players': '5' })
+  await writeFile(join(instances.gameDir(h.id), 'ops.json'), JSON.stringify([{ uuid: 'a', name: 'Steve', level: 4 }]))
+  await hosting.player(h.id, 'deop', 'steve')
+  assert.deepEqual((await hosting.people(h.id)).ops, [])
+  await assert.rejects(hosting.player(h.id, 'op', 'a b; stop'), /valable/)
+})
+
+test('box : ouvre, prolonge et referme un port', async t => {
+  let ip = '82.1.2.3', refuse = 725
+  const calls = []
+  const web = createHttp((q, r) => {
+    if (q.method === 'GET') return r.end(`<root><service><serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType><controlURL>/ctl</controlURL></service></root>`)
+    let b = ''; q.on('data', d => { b += d }).on('end', () => {
+      const action = /#(\w+)/.exec(q.headers.soapaction)[1], lease = /<NewLeaseDuration>(\d+)/.exec(b)?.[1]
+      calls.push(lease ? `${action} ${/<NewInternalClient>([\d.]+)/.exec(b)[1]} ${lease}` : action)
+      if (action === 'AddPortMapping' && refuse && (refuse !== 725 || lease !== '0')) { r.statusCode = 500; return r.end(`<errorCode>${refuse}</errorCode>`) }
+      r.end(action === 'GetExternalIPAddress' ? `<NewExternalIPAddress>${ip}</NewExternalIPAddress>` : '<ok/>')
+    })
+  })
+  await new Promise(ok => web.listen(0, '127.0.0.1', ok)); t.after(() => web.close())
+  const box = createSocket('udp4'); await new Promise(ok => box.bind(0, '127.0.0.1', ok)); t.after(() => box.close())
+  box.on('message', (_, from) => box.send(`HTTP/1.1 200 OK\r\nLOCATION: http://127.0.0.1:${web.address().port}/d.xml\r\n\r\n`, from.port, from.address))
+  const open = () => core.openPort(25565, { address: '127.0.0.1', port: box.address().port }, 300)
+  const o = await open()
+  assert.equal(o.ip, ip); await o.close()
+  assert.deepEqual(calls, ['GetExternalIPAddress', 'AddPortMapping 127.0.0.1 7200', 'AddPortMapping 127.0.0.1 0', 'DeletePortMapping'])
+  refuse = 718; await assert.rejects(open(), /déjà ouvert/)
+  ip = '100.70.1.2'; await assert.rejects(open(), /opérateur/)
+  await assert.rejects(core.openPort(25565, { address: '127.0.0.1', port: 9 }, 100), /pas répondu/)
+  assert.equal(core.homeAddress({ docker0: [{ family: 'IPv4', address: '172.17.0.1' }], en0: [{ family: 'IPv4', address: '192.168.1.20' }] }), '192.168.1.20')
 })

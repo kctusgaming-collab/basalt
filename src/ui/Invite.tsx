@@ -1,7 +1,7 @@
 import { UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { fr } from '../shared/i18n'
-import type { Instance, Server } from '../shared/types'
+import type { Host, Instance, Server } from '../shared/types'
 import { Dialog, loaderName, type Shared } from './common'
 import { api } from './lib'
 
@@ -9,11 +9,11 @@ import { api } from './lib'
 export const homeOnly = (a: string) => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)|\.local(:|$)/i.test(a)
 
 /** Prépare le fichier à envoyer à un ami : l'instance, et le serveur où se retrouver. */
-export function InviteDialog({ inst, server, run, say, close }: Pick<Shared, 'run' | 'say'> & { inst: Instance; server?: string; close: () => void }) {
-  const [servers, setServers] = useState<Server[]>([])
+export function InviteDialog({ inst, server, hosts, run, say, close }: Pick<Shared, 'run' | 'say'> & { inst: Instance; server?: string; hosts: Host[]; close: () => void }) {
+  const [servers, setServers] = useState<Server[]>(() => hosts.flatMap(h => { const address = h.live.internet ?? h.live.home; return address ? [{ id: h.id, name: h.name, address, instanceId: h.host.instanceId }] : [] }))
   const [pick, setPick] = useState(server ?? '')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { api.servers().then(l => { setServers(l); if (server === undefined) setPick(l.find(s => s.instanceId === inst.id)?.id ?? '') }, () => {}) }, [inst.id, server])
+  useEffect(() => { api.servers().then(l => { setServers(mine => [...mine, ...l]); if (server === undefined) setPick(l.find(s => s.instanceId === inst.id)?.id ?? '') }, () => {}) }, [inst.id, server])
   const chosen = servers.find(s => s.id === pick)
   const make = async () => {
     setBusy(true)

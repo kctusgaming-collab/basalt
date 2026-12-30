@@ -31,7 +31,7 @@ export interface VersionJson {
   mainClass: string
   assets: string
   assetIndex: { id: string; url: string; sha1: string; size: number }
-  downloads: { client: { url: string; sha1: string; size: number }; client_mappings?: { url: string; sha1: string; size: number } }
+  downloads: { client: { url: string; sha1: string; size: number }; client_mappings?: { url: string; sha1: string; size: number }; server?: { url: string; sha1: string; size: number }; server_mappings?: { url: string; sha1: string; size: number } }
   libraries: Library[]
   arguments?: { game: Arg[]; jvm: Arg[] }
   minecraftArguments?: string
@@ -125,6 +125,16 @@ export class Mojang {
       await downloadAll([{ ...json.downloads.client, url: official(json.downloads.client.url), path: client }], step('Fichiers du jeu'))
       const names = json.downloads.client_mappings
       return { java, client, mappings: names && { ...names, url: official(names.url) } }
+    })
+  }
+  /** Java et le serveur officiel, posé à l'endroit demandé. */
+  server(id: string, path: string, step: (label: string) => Progress): Promise<{ java: string; mappings?: Omit<Download, 'path'> }> {
+    return lock(`game:${this.root}`, async () => {
+      const json = await this.version(id), { server, server_mappings: names } = json.downloads
+      if (!server) throw new Error(`Mojang ne fournit pas de serveur pour Minecraft ${id}`)
+      const java = await this.java(json.javaVersion?.component ?? 'jre-legacy', effectiveTarget(this.host, json.libraries), step('Java'))
+      await downloadAll([{ ...server, url: official(server.url), path }], step('Serveur de Minecraft'))
+      return { java, mappings: names && { ...names, url: official(names.url) } }
     })
   }
   private client = (id: string) => join(this.root, 'versions', id, `${id}.jar`)
