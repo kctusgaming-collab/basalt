@@ -30,7 +30,7 @@ say('profil visible de dehors', /basalt/i.test(readFileSync(join(APPDATA, mc, 'l
 say('versions dehors', existsSync(join(APPDATA, mc, 'versions')) ? readdirSync(join(APPDATA, mc, 'versions')) : [])
 const h = await call('createHost', { name: 'S', mcVersion: '1.21.11', loader: 'vanilla', memoryMb: 1500, props: {}, eula: true }); say('serveur', h.e ?? 'créé')
 if (h.v) {
-  let live; for (let i = 0; i < 90; i++) { live = (await call('state')).v.hosts[0].live; if (live.status !== 'starting') break; await sleep(2000) }
+  let live; for (let i = 0; i < 60; i++) { live = (await call('state')).v.hosts[0].live; if (live.status === 'running') break; await sleep(2000) }
   say('serveur ouvert', live.status)
   say('port joignable', await new Promise(ok => { const s = connect(h.v.host.port, '127.0.0.1', () => { s.destroy(); ok(true) }); s.on('error', e => ok(e.code)) }))
   await call('stopHost', h.v.id); await sleep(5000)
