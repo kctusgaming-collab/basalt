@@ -1,4 +1,4 @@
-import { CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
+import { Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,10 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.25.0', items: [
+    { icon: <ListPlus />, title: fr`Tes listes de mods`, text: fr`Garde tes mods préférés dans une liste, puis ajoute-les d'un coup à n'importe quelle instance. Basalt prend la bonne version et te dit lesquels n'existent pas.`, open: [{ page: 'discover', lists: true }, fr`Voir mes listes`] },
+    { icon: <Earth />, title: fr`Tous tes mondes au même endroit`, text: fr`Leur taille, leur dernière sauvegarde et un bouton pour y jouer. La page est dans Plus.`, open: [{ page: 'worlds' }, fr`Voir mes mondes`] },
+  ] },
   { version: '0.24.0', items: [
     { icon: <Users />, title: fr`Ton jeu s'affiche dans Discord`, text: fr`Tes amis voient l'instance que tu lances et depuis combien de temps, jamais l'adresse d'un serveur. Tu peux le couper dans les réglages.`, open: [{ page: 'settings', tab: 'game' }, fr`Ouvrir les réglages`] },
   ] },

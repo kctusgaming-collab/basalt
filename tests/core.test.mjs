@@ -1056,3 +1056,28 @@ test('Discord : le statut suit la partie, et rien sans Discord', async () => {
   } finally { d.close(); sock?.destroy(); server.close() }
   assert.equal(core.discordPaths('win32', {})[0], '\\\\?\\pipe\\discord-ipc-0'); assert.equal(core.discordPaths('darwin', { TMPDIR: '/v/T/' })[0], join('/v/T/', 'discord-ipc-0'))
 })
+
+test('listes de mods : gardées sans doublon, puis triées selon ce qui existe', async () => {
+  const L = new core.Lists(await temp()), it = (projectId, kind = 'mod') => ({ projectId, kind, title: projectId.toUpperCase() })
+  await assert.rejects(L.save({ name: '  ' }), /nom/); await assert.rejects(L.save({ id: 'x', name: 'y' }), /introuvable/)
+  const a = await L.save({ name: ' Base ', items: [it('a'), it('a'), it('b'), { projectId: 3, kind: 'mod' }, it('c', 'virus')] })
+  assert.deepEqual([a.name, a.items.map(i => i.projectId)], ['Base', ['a', 'b']])
+  // Deux enregistrements en même temps ne se marchent pas dessus.
+  await Promise.all([L.save({ name: 'Deux' }), L.save({ id: a.id, name: 'Base 2' })])
+  assert.deepEqual((await L.list()).map(l => [l.name, l.items.length]), [['Base 2', 2], ['Deux', 0]])
+  await L.remove(a.id); assert.equal((await L.list()).length, 1)
+
+  const items = [it('a'), it('b'), it('c'), it('d'), it('cf:7'), it('t', 'resourcepack')], inst = { mcVersion: '1.21.11', loader: 'fabric', content: [{ projectId: 'b' }, { curse: 7 }] }
+  const versions = async i => { if (i.projectId === 'c') throw new core.HttpError(404, 'https://x.fr'); if (i.projectId === 'd') throw new Error('panne'); return i.projectId === 'a' ? [{}] : [] }
+  const names = c => Object.fromEntries(Object.entries(c).map(([k, l]) => [k, l.map(i => i.projectId)]))
+  assert.deepEqual(names(await core.checkList(items, inst, versions)), { ready: ['a'], have: ['b', 'cf:7'], missing: ['c', 't'], failed: ['d'] })
+  assert.deepEqual(names(await core.checkList([it('a'), it('t', 'resourcepack')], { loader: 'vanilla', content: [] }, async () => [{}])), { ready: ['t'], have: [], missing: ['a'], failed: [] })
+  assert.deepEqual(names(await core.checkList([it('a'), it('t', 'resourcepack')], { loader: 'fabric', host: {}, content: [] }, async () => [{}])), { ready: ['a'], have: [], missing: ['t'], failed: [] })
+})
+
+test('mes mondes : taille et dernière sauvegarde', async () => {
+  const I = new core.Instances(await temp()), S = new core.Saves(I), i = await I.create({ name: 'Un', mcVersion: '1.21.11', loader: 'vanilla', memoryMb: 2048 })
+  const w = join(I.gameDir(i.id), 'saves', 'Base'); await mkdir(join(w, 'region'), { recursive: true }); await writeFile(join(w, 'level.dat'), 'x'.repeat(10)); await writeFile(join(w, 'region', 'r.mca'), 'y'.repeat(500))
+  const [a] = await S.overview(i.id); assert.deepEqual([a.owner, a.folder, a.size, a.saved, a.copies], [i.id, 'Base', 510, undefined, 0])
+  await S.backup(i.id, 'Base'); const [b] = await S.overview(i.id); assert.ok(b.saved >= b.modified - 2000); assert.equal(b.copies, 1)
+})

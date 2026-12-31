@@ -18,6 +18,7 @@ async function files(dir: string, rel = ''): Promise<{ rel: string; size: number
   return out
 }
 const sum = (l: { size: number }[]) => l.reduce((s, f) => s + f.size, 0)
+export const folderSize = async (dir: string): Promise<number> => sum(await files(dir))
 const json = <T>(p: string): Promise<T | null> => readFile(p, 'utf8').then(s => JSON.parse(s) as T, () => null)
 
 /** Fichiers du jeu, de Java et des loaders dont aucune instance n'a plus besoin. Tous peuvent être retéléchargés. */

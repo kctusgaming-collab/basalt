@@ -5,11 +5,11 @@ import { copyFile, mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
-import type { Api, AppState, Diagnosis, Events, ForeignInstance, Invite, Received, Settings, Task } from '../shared/types'
+import type { ContentKind, Api, AppState, Diagnosis, Events, ForeignInstance, Invite, Received, Settings, Task } from '../shared/types'
 
 // Sans ce nom, Windows n'affiche aucune alerte. Le Store donne déjà le sien.
 if (process.platform === 'win32' && !process.windowsStore) app.setAppUserModelId('app.basalt.launcher')
@@ -36,6 +36,7 @@ const discord = new Discord(DISCORD_ID)
 const skins = new Skins(root)
 const pixels = (png: Buffer) => { const i = nativeImage.createFromBuffer(png); return i.isEmpty() ? null : i.toBitmap() }
 const servers = new Servers(root)
+const lists = new Lists(root)
 const hosting = new Hosting({
   root, instances, mojang, onLog: (id, l) => addLog(id, l), logs: id => logs.get(id) ?? [], onChange: () => { awake(); push() },
   onCrash: (id, d) => { if (d) { crashes.set(id, d); void instances.get(id).then(i => alert(fr`${i.name} s'est arrêté`, tr(d.title)), () => {}) } else crashes.delete(id); push() },
@@ -137,7 +138,7 @@ const tasks = new Map<string, Task>()
 
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
-  instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes), searches: searches.list(),
+  instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), lists: await lists.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes), searches: searches.list(),
   account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, canDiscord: !!DISCORD_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, store, former: former ? await leftBehind(former, root) : 0, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
@@ -454,6 +455,14 @@ async function inviteServer(serverId?: string) {
   return server
 }
 
+/** Installe un mod, d'où qu'il vienne, avec ce dont il a besoin. Renvoie les titres ajoutés. */
+async function installOne(instanceId: string, projectId: string, kind: ContentKind, step: (label: string) => Progress, versionId?: string): Promise<string[]> {
+  if (!isOwn(projectId)) return (isCurse(projectId) ? curse : modrinth).install(instanceId, projectId, kind, step('Téléchargement'), versionId)
+  const { title, needs } = await projects.install(instanceId, projectId, versionId), added = [title]
+  for (const n of needs) added.push(...await modrinth.install(instanceId, n, 'mod', step('Téléchargement')).catch(e => { throw new Error(`${title} est installé, mais il lui manque une bibliothèque : ${(e as Error).message}`) }))
+  return added
+}
+
 const api: Api = {
   state,
   loaderVersions: (loader, mc) => loaderVersions(root, loader, mc),
@@ -565,6 +574,29 @@ const api: Api = {
     return null
   },
   worlds: id => saves.list(id),
+  async allWorlds() { return (await Promise.all([...await instances.list(), ...await instances.hosts()].map(i => saves.overview(i.id)))).flat().sort((a, b) => b.modified - a.modified) },
+  async saveList(o) { const l = await lists.save(o); push(); return l },
+  async deleteList(id) { await lists.remove(id); push() },
+  async checkList(id, instanceId) {
+    const inst = await instances.get(instanceId)
+    return checkList((await lists.get(id)).items, inst, i => api.projectVersions(i.projectId, i.kind, inst.mcVersion, inst.loader))
+  },
+  async installList(instanceId, items) {
+    idle(instanceId)
+    const inst = await instances.get(instanceId), added = new Set<string>(), manual: string[] = [], failed: { title: string; why: string }[] = []
+    await task(`Ajout dans ${inst.name}`, instanceId, step => lock(`install:${instanceId}`, async () => {
+      for (const [n, i] of items.entries()) {
+        step(`Ajout de ${i.title}`)(n, items.length)
+        // Un mod de la liste est peut-être déjà venu avec un autre qui en avait besoin.
+        if ((await instances.get(instanceId)).content.some(c => c.projectId === i.projectId)) continue
+        try {
+          const got = await installOne(instanceId, i.projectId, i.kind, () => () => {})
+          if (got.length) got.forEach(t => added.add(t)); else manual.push(i.title)
+        } catch (e) { failed.push({ title: i.title, why: (e as Error).message }) }
+      }
+    }))
+    return { added: [...added], manual, failed }
+  },
   async backupWorld(id, folder) { if (!isHost(id)) idle(id); await task(`Sauvegarde de ${folder}`, id, () => hosting.freeze(id, () => saves.backup(id, folder))) },
   async restoreBackup(id, file) { await task('Restauration du monde', id, () => saves.restore(id, file)) },
   async deleteWorld(id, folder) { idle(id); for (const f of (await saves.folders(id, folder)).reverse()) await shell.trashItem(instances.child(id, 'saves', f)) },
@@ -945,12 +977,7 @@ const api: Api = {
   async installProject(instanceId, projectId, kind, versionId) {
     idle(instanceId)
     const inst = await instances.get(instanceId)
-    if (isOwn(projectId)) return task(`Ajout dans ${inst.name}`, instanceId, step => lock(`install:${instanceId}`, async () => {
-      const { title, needs } = await projects.install(instanceId, projectId, versionId), added = [title]
-      for (const n of needs) added.push(...await modrinth.install(instanceId, n, 'mod', step('Téléchargement')).catch(e => { throw new Error(`${title} est installé, mais il lui manque une bibliothèque : ${(e as Error).message}`) }))
-      return added
-    }))
-    return task(`Ajout dans ${inst.name}`, instanceId, step => lock(`install:${instanceId}`, () => (isCurse(projectId) ? curse : modrinth).install(instanceId, projectId, kind, step('Téléchargement'), versionId)))
+    return task(`Ajout dans ${inst.name}`, instanceId, step => lock(`install:${instanceId}`, () => installOne(instanceId, projectId, kind, step, versionId)))
   },
   installModpack: (projectId, versionId) => task('Installation du modpack', undefined, step => (isCurse(projectId) ? curse : modrinth).installPack(projectId, settings.defaultMemoryMb, step, versionId)),
   async importMrpack() {

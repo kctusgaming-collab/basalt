@@ -124,6 +124,13 @@ export interface HostPlayers { ops: string[]; whitelist: string[]; banned: { nam
 export type PlayerAction = 'op' | 'deop' | 'allow' | 'disallow' | 'ban' | 'pardon' | 'kick'
 
 export interface World { folder: string; name: string; modified: number; icon?: string }
+/** `saved` : dernière sauvegarde. `copies` : combien il y en a. */
+export interface OwnedWorld extends World { owner: string; size: number; saved?: number; copies: number }
+/** Élément d'une liste de mods. `projectId` commence par « cf: » pour CurseForge. */
+export interface ListItem { projectId: string; kind: ContentKind; title: string; icon?: string }
+export interface ModList { id: string; name: string; items: ListItem[] }
+/** Ce qu'une liste donnerait dans une instance. `failed` : le site n'a pas répondu. */
+export interface ListCheck { ready: ListItem[]; have: ListItem[]; missing: ListItem[]; failed: ListItem[] }
 export interface Backup { file: string; world: string; created: number; size: number; auto: boolean }
 export interface Screenshot { file: string; taken: number; url: string }
 export interface ContentUpdate { kind: ContentKind; file: string; title: string; from: string; to: string; versionId: string }
@@ -237,6 +244,7 @@ export interface ServerStatus { online: boolean; ping?: number; players?: number
 export interface AccountInfo { name: string; uuid: string }
 export interface AppState {
   projects: OwnProject[]
+  lists: ModList[]
   /** Projet partagé que le joueur vient d'ouvrir depuis son ordinateur. */
   incoming?: string
   instances: Instance[]
@@ -296,6 +304,13 @@ export interface Api {
   exportPack(id: string): Promise<string | null>
   /** Fichiers déposés dans la fenêtre. Renvoie une instance si c'était un modpack. */
   importFiles(paths: string[], instanceId?: string): Promise<Instance | null>
+  /** Mondes de toutes les instances et de tous les serveurs du joueur. */
+  allWorlds(): Promise<OwnedWorld[]>
+  saveList(o: { id?: string; name?: string; items?: ListItem[] }): Promise<ModList>
+  deleteList(id: string): Promise<void>
+  checkList(id: string, instanceId: string): Promise<ListCheck>
+  /** Ajoute ces éléments à l'instance. Un échec n'arrête pas les autres. */
+  installList(instanceId: string, items: ListItem[]): Promise<{ added: string[]; manual: string[]; failed: { title: string; why: string }[] }>
   worlds(id: string): Promise<{ worlds: World[]; backups: Backup[] }>
   backupWorld(id: string, folder: string): Promise<void>
   restoreBackup(id: string, file: string): Promise<void>

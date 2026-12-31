@@ -1,4 +1,4 @@
-import { Archive, ChevronDown, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, Mountain, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, UserPlus, X } from 'lucide-react'
+import { Archive, ChevronDown, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, ListPlus, Mountain, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, UserPlus, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Backup, ContentItem, ContentKind, ContentUpdate, Instance, LoaderVersion, ProjectVersion, World } from '../shared/types'
 import { fr, lang } from '../shared/i18n'
@@ -9,6 +9,7 @@ import { Shots } from './Shots'
 import { MoveDialog, VersionDialog } from './Versions'
 import { ago, api, canQuickPlay, fileSize, gigas, on, playtime } from './lib'
 import { Help } from './Help'
+import { SaveToList } from './Lists'
 import { LiveBar } from './Live'
 
 type Props = Shared & { inst: Instance; live: boolean }
@@ -82,6 +83,8 @@ export function Content(p: Props & { focus?: string; hosted?: boolean }) {
   const [updates, setUpdates] = useState<ContentUpdate[]>([])
   const [busy, setBusy] = useState(false)
   const [choosing, setChoosing] = useState<ContentItem | null>(null)
+  const [listing, setListing] = useState(false)
+  const listable = inst.loader === 'paper' ? [] : inst.content.flatMap(c => c.enabled && c.projectId ? [{ projectId: c.projectId, kind: c.kind, title: c.title, icon: c.icon }] : [])
   // De retour de la page d'un mod : on retrouve sa ligne.
   const list = useRef<HTMLUListElement>(null)
   useEffect(() => {
@@ -98,7 +101,8 @@ export function Content(p: Props & { focus?: string; hosted?: boolean }) {
     <div className="toolbar"><div className="search"><Search /><input type="search" aria-label={fr`Filtrer`} placeholder={fr`Filtrer le contenu (${inst.content.length})`} value={filter} onChange={e => setFilter(e.target.value)} /></div>
       {!hosted && <select aria-label={fr`Type`} value={kind} onChange={e => setKind(e.target.value as ContentKind | '')}><option value="">{fr`Tout`}</option><option value="mod">{fr`Mods`}</option><option value="resourcepack">{fr`Packs de textures`}</option><option value="shader">{fr`Shaders`}</option></select>}
       {updates.length ? <button disabled={busy || live} onClick={() => apply(updates)}><Download />{busy ? fr`Mise à jour…` : fr`Tout mettre à jour (${updates.length})`}</button>
-        : <button disabled={busy} onClick={check}><RefreshCw className={busy ? 'spin' : ''} />{busy ? fr`Vérification…` : fr`Mises à jour`}</button>}<FindCulprit {...p} icon />{add}</div>
+        : <button disabled={busy} onClick={check}><RefreshCw className={busy ? 'spin' : ''} />{busy ? fr`Vérification…` : fr`Mises à jour`}</button>}<FindCulprit {...p} icon />{listable.length > 0 && <button className="icon" aria-label={fr`Garder ces mods dans une liste`} title={fr`Garder ces mods dans une liste`} onClick={() => setListing(true)}><ListPlus /></button>}{add}</div>
+    {listing && <SaveToList lists={p.state.lists} items={listable} say={say} suggest={inst.name} close={() => setListing(false)} />}
     {live && <p className="note">{hosted ? inst.loader === 'paper' ? fr`Arrête le serveur pour modifier ses plugins.` : fr`Arrête le serveur pour modifier ses mods.` : fr`Ferme le jeu pour modifier le contenu.`}</p>}
     {last && <div className="undo"><span>{last.pack ? last.pack.version ? fr`Version changée, avant : ${last.pack.title}` : fr`${last.pack.title} mis à jour` : last.items.length > 1 ? fr`${last.items.length} éléments mis à jour` : fr`${last.items[0]?.old.title} mis à jour`} {ago(last.at)}</span><button disabled={busy || live} onClick={() => wait(async () => { await undo(inst, say); setUpdates([]) })}><Undo2 />{fr`Annuler`}</button></div>}
     {choosing && <VersionDialog id={choosing.projectId!} title={choosing.title} kind={choosing.kind} inst={inst} close={() => setChoosing(null)} install={v => wait(async () => {

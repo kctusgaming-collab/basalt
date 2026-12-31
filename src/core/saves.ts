@@ -1,10 +1,11 @@
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import type { Backup, Screenshot, World } from '../shared/types'
+import type { Backup, OwnedWorld, Screenshot, World } from '../shared/types'
 import { fr } from '../shared/i18n'
 import { isHost, type Instances } from './instances'
 import { exists } from './net'
+import { folderSize } from './storage'
 import { readZip, safeJoin, writeZip } from './zip'
 
 /** Lit le nom affiché du monde dans level.dat (NBT compressé), sans décoder tout le fichier. */
@@ -52,6 +53,16 @@ export class Saves {
       return { file, world: file.replace(STAMP, ''), created: s.mtimeMs, size: s.size, auto: STAMP.exec(file)?.[1] !== undefined }
     }))
     return { worlds: worlds.filter(w => w !== null).sort((a, b) => b.modified - a.modified), backups: backups.sort((a, b) => b.created - a.created) }
+  }
+
+  /** Les mondes d'une instance, avec leur taille et leur dernière sauvegarde. */
+  async overview(id: string): Promise<OwnedWorld[]> {
+    const { worlds, backups } = await this.list(id)
+    return Promise.all(worlds.map(async w => {
+      const mine = backups.filter(b => b.world === w.folder)
+      const sizes = await Promise.all((await this.folders(id, w.folder)).map(f => folderSize(this.instances.child(id, 'saves', f))))
+      return { ...w, owner: id, size: sizes.reduce((a, b) => a + b, 0), saved: mine[0]?.created, copies: mine.length }
+    }))
   }
 
   async backup(id: string, folder: string, auto = false): Promise<void> {

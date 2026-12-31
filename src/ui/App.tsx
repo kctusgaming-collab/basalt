@@ -1,4 +1,4 @@
-import { Archive, ChartColumn, Puzzle, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Search, Server, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
+import { Earth, Archive, ChartColumn, Puzzle, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Search, Server, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task } from '../shared/types'
@@ -21,6 +21,7 @@ import { Palette, shortcut } from './Palette'
 import { ProjectsPage, showReceived } from './Projects'
 import { ServersPage } from './Servers'
 import { ShotsPage } from './Shots'
+import { WorldsPage } from './Worlds'
 import { SkinsPage } from './Skins'
 import { StatsPage } from './Stats'
 import { ReportDialog, StoragePanel } from './Support'
@@ -148,7 +149,7 @@ export function App() {
     {nav('discover', fr`Ajouter des mods`, <Puzzle />)}
     {nav('servers', fr`Serveurs`, <Server />)}
     {nav('projects', fr`Mods perso`, <Package />)}
-    <More below={look === 'panorama'} current={view.page} open={page => setView({ page })} pages={[{ page: 'shots', label: fr`Captures`, icon: <Image /> }, { page: 'skins', label: fr`Skins`, icon: <Shirt /> }, { page: 'stats', label: fr`Statistiques`, icon: <ChartColumn /> }]} />
+    <More below={look === 'panorama'} current={view.page} open={page => setView({ page })} pages={[{ page: 'worlds', label: fr`Mes mondes`, icon: <Earth /> }, { page: 'shots', label: fr`Captures`, icon: <Image /> }, { page: 'skins', label: fr`Skins`, icon: <Shirt /> }, { page: 'stats', label: fr`Statistiques`, icon: <ChartColumn /> }]} />
     {classic && nav('settings', fr`Réglages`, <Gear />)}
   </nav>
   const bottom = <div className="corner">
@@ -176,14 +177,15 @@ export function App() {
           ? <div className="account"><UserRound /><span className="clip">{account.name}</span><button className="link" onClick={() => run(api.logout)}>{fr`Déconnecter`}</button></div>
           : <button className="account" onClick={() => setSignIn(true)}><UserRound />{fr`Connecter un compte`}</button>}</>}
       </aside>}
-      <main key={view.page === 'instance' || view.page === 'host' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}${view.query ?? ''}` : view.page === 'projects' ? `p${view.open ?? ''}` : view.page}>
+      <main key={view.page === 'instance' || view.page === 'host' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}${view.query ?? ''}${view.lists ?? ''}` : view.page === 'projects' ? `p${view.open ?? ''}` : view.page}>
         {onHome && (look === 'panorama' ? <Panorama {...home} view={view} manage={manage} /> : look === 'atelier' ? <Atelier {...home} /> : <Orgues {...home} />)}
         {classic && view.page === 'home' && <Home {...shared} onGuide={onGuide} onCreate={onCreate} onImport={() => setImporting(true)} />}
-        {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} query={view.query} />}
+        {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} query={view.query} lists={view.lists} />}
         {view.page === 'projects' && <ProjectsPage {...shared} open={view.open} from={view.from} />}
         {view.page === 'stats' && <StatsPage {...shared} />}
         {(view.page === 'servers' || (view.page === 'host' && !host)) && <ServersPage {...shared} tab={view.page === 'servers' ? view.tab : 'mine'} />}
         {view.page === 'host' && host && <HostPage key={host.id} {...shared} host={host} view={view} />}
+        {view.page === 'worlds' && <WorldsPage {...shared} />}
         {view.page === 'shots' && <ShotsPage {...shared} />}
         {view.page === 'skins' && <SkinsPage {...shared} added={skinsAdded} />}
         {view.page === 'settings' && <SettingsPage key={view.tab} {...shared} first={view.tab} showNews={() => setNews({})} onSignIn={() => setSignIn(true)} onLeave={() => setLeaving(true)} />}

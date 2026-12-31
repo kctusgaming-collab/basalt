@@ -5,6 +5,8 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Contenu :** mods, modpacks, textures et shaders, dans la version de ton choix, avec leurs dépendances et leurs mises à jour, que l'on peut annuler
 - **Modpacks :** passage à la version suivante en un clic, en gardant tes mondes, tes réglages et les mods que tu as ajoutés
 - **Changement de version** de Minecraft ou de loader, avec les mods adaptés, et retour en arrière possible
+- **Listes de mods :** tes mods préférés dans une liste, ajoutés d'un coup à n'importe quelle instance dans la bonne version
+- **Mes mondes :** tous tes mondes sur une page, avec leur taille et leur dernière sauvegarde
 - **Mondes :** sauvegarde, restauration, lancement direct (Minecraft 1.20 et plus)
 - **Captures** de toutes les instances réunies, à voir en grand, à recadrer ou à mettre en décor, **journal** et explication des plantages courants, avec le mod en cause à désactiver en un clic
 - **Import** des instances de Modrinth App, Prism Launcher, MultiMC, CurseForge, ATLauncher, GDLauncher et du launcher officiel

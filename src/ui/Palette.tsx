@@ -1,4 +1,4 @@
-import { ChartColumn, Puzzle, FolderInput, House, Image, LayoutGrid, Package, Play, Plus, Search, Server as Rack, Settings as Gear, Settings2, Shirt } from 'lucide-react'
+import { Earth, ChartColumn, Puzzle, FolderInput, House, Image, LayoutGrid, Package, Play, Plus, Search, Server as Rack, Settings as Gear, Settings2, Shirt } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { SearchHit, Server } from '../shared/types'
@@ -38,7 +38,7 @@ export function Palette({ close, onCreate, onImport, target, ...p }: Shared & { 
     ...recent.map((i): Item => ({ key: `g${i.id}`, group: fr`Gérer`, icon: <Settings2 />, title: i.name, note: `${loaderName(i)} ${i.mcVersion}`, act: () => go({ page: 'instance', id: i.id }) })),
     ...state.hosts.map((h): Item => ({ key: `h${h.id}`, group: fr`Tes serveurs`, icon: <Emblem inst={h} size={30} />, title: h.name, note: `${loaderName(h)} ${h.mcVersion}`, act: () => go({ page: 'host', id: h.id }) })),
     page({ page: 'home' }, fr`Accueil`, <House />), page({ page: 'library' }, fr`Mes instances`, <LayoutGrid />), page({ page: 'discover' }, fr`Ajouter des mods`, <Puzzle />), page({ page: 'servers' }, fr`Serveurs`, <Rack />),
-    page({ page: 'projects' }, fr`Mods perso`, <Package />), page({ page: 'shots' }, fr`Captures`, <Image />), page({ page: 'skins' }, fr`Skins`, <Shirt />), page({ page: 'stats' }, fr`Statistiques`, <ChartColumn />), page({ page: 'settings' }, fr`Réglages`, <Gear />),
+    page({ page: 'projects' }, fr`Mods perso`, <Package />), page({ page: 'worlds' }, fr`Mes mondes`, <Earth />), page({ page: 'shots' }, fr`Captures`, <Image />), page({ page: 'skins' }, fr`Skins`, <Shirt />), page({ page: 'stats' }, fr`Statistiques`, <ChartColumn />), page({ page: 'settings' }, fr`Réglages`, <Gear />),
     { key: 'new', group: fr`Actions`, icon: <Plus />, title: fr`Nouvelle instance`, act: onCreate }, { key: 'import', group: fr`Actions`, icon: <FolderInput />, title: fr`Importer depuis un autre launcher`, act: onImport },
   ]
   const groups = [...new Set(all.map(i => i.group))]

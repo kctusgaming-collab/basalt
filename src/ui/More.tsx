@@ -2,7 +2,7 @@ import { ChevronDown, Ellipsis } from 'lucide-react'
 import { useId, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 
-export interface MorePage { page: 'shots' | 'skins' | 'stats'; label: string; icon: ReactNode }
+export interface MorePage { page: 'worlds' | 'shots' | 'skins' | 'stats'; label: string; icon: ReactNode }
 /** Le bouton « Plus » du menu : les pages qui servent moins souvent. Il prend le nom de celle qui est ouverte. */
 export function More({ pages, current, open, below }: { pages: MorePage[]; current: string; open: (page: MorePage['page']) => void; below: boolean }) {
   const id = useId(), button = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null)

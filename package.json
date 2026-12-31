@@ -1,7 +1,7 @@
 {
   "name": "basalt-launcher",
   "productName": "Basalt",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Launcher Minecraft avec instances, mods et modpacks",
   "author": "Basalt",
   "license": "MIT",

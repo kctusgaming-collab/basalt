@@ -5,10 +5,10 @@ import type { AppState, ContentKind, Instance, Loader, ProjectKind } from '../sh
 import { api } from './lib'
 
 export type View =
-  | { page: 'home' | 'library' | 'shots' | 'skins' | 'stats' }
+  | { page: 'home' | 'library' | 'shots' | 'skins' | 'stats' | 'worlds' }
   | { page: 'servers'; tab?: 'play' | 'mine' }
   | { page: 'settings'; tab?: SettingsTab }
-  | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string; from?: string; query?: string }
+  | { page: 'discover'; target?: string; kind?: ProjectKind; open?: string; from?: string; query?: string; /** Ouvre l'onglet « Mes listes ». */ lists?: boolean }
   | { page: 'host'; id: string; tab?: HostTab; focus?: string }
   | { page: 'projects'; open?: string; from?: string }
   /** focus : projet à retrouver dans la liste du contenu. */
