@@ -31,7 +31,7 @@ import { More } from './More'
 
 export function App() {
   const [state, setState] = useState<AppState | null>(null)
-  const [view, setView] = useState<View>({ page: 'home' })
+  const [view, setView] = useState<View>(firstView)
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
   const [creating, setCreating] = useState(false)
   const [guiding, setGuiding] = useState(false)
@@ -62,11 +62,24 @@ export function App() {
     return () => removeEventListener('keydown', key)
   }, [])
 
-  useEffect(() => { void api.state().then(s => setState(translated(s))); return on('state', s => setState(translated(s))) }, [])
+  useEffect(() => {
+    // Basalt n'envoie que ce qui change : on complète ce qu'on a déjà.
+    let all: AppState | null = null, early: Partial<AppState> = {}
+    const off = on('state', p => { if (all) setState(translated(all = { ...all, ...p })); else early = { ...early, ...p } })
+    void api.state().then(s => setState(translated(all = { ...s, ...early })))
+    return off
+  }, [])
+  useEffect(() => { sessionStorage.setItem('view', JSON.stringify(view)) }, [view])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.error ? 9000 : 4000); return () => clearTimeout(t) }, [toast])
   useEffect(() => { if (state) document.documentElement.dataset.accent = state.settings.accent }, [state?.settings.accent])
   const motion = state?.settings.animations
   useEffect(() => { document.documentElement.dataset.motion = motion === false ? 'off' : 'on' }, [motion])
+  // Basalt ne se met pas en pause tant qu'un texte écrit est encore à l'écran.
+  useEffect(() => {
+    const mark = (e: Event) => { const i = e.target; if (i instanceof HTMLTextAreaElement || (i instanceof HTMLInputElement && !/checkbox|radio|range/.test(i.type))) i.dataset.typed = '' }
+    addEventListener('input', mark, true)
+    return () => removeEventListener('input', mark, true)
+  }, [])
   // Rien ne bouge derrière le jeu : les décors se figent quand la fenêtre perd la main.
   useEffect(() => {
     const set = () => { document.documentElement.toggleAttribute('data-asleep', !document.hasFocus()) }
@@ -300,6 +313,14 @@ const LANGUAGES: [Settings['language'], string][] = [['system', fr`Comme le syst
 
 const BACKUPS: [Settings['backups'], string][] = [['off', fr`Jamais`], ['day', fr`Chaque jour`], ['week', fr`Chaque semaine`]]
 
+/** Après une pause, Basalt rouvre la page où il était. */
+function firstView(): View {
+  const q = new URLSearchParams(location.search)
+  if (q.get('page') === 'servers') return { page: 'servers' }
+  try { if (q.get('woken')) return JSON.parse(sessionStorage.getItem('view')!) ?? { page: 'home' } } catch { /* page oubliée */ }
+  return { page: 'home' }
+}
+
 const OPTIONS: [Settings['copyOptions'], string][] = [['off', fr`Jamais`], ['new', fr`Les nouvelles`], ['all', fr`Toutes`]]
 
 const PANES: [SettingsTab, string][] = [['look', fr`Apparence`], ['game', fr`Jeu`], ['backups', fr`Sauvegardes`], ['account', fr`Compte`], ['advanced', fr`Avancé`]]
@@ -331,7 +352,8 @@ function SettingsPage({ showNews, first, onSignIn, onLeave, ...p }: Shared & { f
         <fieldset><legend>{fr`Reprendre mes réglages Minecraft`}</legend><div className="segments three">{OPTIONS.map(([k, l]) => <label key={k}><input type="radio" name="options" checked={s.copyOptions === k} onChange={() => save({ copyOptions: k })} />{l}</label>)}</div>
           <small className="under">{s.copyOptions === 'all' ? fr`Change une touche ou le volume dans une instance : les autres suivent à leur prochain lancement. Tu peux en laisser une à part dans ses réglages avancés.` : s.copyOptions === 'new' ? fr`Une nouvelle instance commence avec tes touches, ton volume, ta sensibilité et ta langue.` : fr`Chaque nouvelle instance commence avec les réglages d'origine de Minecraft.`}</small></fieldset>
         {state.canDiscord && <label className="line"><span>{fr`Montrer à quoi je joue dans Discord`}<small>{fr`Tes amis voient le nom de l'instance et sa version, jamais l'adresse d'un serveur.`}</small></span><input type="checkbox" className="switch" checked={s.discord} onChange={e => save({ discord: e.target.checked })} /></label>}
-        <label className="line"><span>{fr`Masquer Basalt pendant le jeu`}<small>{fr`La fenêtre revient quand tu fermes Minecraft.`}</small></span><input type="checkbox" className="switch" checked={s.hideOnLaunch} onChange={e => save({ hideOnLaunch: e.target.checked })} /></label></>}
+        <label className="line"><span>{fr`Masquer Basalt pendant le jeu`}<small>{fr`La fenêtre revient quand tu fermes Minecraft.`}</small></span><input type="checkbox" className="switch" checked={s.hideOnLaunch} onChange={e => save({ hideOnLaunch: e.target.checked })} /></label>
+        <label className="line"><span>{fr`Laisser la mémoire à Minecraft`}<small>{fr`Si tu ne regardes pas Basalt pendant une minute de jeu, il se met en pause. Un clic le rouvre.`}</small></span><input type="checkbox" className="switch" checked={s.rest} onChange={e => save({ rest: e.target.checked })} /></label></>}
       {tab === 'backups' && <>
       <fieldset><legend>{fr`Sauvegarde régulière des mondes`}</legend><div className="segments three">{BACKUPS.map(([k, l]) => <label key={k}><input type="radio" name="backups" checked={s.backups === k} onChange={() => save({ backups: k })} />{l}</label>)}</div>
         <small className="under">{fr`Basalt sauvegarde les mondes où tu as joué, quand il est ouvert. Les 5 dernières sauvegardes de chaque monde sont gardées.`}{s.lastBackup && <><br />{fr`Dernière vérification ${ago(s.lastBackup)}.`}</>}</small></fieldset>

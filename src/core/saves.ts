@@ -123,7 +123,7 @@ export class Saves {
   async screenshots(id: string): Promise<Screenshot[]> {
     const dir = join(this.instances.gameDir(id), 'screenshots')
     const files = (await readdir(dir).catch(() => [])).filter(f => /\.png$/i.test(f))
-    const all = await Promise.all(files.map(async file => ({ file, taken: (await stat(join(dir, file))).mtimeMs, url: `basalt://app/shot/${id}/${encodeURIComponent(file)}` })))
+    const all = await Promise.all(files.map(async file => { const taken = (await stat(join(dir, file))).mtimeMs, at = `${id}/${encodeURIComponent(file)}`; return { file, taken, url: `basalt://app/shot/${at}`, thumb: `basalt://app/thumb/${at}?v=${Math.round(taken)}` } }))
     return all.sort((a, b) => b.taken - a.taken)
   }
 }

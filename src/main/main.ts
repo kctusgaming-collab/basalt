@@ -120,7 +120,7 @@ const curseFile = join(root, 'curseforge.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
-let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, openLogs: false, copyOptions: 'new', discord: true, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, guided: false, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
+let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, rest: true, openLogs: false, copyOptions: 'new', discord: true, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, guided: false, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
 let account: auth.Account | null = null
 let win: BrowserWindow | null = null
 let quitting = false
@@ -143,7 +143,19 @@ const state = async (): Promise<AppState> => ({
 })
 let pending: NodeJS.Timeout | null = null
 /** Regroupe les mises à jour : au plus une toutes les 100 ms. */
-const push = () => { void presence(); pending ??= setTimeout(async () => { pending = null; send('state', await state()) }, 100) }
+const push = () => { void presence(); whole = true; later() }
+/** L'avancement d'une tâche n'oblige pas à relire toutes les instances. */
+const pushTasks = () => later()
+let whole = false, turn: Promise<unknown> = Promise.resolve()
+const later = () => { pending ??= setTimeout(() => { pending = null; turn = turn.then(sendChanges).catch(e => note(`état non envoyé : ${(e as Error).message}`)) }, 100) }
+/** Ce que l'interface a déjà reçu, pour ne lui envoyer que ce qui change. */
+const known = new Map<string, string | undefined>()
+async function sendChanges() {
+  if (asleep) return
+  const all = whole; whole = false
+  const now: Partial<AppState> = all ? await state() : { tasks: [...tasks.values()] }, next = Object.entries(now).filter(([k, v]) => { const s = JSON.stringify(v), same = known.has(k) && known.get(k) === s; known.set(k, s); return !same })
+  if (next.length) send('state', Object.fromEntries(next))
+}
 
 /** Heure de début des parties en cours, pour Discord. */
 const since = new Map<string, number>()
@@ -157,7 +169,7 @@ async function task<T>(title: string, instanceId: string | undefined, fn: (step:
   tasks.set(t.id, t)
   push()
   try {
-    const result = await fn(label => (done, total) => { Object.assign(t, { step: label, done, total }); push() })
+    const result = await fn(label => (done, total) => { Object.assign(t, { step: label, done, total }); pushTasks() })
     t.status = 'done'
     setTimeout(() => { tasks.delete(t.id); push() }, 2000)
     return result
@@ -177,6 +189,7 @@ const cleanSettings = (s: Partial<Settings>): Settings => ({
   look: (['panorama', 'atelier', 'orgues', 'classique'] as const).find(l => l === s.look) ?? 'panorama',
   accent: (['soufre', 'lichen', 'lagon', 'braise', 'lilas'] as const).find(a => a === s.accent) ?? 'soufre',
   hideOnLaunch: s.hideOnLaunch === true,
+  rest: s.rest !== false,
   openLogs: s.openLogs === true,
   copyOptions: (s.copyOptions as unknown) === true ? 'new' : s.copyOptions === 'new' || s.copyOptions === 'all' ? s.copyOptions : 'off',
   discord: s.discord !== false,
@@ -389,7 +402,7 @@ function alert(title: string, body: string) {
   if (win?.isFocused()) return send('alert', { text: `${title}. ${body}` })
   if (!Notification.isSupported()) return
   const n = new Notification({ title, body })
-  n.on('click', () => { win?.show(); win?.focus(); send('alert', { text: title, show: true }) })
+  n.on('click', () => { const slept = asleep; if (slept) void wake('servers'); win?.show(); win?.focus(); if (!slept) send('alert', { text: title, show: true }) })
   n.on('failed', (_e, why) => { note(`alerte non affichée : ${why}`); send('alert', { text: `${title}. ${body}` }) })
   shownAlerts.add(n); n.on('close', () => shownAlerts.delete(n))
   n.show()
@@ -464,7 +477,8 @@ async function installOne(instanceId: string, projectId: string, kind: ContentKi
 }
 
 const api: Api = {
-  state,
+  // Une interface qui s'ouvre repart de zéro : elle recevra ensuite tout ce qui a pu changer entre-temps.
+  state: () => { known.clear(); return state() },
   loaderVersions: (loader, mc) => loaderVersions(root, loader, mc),
   gameVersions: () => mojang.versions(),
   async easyVersion(modded) {
@@ -604,7 +618,7 @@ const api: Api = {
   async screenshot(id, file, action) {
     const path = instances.child(id, 'screenshots', file)
     if (action === 'copy') await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(await readFile(path))], { type: 'image/png' }) })])
-    else if (action === 'trash') await shell.trashItem(path)
+    else if (action === 'trash') { const { mtimeMs } = await stat(path); await shell.trashItem(path); await rm(join(instances.path(id), 'thumbs', `${file}.${Math.round(mtimeMs)}.jpg`), { force: true }) }
     else await shell.openPath(path)
   },
   async cropScreenshot(id, file, box) {
@@ -946,6 +960,7 @@ const api: Api = {
         addLog(id, [fr`Jeu fermé (code ${code ?? fr`arrêt forcé`})`])
         if (code && !stopped.has(id)) await instances.get(id).then(i => diagnose(instances, i, logs.get(id) ?? [])).then(d => crashes.set(id, d), e => note(`plantage non analysé : ${e}`))
         await skipRuns(id).catch(() => {})
+        if (!running.size && (hiddenByGame || win?.isVisible())) await wake()
         if (hiddenByGame && !running.size) { hiddenByGame = false; win?.show() }
         await instances.update(id, i => { i.playSeconds += Math.round((Date.now() - start) / 1000) }).catch(() => {})
         push()
@@ -1013,7 +1028,7 @@ const api: Api = {
     applyLang()
     await writeJson(settingsFile, settings)
     if (settings.copyOptions === 'all' && was !== 'all') await options.start().catch(() => {})
-    if (lang !== before) load()
+    if (lang !== before) void load()
     push()
   },
   async takeFormer() {
@@ -1042,7 +1057,31 @@ const api: Api = {
 }
 
 /** L'interface lit sa langue dans son adresse. */
-const load = () => { void win?.loadFile(join(__dirname, '../ui/index.html'), { query: { lang } }) }
+const load = (more: Record<string, string> = {}) => win?.loadFile(join(__dirname, '../ui/index.html'), { query: { lang, ...more } }).catch(() => {})
+
+/** Vrai quand la fenêtre montre la petite page de pause au lieu de l'interface. */
+let asleep = false, unused = 0
+const REST_CHECK = 15_000
+/** Un jeu tourne et personne ne regarde Basalt depuis une minute : la mémoire de l'interface va au jeu. */
+async function rest() {
+  const idleNow = () => !asleep && settings.rest && running.size > 0 && !!win && !win.isDestroyed() && !win.isFocused() && ![...tasks.values()].some(t => t.status === 'running')
+  if (!idleNow()) { unused = 0; return }
+  if (++unused < 4) return
+  // Une fenêtre ouverte ou un texte en cours d'écriture seraient perdus.
+  const busy = await win!.webContents.executeJavaScript(`!!document.querySelector('dialog[open]') || [...document.querySelectorAll('[data-typed]')].some(i => i.value)`).catch(() => true)
+  if (busy || !idleNow()) return
+  asleep = true; unused = 0
+  note('interface en pause')
+  // Une autre adresse que celle de l'interface : le moteur change de processus et rend la mémoire de l'ancien.
+  await win!.loadURL(`basalt://app/pause#${lang}`).catch(() => {})
+}
+/** Rouvre l'interface, à la page où elle était. */
+async function wake(page = '') {
+  if (!asleep) return
+  asleep = false
+  note('interface rouverte')
+  await load({ woken: '1', page })
+}
 const applyLang = () => setLang(settings.language === 'system' ? app.getLocale() : settings.language)
 
 let leaving = false, stoppedAll = false
@@ -1077,6 +1116,7 @@ function createWindow() {
   win.webContents.on('render-process-gone', (_e, d) => note(`interface arrêtée : ${d.reason} ${d.exitCode}`))
   win.on('enter-full-screen', push)
   win.on('leave-full-screen', push)
+  win.on('focus', () => { void wake() })
   win.on('unresponsive', () => note('interface figée'))
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', e => e.preventDefault())
@@ -1086,15 +1126,35 @@ function createWindow() {
     if (hosting.running()) { e.preventDefault(); void leave() }
     else if (running.size) { e.preventDefault(); win!.hide() }
   })
-  load()
+  void load()
 }
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'basalt', privileges: { standard: true, secure: true } }])
+const THUMB = 640
+let drawing: Promise<unknown> = Promise.resolve()
+/** Capture en petit, gardée à côté de l'instance. Une à la fois, pour que Basalt reste fluide. */
+async function thumbnail(id: string, file: string): Promise<{ data: Buffer; type: string }> {
+  const path = instances.child(id, 'screenshots', file), { mtimeMs } = await stat(path), small = join(instances.path(id), 'thumbs', `${file}.${Math.round(mtimeMs)}.jpg`)
+  const ready = await readFile(small).catch(() => null)
+  if (ready) return { data: ready, type: 'image/jpeg' }
+  const made = drawing.then(async () => {
+    await new Promise(r => setImmediate(r))
+    const data = await readFile(path), image = nativeImage.createFromBuffer(data)
+    if (image.isEmpty() || image.getSize().width <= THUMB) return { data, type: 'image/png' }
+    const jpg = image.resize({ width: THUMB, quality: 'good' }).toJPEG(82)
+    await mkdir(join(instances.path(id), 'thumbs'), { recursive: true }).then(() => writeFile(small, jpg)).catch(() => {})
+    return { data: jpg, type: 'image/jpeg' }
+  })
+  drawing = made.catch(() => {})
+  return made
+}
 /** Images locales montrées par l'interface : icônes d'instance et captures, rien d'autre. */
 async function localImage(url: string): Promise<Response> {
   try {
     const [, type, id, file] = new URL(url).pathname.split('/').map(decodeURIComponent)
     const path = type === 'icon' || type === 'art' ? join(instances.path(id), `${type}.png`) : type === 'skin' ? skins.path(id) : type === 'project' ? projects.iconPath(id) : type === 'shot' && /\.png$/i.test(file) ? instances.child(id, 'screenshots', file) : null
+    if (type === 'pause') return new Response(await readFile(join(__dirname, '../ui/sleep.html'), 'utf8'), { headers: { 'Content-Type': 'text/html; charset=utf-8' } })
+    if (type === 'thumb' && /\.png$/i.test(file)) { const t = await thumbnail(id, file); return new Response(new Uint8Array(t.data), { headers: { 'Content-Type': t.type } }) }
     const image = path ? await readFile(path) : type === 'community' ? await community.texture(id) : null
     if (image) return new Response(new Uint8Array(image), { headers: { 'Content-Type': 'image/png' } })
   } catch { /* introuvable */ }
@@ -1111,8 +1171,8 @@ else {
   app.on('child-process-gone', (_e, d) => note(`processus ${d.type} arrêté : ${d.reason} ${d.exitCode}`))
   // Double-clic sur un projet partagé : Windows le donne au démarrage, Mac par un événement.
   incoming = sharedFile(process.argv)
-  app.on('open-file', (e, path) => { e.preventDefault(); incoming = sharedFile([path]); if (win) { win.show(); push() } })
-  app.on('second-instance', (_e, argv) => { incoming = sharedFile(argv) ?? incoming; win?.show(); win?.focus(); push() })
+  app.on('open-file', (e, path) => { e.preventDefault(); incoming = sharedFile([path]); if (win) { void wake(); win.show(); push() } })
+  app.on('second-instance', (_e, argv) => { incoming = sharedFile(argv) ?? incoming; void wake(); win?.show(); win?.focus(); push() })
   // Mac : un clic sur l'icône du Dock ramène la fenêtre cachée.
   app.on('activate', () => { if (win && !win.isDestroyed()) win.show() })
   app.on('before-quit', e => {
@@ -1152,6 +1212,7 @@ else {
     setTimeout(alerts, pace(8000))
     const backups = () => backupLater().catch(e => note(`sauvegarde programmée : ${(e as Error).message}`)).finally(() => setTimeout(backups, pace(15 * 60_000)))
     setTimeout(backups, pace(60_000))
+    setInterval(() => { void rest() }, pace(REST_CHECK))
     const shares = () => followShares().catch(e => note(`partages : ${(e as Error).message}`)).finally(() => setTimeout(shares, pace(20_000)))
     setTimeout(shares, pace(5000))
     if (await finishUpdate()) tasks.set('maj', { id: 'maj', title: 'Mise à jour de Basalt', step: '', done: 0, total: 0, status: 'error', error: "macOS a refusé de remplacer l'application. Télécharge la nouvelle version à la main." })

@@ -17,7 +17,7 @@ const app = await _electron.launch({
 })
 const w = await app.firstWindow()
 // Les boutons sont cherchés par leur nom français, quelle que soit la langue de la machine.
-await w.evaluate(() => window.basalt.saveSettings({ language: 'fr' })).catch(() => {})
+await w.evaluate(() => window.basalt.saveSettings({ language: 'fr', rest: false })).catch(() => {})
 // La fenêtre du premier lancement s'ouvre toute seule.
 await w.getByRole('dialog', { name: 'Comment veux-tu jouer ?' }).waitFor()
 await w.keyboard.press('Escape')

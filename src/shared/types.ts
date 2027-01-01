@@ -132,7 +132,8 @@ export interface ModList { id: string; name: string; items: ListItem[] }
 /** Ce qu'une liste donnerait dans une instance. `failed` : le site n'a pas répondu. */
 export interface ListCheck { ready: ListItem[]; have: ListItem[]; missing: ListItem[]; failed: ListItem[] }
 export interface Backup { file: string; world: string; created: number; size: number; auto: boolean }
-export interface Screenshot { file: string; taken: number; url: string }
+/** `thumb` : la même image en petit, pour les galeries. */
+export interface Screenshot { file: string; taken: number; url: string; thumb: string }
 export interface ContentUpdate { kind: ContentKind; file: string; title: string; from: string; to: string; versionId: string }
 export interface Diagnosis {
   title: string
@@ -209,6 +210,8 @@ export interface Settings {
   look: 'panorama' | 'atelier' | 'orgues' | 'classique'
   accent: 'soufre' | 'lichen' | 'lagon' | 'braise' | 'lilas'
   hideOnLaunch: boolean
+  /** Libère la mémoire de la fenêtre quand un jeu tourne et qu'elle ne sert pas. */
+  rest: boolean
   /** Ouvre le journal de l'instance quand on la lance. */
   openLogs: boolean
   /** Reprend touches, son et langue de Minecraft : jamais, dans les nouvelles instances, ou dans toutes avant chaque partie. */
@@ -433,6 +436,7 @@ export interface Api {
 export interface Events {
   /** Alerte d'un serveur ; `show` ouvre la page Serveurs. */
   alert: { text: string; show?: boolean }
-  state: AppState
+  /** Seulement ce qui a changé. */
+  state: Partial<AppState>
   log: { id: string; lines: string[] }
 }

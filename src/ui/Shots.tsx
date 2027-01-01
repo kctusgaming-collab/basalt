@@ -10,7 +10,7 @@ import { Viewer, type Shot } from './Viewer'
 function Gallery({ shots, reload, run, say, go, instances }: Pick<Shared, 'run' | 'say'> & { instances: Instance[]; shots: Shot[]; reload: () => Promise<unknown>; go?: Shared['go'] }) {
   const [open, setOpen] = useState('')
   return <><ul className="gallery">{shots.map(s => <li key={s.url}>
-    <button className="shot" aria-label={fr`Ouvrir ${s.file}`} onClick={() => setOpen(s.url)}><img src={s.url} alt="" loading="lazy" /></button>
+    <button className="shot" aria-label={fr`Ouvrir ${s.file}`} onClick={() => setOpen(s.url)}><img src={s.thumb} alt="" loading="lazy" decoding="async" /></button>
     <div><small className="clip">{go && <><button className="link" onClick={() => go({ page: 'instance', id: s.inst.id, tab: 'shots' })}>{s.inst.name}</button>·</>}<span>{ago(s.taken)}</span></small>
       <button className="icon" aria-label={fr`Copier l'image`} title={fr`Copier l'image`} onClick={() => run(async () => { await api.screenshot(s.inst.id, s.file, 'copy'); say(fr`Image copiée`) })}><Copy /></button>
       <button className="icon" aria-label={fr`Mettre à la corbeille`} title={fr`Mettre à la corbeille`} onClick={() => run(async () => { await api.screenshot(s.inst.id, s.file, 'trash'); await reload() })}><Trash2 /></button></div></li>)}</ul>
