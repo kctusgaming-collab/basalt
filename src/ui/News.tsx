@@ -1,4 +1,4 @@
-import { Gauge, Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
+import { AppWindow, Gauge, Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.26.1', items: [
+    { icon: <AppWindow />, title: fr`Le haut de la fenêtre, remis d'aplomb`, text: fr`Sur Windows, réduire, agrandir et fermer sont alignés avec le menu, et la page ne passe plus dessous quand tu défiles.` },
+  ] },
   { version: '0.26.0', items: [
     { icon: <Gauge />, title: fr`Plus de mémoire pour Minecraft`, text: fr`Quand tu joues sans regarder Basalt, il se met en pause et rend jusqu'à 100 Mo au jeu. Un clic le rouvre à la même page.`, open: [{ page: 'settings', tab: 'game' }, fr`Ouvrir les réglages`] },
     { icon: <Image />, title: fr`Des captures plus légères`, text: fr`La galerie montre de petites images et garde la vraie pour le plein écran. Les téléchargements demandent aussi moins de travail à ton ordinateur.`, open: [{ page: 'shots' }, fr`Voir mes captures`] },

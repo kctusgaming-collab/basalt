@@ -72,6 +72,9 @@ export function App() {
   useEffect(() => { sessionStorage.setItem('view', JSON.stringify(view)) }, [view])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), toast.error ? 9000 : 4000); return () => clearTimeout(t) }, [toast])
   useEffect(() => { if (state) document.documentElement.dataset.accent = state.settings.accent }, [state?.settings.accent])
+  // Les boutons de Windows gardent leur taille quand l'interface change d'échelle.
+  const zoom = state?.settings.zoom ?? 1
+  useEffect(() => { document.documentElement.style.setProperty('--controls', `${Math.ceil(138 / zoom)}px`) }, [zoom])
   const motion = state?.settings.animations
   useEffect(() => { document.documentElement.dataset.motion = motion === false ? 'off' : 'on' }, [motion])
   // Basalt ne se met pas en pause tant qu'un texte écrit est encore à l'écran.

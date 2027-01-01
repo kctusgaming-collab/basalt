@@ -1,0 +1,16 @@
+name: Haut de la fenêtre sur Windows
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  photo:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: node tests/windows-top.mjs
+        timeout-minutes: 4

@@ -1162,6 +1162,8 @@ export const en: Record<string, string> = {
   "Quand tu joues sans regarder Basalt, il se met en pause et rend jusqu'à 100 Mo au jeu. Un clic le rouvre à la même page.": "When you play without looking at Basalt, it pauses and gives up to 100 MB back to the game. One click brings it back on the same page.",
   "Des captures plus légères": "Lighter screenshots",
   "La galerie montre de petites images et garde la vraie pour le plein écran. Les téléchargements demandent aussi moins de travail à ton ordinateur.": "The gallery shows small images and keeps the real one for full screen. Downloads also make your computer work less.",
+  "Le haut de la fenêtre, remis d'aplomb": "The top of the window, straightened out",
+  "Sur Windows, réduire, agrandir et fermer sont alignés avec le menu, et la page ne passe plus dessous quand tu défiles.": "On Windows, minimize, maximize and close line up with the menu, and the page no longer slides under them when you scroll.",
   "Aucune capture": "No screenshots",
   "Appuie sur F2 en jeu (Fn + F2 sur certains Mac). Tes images arriveront ici.": "Press F2 in game (Fn + F2 on some Macs). Your pictures will show up here.",
   "Copier l'image": "Copy image",

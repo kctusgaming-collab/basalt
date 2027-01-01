@@ -206,8 +206,8 @@ const cleanSettings = (s: Partial<Settings>): Settings => ({
 })
 const colors = () => settings.look === 'panorama' ? { color: '#14171b', symbolColor: '#ffffff' } : settings.look === 'orgues' ? { color: '#0c414a', symbolColor: '#ffffff' }
   : nativeTheme.shouldUseDarkColors ? { color: settings.look === 'atelier' ? '#151929' : '#14171b', symbolColor: '#a9b1ba' } : { color: settings.look === 'atelier' ? '#ffffff' : '#e7eaed', symbolColor: '#4c5661' }
-/** Barre de fenêtre de Windows : transparente, le décor passe derrière les boutons. */
-const overlay = () => ({ color: '#00000000', symbolColor: colors().symbolColor, height: Math.round(40 * settings.zoom) })
+/** Barre de fenêtre de Windows : transparente, le décor passe derrière les boutons. Aussi haute que le menu, pour être sur la même ligne. */
+const overlay = () => ({ color: '#00000000', symbolColor: asleep ? '#ffffff' : colors().symbolColor, height: Math.round((settings.look === 'panorama' ? 68 : 40) * settings.zoom) })
 /** Place des boutons de la fenêtre sur Mac. */
 const lights = () => settings.look === 'panorama' ? { x: 18, y: Math.round(34 * settings.zoom) - 7 } : settings.look === 'atelier' ? { x: Math.round(39 * settings.zoom) - 28, y: 14 } : { x: 16, y: 14 }
 function applyTheme() {
@@ -1072,6 +1072,7 @@ async function rest() {
   if (busy || !idleNow()) return
   asleep = true; unused = 0
   note('interface en pause')
+  applyTheme()
   // Une autre adresse que celle de l'interface : le moteur change de processus et rend la mémoire de l'ancien.
   await win!.loadURL(`basalt://app/pause#${lang}`).catch(() => {})
 }
@@ -1080,6 +1081,7 @@ async function wake(page = '') {
   if (!asleep) return
   asleep = false
   note('interface rouverte')
+  applyTheme()
   await load({ woken: '1', page })
 }
 const applyLang = () => setLang(settings.language === 'system' ? app.getLocale() : settings.language)

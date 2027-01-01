@@ -22,7 +22,7 @@
 .scenery { position: absolute; inset: 0; background: #14171b } .scenery .landscape { animation: appear .35s ease-out } @keyframes appear { from { opacity: 0 } }
 .scenery::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#0c0f1480, #0c0f1400 20%, #0c0f1400 52%, #0c0f14c4 76%, #0c0f14f0) } .scenery[data-dim]::after { background: #0c0f14a6 }
 [data-look=panorama] > .titlebar { position: relative; padding: 0 28px; gap: 22px; color: #fff; font-stretch: 100%; font-weight: 400 }
-[data-look=panorama][data-platform=darwin][data-fullscreen=false] > .titlebar { padding-left: 100px } [data-look=panorama][data-platform=win32] > .titlebar { padding-right: 154px }
+[data-look=panorama][data-platform=darwin][data-fullscreen=false] > .titlebar { padding-left: 100px } [data-look=panorama]:is([data-platform=win32], [data-platform=linux]) > .titlebar { padding-right: calc(var(--controls, 138px) + 16px) }
 [data-look=panorama] nav { display: flex; gap: 2px; flex: 1; min-width: 0 }
 [data-look=panorama] .titlebar .nav { width: auto; min-height: 40px; padding: 0 14px; border-radius: 20px; color: #fff; font-weight: 600; flex: 0 1 auto } [data-look=panorama] nav .nav svg { display: none }
 [data-look=panorama] .titlebar .nav:hover { background: #0c0f1480 } [data-look=panorama] .titlebar .nav[aria-current] { background: #fff; color: #14171b }
@@ -50,22 +50,23 @@
   ; --ground: light-dark(#ffffff, #10131f); --panel: light-dark(#ffffff, #151929); --raised: light-dark(#eceffa, #242b45); --line: light-dark(#d3d9ee, #38415f); --text: light-dark(#10152e, #eceffb); --soft: light-dark(#475071, #a9b1cf); --pane: light-dark(#f0f2fb, #1b2035); --blue: light-dark(#1733c9, #a9b8ff); --pick: light-dark(#e1e7ff, #2a3564)
   ; color: var(--text); background: var(--panel) }
 [data-look=atelier] :is(h1, h2) { font-stretch: 100%; letter-spacing: -.015em }
-[data-look=atelier] > .titlebar { position: absolute; inset: 0 0 auto 0; height: 32px; padding: 0 }
+[data-look=atelier] > .titlebar { position: absolute; inset: 0 0 auto 0; height: 40px; padding: 0 }
 [data-look=atelier] > .side { position: relative; padding: 14px 15px; gap: 6px; background: #1733c9; align-items: center; -webkit-app-region: drag } [data-look=atelier][data-platform=darwin][data-fullscreen=false] > .side { padding-top: 44px } [data-look=atelier] .side button { -webkit-app-region: no-drag }
 [data-look=atelier] .brand { font-size: 25px; font-stretch: 100%; color: #fff; margin-bottom: 8px }
 [data-look=atelier] .side nav, [data-look=atelier] .corner { display: grid; gap: 6px } [data-look=atelier] .corner { margin-top: auto }
 [data-look=atelier] .side .nav { width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: 12px; color: #fff } [data-look=atelier] .side .nav svg { width: 22px; height: 22px } [data-look=atelier] .side .nav .clip { position: absolute; opacity: 0; width: 1px }
 [data-look=atelier] .side .nav:hover { background: #ffffff26 } [data-look=atelier] .side .nav[aria-current] { background: #fff; color: #1733c9 } [data-look=atelier] .side :focus-visible { outline-color: #fff }
-[data-look=atelier][data-page=inner] > main { padding-top: 40px; border-radius: 0 } [data-look=atelier][data-page=inner] > main > .hero { margin-top: -40px; border-radius: 0 }
+/* La bande du haut reste libre : la page défile dessous sans passer sous les boutons de la fenêtre. */
+[data-look=atelier][data-page=inner] > main { padding-top: 0; border-top: 40px solid var(--panel); border-radius: 0 } [data-look=atelier][data-page=inner] > main > .hero { margin-top: 0; border-radius: 0 }
 .atelier { display: grid; grid-template-columns: minmax(0, 1fr) 312px; height: 100% } .atelier:not(:has(.inspector)) { grid-template-columns: minmax(0, 1fr) }
-.desk { padding: 38px 24px 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px } .desk .head, .desk .actions { flex-wrap: wrap } .desk .actions { flex: 0 1 auto; min-width: 0 } .desk h1 { font-size: 31px }
+.desk { border-top: 40px solid var(--panel); padding: 0 24px 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px } .desk .head, .desk .actions { flex-wrap: wrap } .desk .actions { flex: 0 1 auto; min-width: 0 } .desk h1 { font-size: 31px }
 .chips { display: flex; flex-wrap: wrap; gap: 8px } .chips button { border: 1px solid var(--line); background: none; color: var(--soft); font-weight: 600 } .chips button[aria-pressed=true] { border-color: var(--blue); background: var(--pick); color: var(--blue) }
 .desk table { width: 100%; border-collapse: separate; border-spacing: 0 3px; table-layout: fixed } .desk th { padding: 0 10px; text-align: left } .desk th:first-child { width: 34% } .desk th:last-child { width: 19% } .desk :is(th, td) { min-width: 0 }
 .desk th button { min-height: 30px; padding: 0; gap: 4px; background: none; color: var(--soft); font-size: 13px; font-weight: 600 } .desk th button:hover { color: var(--text) } .desk th svg { width: 14px; height: 14px }
 .desk td { height: 56px; padding: 0 10px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums } .desk td:first-child { border-radius: 10px 0 0 10px } .desk td:last-child { border-radius: 0 10px 10px 0 }
 .desk td button { width: 100%; height: 100%; padding: 0; justify-content: flex-start; gap: 12px; background: none } .desk td button:hover { background: none } .desk td strong { color: var(--text); font-size: 15px; font-weight: 620 }
 .desk tbody tr:hover td { background: var(--pane) } .desk tbody tr[data-on]:is(tr, :hover) td { background: var(--pick) } .fav { width: 14px; height: 14px; fill: currentColor; color: var(--blue) }
-.inspector { background: var(--pane); padding: 40px 22px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px } .inspector h2 { font-size: 23px; line-height: 1.15; overflow-wrap: anywhere } .inspector p { color: var(--soft) }
+.inspector { background: var(--pane); border-top: 40px solid var(--pane); padding: 0 22px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px } .inspector h2 { font-size: 23px; line-height: 1.15; overflow-wrap: anywhere } .inspector p { color: var(--soft) }
 .view { position: relative; display: block; height: 176px; flex: none; border-radius: 14px; overflow: hidden } .view .emblem { position: absolute; left: 12px; bottom: 12px; box-shadow: 0 3px 10px #0007 }
 .inspector button.play { min-height: 54px; border-radius: 12px; font-size: 17px; font-weight: 700 } .inspector ul { list-style: none; padding: 0 } .inspector li { border-top: 1px solid var(--line) }
 .inspector li button { width: 100%; height: auto; min-height: 58px; padding: 7px 0; justify-content: flex-start; gap: 12px; background: none; text-align: left } .inspector li button:hover strong { text-decoration: underline; text-underline-offset: 3px } .inspector li .row-text { flex: 1; white-space: normal } .inspector li strong { font-size: 14px } .inspector li svg:first-child { color: var(--blue) } .inspector li svg:last-child { color: var(--soft) } .inspector > button:not(.play) { background: var(--raised); min-height: 42px; border: 1px solid var(--line) }
@@ -88,6 +89,8 @@
 .orgues { display: grid; grid-template-columns: 400px minmax(0, 1fr); height: 100%; color: #fff } .orgues .stage { display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 90px 20px 200px 36px; min-height: 0 }
 .app[data-look=orgues] .orgues h1 { font-size: 38px; line-height: 1.1; padding-bottom: .14em; margin-bottom: -.14em; letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden } .orgues .intro { display: grid; gap: 14px } .orgues .intro p { color: #d6f2ee; font-size: 16px } .orgues .actions { flex-wrap: wrap }
 .orgues .stage .actions > button { min-height: 54px } .orgues button.glass { background: none; border: 2px solid #5fa3a6 } .orgues button.glass:hover:not(:disabled) { background: #17606b }
+/* Les hexagones s'effacent avant d'arriver sous les boutons de la fenêtre. */
+:is([data-platform=win32], [data-platform=linux]) .comb { mask-image: linear-gradient(transparent 36px, #000 76px) }
 .comb { overflow: hidden auto; min-width: 0; scrollbar-color: #2f7882 transparent } [data-look=orgues] .news :is(.update, .task) { background: var(--raised) }
 .cells { position: relative; overflow: hidden }
 .hex { --edge: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); position: absolute; padding: 0; border-radius: 0; clip-path: var(--edge); background: #0a3239; color: #fff } .hex.ghost, .hex.ghost:hover { background: #11505a }
