@@ -12,7 +12,7 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Import** des instances de Modrinth App, Prism Launcher, MultiMC, CurseForge, ATLauncher, GDLauncher et du launcher officiel
 - **Partage :** import et export de modpacks `.mrpack`, copie d'instance, glisser-déposer
 - **Rangement :** favoris, groupes, place prise sur le disque et nettoyage des fichiers inutiles
-- **Mods perso :** un projet par mod personnel, avec ses versions lues dans les `.jar`, installé et mis à jour dans les instances, à partager avec un autre joueur dans un fichier `.basalt`
+- **Mods perso :** un projet par mod personnel, avec ses versions lues dans les `.jar`, installé et mis à jour dans les instances, à partager avec un autre joueur dans un fichier `.basalt`, ou relié à un dépôt GitHub dont les nouvelles versions arrivent toutes seules
 - **Serveurs :** tes serveurs préférés avec les joueurs en ligne, à rejoindre dans l'instance choisie ; reprise de ceux déjà enregistrés dans Minecraft
 - **Héberger un serveur :** vanilla, Fabric, Forge, NeoForge ou Quilt, à partir d'une instance ou de zéro ; console, joueurs, réglages, mods, mondes, sauvegardes, et ouverture de la box par UPnP
 - **Gérer le serveur sans y penser :** plugins avec Paper, règles du monde, redémarrage après un plantage, sauvegardes pendant le jeu, arrêt quand il est vide

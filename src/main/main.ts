@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -117,6 +117,9 @@ const settingsFile = join(root, 'settings.json')
 let curseKey = ''
 const curse = new CurseForge(root, instances, modrinth, () => curseKey || CURSEFORGE_KEY)
 const curseFile = join(root, 'curseforge.bin')
+/** Clé GitHub du joueur, pour lire ses dépôts privés. */
+let githubKey = ''
+const githubFile = join(root, 'github.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
@@ -139,7 +142,7 @@ const tasks = new Map<string, Task>()
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
   instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), lists: await lists.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes), searches: searches.list(),
-  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, canDiscord: !!DISCORD_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, totalMemoryMb, store, former: former ? await leftBehind(former, root) : 0, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
+  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, canDiscord: !!DISCORD_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, github: !!githubKey, totalMemoryMb, store, former: former ? await leftBehind(former, root) : 0, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
 /** Regroupe les mises à jour : au plus une toutes les 100 ms. */
@@ -397,12 +400,55 @@ async function followShares() {
   }
 }
 
+/** Demande à GitHub avec la clé du joueur. Electron la transmettrait aux sites où GitHub renvoie : on suit donc ce renvoi sans elle. */
+async function keyFetch(url: string, init: RequestInit): Promise<Response> {
+  const headers = Object.fromEntries(new Headers(init.headers)), { authorization: _, ...rest } = headers
+  const next = await new Promise<string | null>((done, fail) => {
+    const r = net.request({ url, redirect: 'manual', cache: 'no-store' })
+    for (const [k, v] of Object.entries(headers)) r.setHeader(k, v)
+    r.on('redirect', (_s, _m, to) => { done(to); r.abort() })
+    r.on('response', () => { done(null); r.abort() })
+    r.on('error', fail)
+    init.signal?.addEventListener('abort', () => { r.abort(); fail(new Error('Délai dépassé')) }, { once: true })
+    r.end()
+  })
+  return next === null ? net.fetch(url, init) : net.fetch(next, { ...init, headers: new URL(next).host === 'api.github.com' ? headers : rest })
+}
+
+/** Cherche les nouvelles versions des projets reliés à GitHub, et les installe si le joueur l'a demandé. */
+async function followProjects() {
+  const linked = (await projects.list()).filter(p => p.github)
+  // Sans clé, GitHub n'accepte que 60 demandes par heure : on les répartit entre les projets.
+  const every = githubKey ? 5 : Math.max(10, linked.length * 3)
+  for (const { id, name, github } of linked) {
+    if (pace(every * 60_000) < Date.now() - (github!.checked ?? 0)) {
+      const added = await projects.follow(id, githubKey).catch(e => { note(`GitHub : ${(e as Error).message}`); return 0 })
+      push()
+      if (added && !github!.auto) alert(fr`${name} a une nouvelle version`, fr`Ouvre le projet pour l'installer dans tes instances.`, id)
+    }
+    if (github!.auto) await installOwn(id)
+  }
+}
+/** Met un projet à jour dans les instances libres ; les autres attendent le prochain passage. */
+const failed = new Set<string>()
+async function installOwn(id: string) {
+  const p = await projects.get(id), done: string[] = []
+  for (const i of await instances.list()) {
+    if (!i.content.some(c => c.projectId === id) || running.has(i.id) || searches.busy(i.id) || [...tasks.values()].some(t => t.instanceId === i.id && t.status === 'running')) continue
+    const updates = (await projects.checkUpdates(i.id)).filter(u => u.versionId.startsWith(`${id}:`))
+    const mark = `${i.id} ${updates.map(u => u.versionId)}`
+    // Une mise à jour ratée n'est pas retentée en boucle.
+    if (updates.length && !failed.has(mark)) await api.applyUpdates(i.id, updates).then(() => done.push(i.name), e => { failed.add(mark); note(`mise à jour de ${p.name} : ${(e as Error).message}`) })
+  }
+  if (done.length) alert(fr`${p.name} est à jour`, done.join(', '), id)
+}
+
 /** Prévient par le système, ou dans la fenêtre si le joueur la regarde. */
-function alert(title: string, body: string) {
+function alert(title: string, body: string, project?: string) {
   if (win?.isFocused()) return send('alert', { text: `${title}. ${body}` })
   if (!Notification.isSupported()) return
   const n = new Notification({ title, body })
-  n.on('click', () => { const slept = asleep; if (slept) void wake('servers'); win?.show(); win?.focus(); if (!slept) send('alert', { text: title, show: true }) })
+  n.on('click', () => { const slept = asleep; if (slept) void wake(project ?? 'servers'); win?.show(); win?.focus(); if (!slept) send('alert', { text: title, show: true, project }) })
   n.on('failed', (_e, why) => { note(`alerte non affichée : ${why}`); send('alert', { text: `${title}. ${body}` }) })
   shownAlerts.add(n); n.on('close', () => shownAlerts.delete(n))
   n.show()
@@ -809,6 +855,21 @@ const api: Api = {
     if (r.canceled) return
     await api.saveSettings({ backupDir: r.filePaths[0] })
   },
+  async linkProject(id, repo) {
+    try { return await task('Lecture du dépôt GitHub', undefined, step => projects.link(repo, id, githubKey, step('Téléchargement'))) }
+    // La fenêtre qui demande le dépôt montre déjà l'erreur.
+    finally { for (const t of [...tasks.values()]) if (t.status === 'error' && t.title === 'Lecture du dépôt GitHub') tasks.delete(t.id); push() }
+  },
+  async unlinkProject(id) { await projects.unlink(id); push() },
+  async checkProject(id) { try { return await projects.follow(id, githubKey) } finally { push() } },
+  async setGithubKey(raw) {
+    const key = String(raw).trim()
+    if (key) await checkToken(key)
+    githubKey = key
+    if (!key) await rm(githubFile, { force: true })
+    else if (safeStorage.isEncryptionAvailable()) { await mkdir(root, { recursive: true }); await writeFile(githubFile, safeStorage.encryptString(key)) }
+    push()
+  },
   async updateProject(id, o) { await projects.update(id, o); push() },
   async chooseProjectIcon(id) {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
@@ -1186,7 +1247,7 @@ else {
   app.on('window-all-closed', () => app.quit())
   void app.whenReady().then(async () => {
     note('système prêt')
-    setFetch((u, i) => net.fetch(u, i))
+    setFetch((u, i) => new Headers(i?.headers).has('Authorization') && /^https:\/\/api\.github\.com\/repos\/[^/]+\/[^/]+\/releases\/assets\//.test(u) ? keyFetch(u, i!) : net.fetch(u, i))
     // Les versions 0.2 gardaient chaque téléchargement en double dans ce cache.
     void session.defaultSession.getCacheSize().then(n => { if (n > 300 * 1024 ** 2) return session.defaultSession.clearCache() }).catch(() => {})
     try { settings = cleanSettings(JSON.parse(await readFile(settingsFile, 'utf8'))) } catch {
@@ -1194,6 +1255,7 @@ else {
       if (!(await instances.list()).length) { settings.seen = app.getVersion(); await writeJson(settingsFile, settings).catch(() => {}) }
     }
     try { account = JSON.parse(safeStorage.decryptString(await readFile(accountFile))) } catch { /* pas de compte */ }
+    try { githubKey = safeStorage.decryptString(await readFile(githubFile)) } catch { /* pas de clé */ }
     try { curseKey = safeStorage.decryptString(await readFile(curseFile)) } catch { /* pas de clé */ }
     protocol.handle('basalt', r => localImage(r.url))
     applyTheme()
@@ -1214,6 +1276,8 @@ else {
     setTimeout(alerts, pace(8000))
     const backups = () => backupLater().catch(e => note(`sauvegarde programmée : ${(e as Error).message}`)).finally(() => setTimeout(backups, pace(15 * 60_000)))
     setTimeout(backups, pace(60_000))
+    const repos = () => followProjects().catch(e => note(`projets GitHub : ${(e as Error).message}`)).finally(() => setTimeout(repos, pace(30_000)))
+    setTimeout(repos, pace(6000))
     setInterval(() => { void rest() }, pace(REST_CHECK))
     const shares = () => followShares().catch(e => note(`partages : ${(e as Error).message}`)).finally(() => setTimeout(shares, pace(20_000)))
     setTimeout(shares, pace(5000))

@@ -1,4 +1,4 @@
-import { AppWindow, Gauge, Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
+import { FolderGit2, AppWindow, Gauge, Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.27.0', items: [
+    { icon: <FolderGit2 />, title: fr`Tes mods, reliés à GitHub`, text: fr`Relie un projet à son dépôt : dès que tu y ajoutes un fichier .jar, la nouvelle version arrive dans Basalt. Elle peut même s'installer toute seule dans tes instances.`, open: [{ page: 'projects' }, fr`Voir mes mods perso`] },
+  ] },
   { version: '0.26.1', items: [
     { icon: <AppWindow />, title: fr`Le haut de la fenêtre, remis d'aplomb`, text: fr`Sur Windows, réduire, agrandir et fermer sont alignés avec le menu, et la page ne passe plus dessous quand tu défiles.` },
   ] },

@@ -27,7 +27,9 @@ export interface PackMeta { projectId: string; versionId: string; versionName: s
 /** Fichier d'un mod du joueur. `minecraft` : versions demandées, telles qu'écrites par le mod. `needs` : bibliothèques connues qu'il lui faut. */
 export interface OwnVersion { id: string; number: string; file: string; loaders: Loader[]; minecraft: string[]; needs: string[]; size: number; added: number }
 /** Mod du joueur, avec ses versions de la plus récente à la plus ancienne. L'identifiant commence par « own: ». */
-export interface OwnProject { id: string; modId?: string; name: string; description: string; icon?: string; created: number; versions: OwnVersion[] }
+export interface OwnProject { id: string; modId?: string; name: string; description: string; icon?: string; created: number; versions: OwnVersion[]; github?: GithubLink }
+/** Dépôt d'où viennent les versions. `seen` : fichiers déjà examinés. `auto` : les instances se mettent à jour toutes seules. */
+export interface GithubLink { repo: string; seen: string[]; auto?: boolean; checked?: number; problem?: string }
 /** Skin de la collection. `old` : ancien format 64 × 32, toujours à bras larges. */
 export interface Skin { id: string; name: string; slim: boolean; old?: boolean; added: number; /** Image d'origine, pour un skin de la communauté. */ texture?: string }
 /** Skin trouvé en ligne. `look` est le même pour deux images identiques. */
@@ -261,6 +263,8 @@ export interface AppState {
   canDiscord: boolean
   /** D'où vient la clé CurseForge ; null s'il n'y en a pas. */
   curseforge: 'player' | 'basalt' | null
+  /** Vrai si le joueur a donné une clé GitHub. */
+  github: boolean
   tasks: Task[]
   /** Nouvelle version de Basalt, si elle existe. */
   update: { version: string; page: string } | null
@@ -378,7 +382,14 @@ export interface Api {
   createProject(o: { name: string; description: string }): Promise<string>
   /** Ajoute des .jar. Sans chemins, ouvre le choix de fichiers ; sans projet, chaque mod rejoint le sien. Null si le joueur annule. */
   addToProject(id?: string, paths?: string[]): Promise<Received | null>
-  updateProject(id: string, o: { name?: string; description?: string }): Promise<void>
+  updateProject(id: string, o: { name?: string; description?: string; auto?: boolean }): Promise<void>
+  /** Relie un projet à un dépôt GitHub. Sans projet, il est créé d'après le mod trouvé. */
+  linkProject(id: string | undefined, repo: string): Promise<Received>
+  unlinkProject(id: string): Promise<void>
+  /** Cherche de nouvelles versions tout de suite. Renvoie leur nombre. */
+  checkProject(id: string): Promise<number>
+  /** Clé GitHub en lecture, pour les dépôts privés. Vide : oubliée. */
+  setGithubKey(key: string): Promise<void>
   /** Enregistre un fichier .basalt à envoyer à un autre joueur. Faux si annulé. */
   shareProject(id: string, versions: string[]): Promise<boolean>
   chooseProjectIcon(id: string): Promise<void>
@@ -434,8 +445,8 @@ export interface Api {
   dismissTask(id: string): Promise<void>
 }
 export interface Events {
-  /** Alerte d'un serveur ; `show` ouvre la page Serveurs. */
-  alert: { text: string; show?: boolean }
+  /** Alerte ; `show` ouvre la page Serveurs, ou le projet donné. */
+  alert: { text: string; show?: boolean; project?: string }
   /** Seulement ce qui a changé. */
   state: Partial<AppState>
   log: { id: string; lines: string[] }

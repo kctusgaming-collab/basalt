@@ -3,12 +3,13 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'no
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { compareNumbers, fits, newer, rightLoader } from '../shared/ranges'
-import type { ContentItem, ContentUpdate, Instance, Loader, OwnProject, OwnVersion, ProjectVersion } from '../shared/types'
+import type { ContentItem, ContentUpdate, GithubLink, Instance, Loader, OwnProject, OwnVersion, ProjectVersion } from '../shared/types'
 import { readMod } from './culprit'
 import type { Instances } from './instances'
 import { LOADER_NAMES } from './loaders'
 import type { Plan } from './modrinth'
-import { exists, lock, writeJson } from './net'
+import { findJars, jarDownload, parseRepo, type RemoteJar } from './github'
+import { downloadAll, exists, lock, writeJson, type Progress } from './net'
 import { readZip, safeJoin, writeZip } from './zip'
 
 /** Les projets du joueur ont un identifiant « own:… », pour ne pas les confondre avec Modrinth ou CurseForge. */
@@ -80,6 +81,9 @@ export async function modMeta(path: string): Promise<Meta> {
   return meta
 }
 
+/** Au premier lien, un vieux dépôt peut avoir des dizaines de fichiers : les plus récents suffisent. */
+const MAX_JARS = 30
+
 /** Mods du joueur : un projet par mod, avec toutes ses versions. */
 export class Projects {
   /** `icon` transforme une image en PNG carré, ou renvoie null si elle est illisible. */
@@ -148,6 +152,60 @@ export class Projects {
     return { id: last, added }
   }
 
+  /** Relie un projet à un dépôt, et prend ses versions. Sans projet, celui du mod trouvé sert, créé au besoin. */
+  async link(raw: string, id?: string, token = '', progress?: Progress): Promise<{ id: string; added: number }> {
+    const repo = parseRepo(raw)
+    if (!repo) throw new Error("Colle l'adresse du dépôt, par exemple https://github.com/nom/mon-mod")
+    const jars = await findJars(repo, token), before = id ? (await this.get(id)).github : undefined
+    let created: string | undefined
+    if (!id) {
+      const meta = await this.fetch(jars.slice(0, 5), token, async l => l[0]?.meta, undefined, 1)
+      if (!meta) throw new Error(`Basalt n'a trouvé aucun mod dans ${repo}. Mets-y tes fichiers .jar, dans une Release ou dans un dossier.`)
+      id = (await this.list()).find(p => p.modId === meta.modId)?.id ?? (created = (await this.create(meta)).id)
+    }
+    await this.change(id, p => { p.github = { repo, seen: [], auto: p.github?.auto } })
+    try {
+      const added = await this.follow(id, token, progress, jars)
+      if (!(await this.get(id)).versions.length) throw new Error(`Basalt n'a trouvé aucun mod dans ${repo}. Mets-y tes fichiers .jar, dans une Release ou dans un dossier.`)
+      return { id, added }
+    } catch (e) {
+      if (created) await this.remove(created); else await this.change(id, p => { p.github = before })
+      throw e
+    }
+  }
+  /** Télécharge des .jar à part, lit leur fiche et les confie à `use`. Ceux qui ne sont pas des mods sont laissés de côté. */
+  private async fetch<T>(jars: RemoteJar[], token: string, use: (l: { jar: RemoteJar; path: string; meta: Meta }[]) => Promise<T>, progress?: Progress, enough = Infinity): Promise<T> {
+    const dir = await mkdtemp(join(tmpdir(), 'basalt-')), good: { jar: RemoteJar; path: string; meta: Meta }[] = []
+    try {
+      const at = (n: number) => safeJoin(dir, `${n}/${jars[n].name}`), step = enough === 1 ? 1 : jars.length
+      for (let n = 0; n < jars.length && good.length < enough; n += step) {
+        await downloadAll(jars.slice(n, n + step).map((j, k) => jarDownload(j, at(n + k), token)), progress, 6)
+        for (let k = n; k < Math.min(n + step, jars.length); k++) { const meta = await modMeta(at(k)).catch(() => null); if (meta) good.push({ jar: jars[k], path: at(k), meta }) }
+      }
+      return await use(good)
+    } finally { await rm(dir, { recursive: true, force: true, maxRetries: 3 }) }
+  }
+  /** Prend les nouvelles versions du dépôt. Renvoie leur nombre. */
+  follow = (id: string, token = '', progress?: Progress, found?: RemoteJar[]): Promise<number> => lock(`github:${this.dir(id)}`, async () => {
+    const { github, modId } = await this.get(id)
+    if (!github) return 0
+    const save = (o: Partial<GithubLink>) => this.change(id, p => { if (p.github?.repo === github.repo) Object.assign(p.github, { checked: Date.now(), problem: undefined }, o) })
+    try {
+      const jars = found ?? await findJars(github.repo, token), seen = new Set(github.seen)
+      const added = await this.fetch(jars.filter(j => !seen.has(j.key)).slice(0, MAX_JARS), token, async l => {
+        // Un dépôt peut contenir plusieurs mods : seul celui du projet compte.
+        const mine = l.filter(x => x.meta.modId === (modId ?? l[0].meta.modId)).reverse()
+        if (!mine.length) return 0
+        const old = new Set((await this.get(id)).versions.map(v => v.id)), dates = new Map(mine.flatMap(x => x.jar.date ? [[x.path, x.jar.date] as const] : []))
+        await this.add(mine.map(x => x.path), id, dates.size ? dates : undefined)
+        return (await this.get(id)).versions.filter(v => !old.has(v.id)).length
+      }, progress)
+      await save({ seen: jars.map(j => j.key) })
+      return added
+    } catch (e) { await save({ problem: (e as Error).message }); throw e }
+  })
+  unlink = (id: string) => this.change(id, p => { p.github = undefined })
+
   /** Écrit un fichier .basalt : la fiche du projet, son icône et les versions choisies. */
   async share(id: string, versions: string[], out: string): Promise<void> {
     const p = await this.get(id), chosen = p.versions.filter(v => versions.includes(v.id))
@@ -193,8 +251,8 @@ export class Projects {
     const { icon } = await this.change(id, p => { p.icon = `basalt://app/project/${encodeURIComponent(id)}?v=${Date.now()}` })
     await this.installed(id, c => { c.icon = icon })
   }
-  async update(id: string, o: { name?: string; description?: string }): Promise<void> {
-    const { name } = await this.change(id, p => { p.name = o.name?.trim().slice(0, 60) || p.name; p.description = o.description?.trim().slice(0, 500) ?? p.description })
+  async update(id: string, o: { name?: string; description?: string; auto?: boolean }): Promise<void> {
+    const { name } = await this.change(id, p => { p.name = o.name?.trim().slice(0, 60) || p.name; p.description = o.description?.trim().slice(0, 500) ?? p.description; if (p.github && o.auto !== undefined) p.github.auto = o.auto })
     await this.installed(id, c => { c.title = name })
   }
   private async installed(id: string, fn: (c: ContentItem) => void): Promise<void> {

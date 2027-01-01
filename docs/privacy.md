@@ -9,6 +9,7 @@ Basalt connects to other services to do its work. Like any website, they see you
 | Service | When | What is sent |
 | --- | --- | --- |
 | GitHub | On start, then every 6 hours. Never in the Microsoft Store version, which the Store updates | A request for the latest version |
+| GitHub | Only if you link one of your own mods to a repository: on start, then every 5 minutes or more | A request for that repository, with your GitHub key if you gave one |
 | Mojang, Microsoft | Installing and starting the game, player lookups | Files requested, player names you look up |
 | Microsoft, Xbox, Minecraft | Only if you sign in | Your sign-in, and the skin you choose to wear |
 | Fabric, Forge, NeoForge, Quilt, Paper | Installing a mod loader or a server | Files requested |
@@ -22,7 +23,7 @@ Basalt connects to other services to do its work. Like any website, they see you
 
 Minecraft itself, mods and plugins have their own rules and may send other data.
 
-Your sign-in and your CurseForge key are encrypted on your computer. Problem reports are shown to you and copied, never sent by Basalt.
+Your sign-in, your CurseForge key and your GitHub key are encrypted on your computer. Problem reports are shown to you and copied, never sent by Basalt.
 
 Privacy policies: [GitHub](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement), [Microsoft and Minecraft](https://privacy.microsoft.com/privacystatement), [Modrinth](https://modrinth.com/legal/privacy), [CurseForge](https://www.overwolf.com/legal/privacy/). For MineSkin, see [mineskin.org](https://mineskin.org).
 
@@ -33,6 +34,7 @@ Basalt n'a ni statistiques, ni publicité, ni serveur à lui. Le projet Basalt n
 Pour fonctionner, Basalt contacte les services du tableau ci-dessus. Comme n'importe quel site, ils voient ton adresse IP, le nom et la version de l'application.
 
 - **GitHub** : recherche d'une nouvelle version, à l'ouverture puis toutes les 6 heures. Jamais dans la version du Microsoft Store, que le Store met à jour.
+- **GitHub, pour tes mods** : seulement si tu relies un projet à un dépôt. Basalt regarde ce dépôt à l'ouverture, puis toutes les 5 minutes ou plus, avec ta clé GitHub si tu en as donné une.
 - **Mojang, Microsoft et les loaders** : les fichiers du jeu. Ta connexion n'est envoyée à Microsoft que si tu te connectes.
 - **Modrinth**, et **CurseForge** si tu l'actives : tes recherches, et l'empreinte de tes mods pour trouver leurs mises à jour.
 - **MineSkin** : tes recherches de skins de la communauté.
@@ -41,4 +43,4 @@ Pour fonctionner, Basalt contacte les services du tableau ci-dessus. Comme n'imp
 - **Discord, sur ton ordinateur** : si Discord est ouvert, le nom de l'instance, la version et l'heure de début s'affichent sur ton profil pendant que tu joues. Activé au départ, à couper dans Réglages > Jeu.
 - **Ta box** : ouverture puis fermeture d'un port, seulement si tu ouvres ton serveur à Internet.
 
-Minecraft, les mods et les plugins ont leurs propres règles. Ta connexion et ta clé CurseForge sont chiffrées sur ton ordinateur. Un signalement de problème t'est montré et copié : Basalt ne l'envoie jamais.
+Minecraft, les mods et les plugins ont leurs propres règles. Ta connexion, ta clé CurseForge et ta clé GitHub sont chiffrées sur ton ordinateur. Un signalement de problème t'est montré et copié : Basalt ne l'envoie jamais.

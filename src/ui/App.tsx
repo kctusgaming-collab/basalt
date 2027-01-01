@@ -18,7 +18,7 @@ import { Atelier, LookPicker, Orgues, Panorama } from './Looks'
 import { InstanceMenu, menuAt, type MenuAt } from './Menu'
 import { NewsScreen, unread } from './News'
 import { Palette, shortcut } from './Palette'
-import { ProjectsPage, showReceived } from './Projects'
+import { GithubKey, ProjectsPage, showReceived } from './Projects'
 import { ServersPage } from './Servers'
 import { ShotsPage } from './Shots'
 import { WorldsPage } from './Worlds'
@@ -94,7 +94,7 @@ export function App() {
   }, [])
   const say = useCallback((text: string) => setToast({ text, error: false }), [])
 
-  useEffect(() => on('alert', a => { if (a.show) setView({ page: 'servers' }); else say(a.text) }), [say])
+  useEffect(() => on('alert', a => { if (a.show) setView(a.project ? { page: 'projects', open: a.project } : { page: 'servers' }); else say(a.text) }), [say])
 
   const onProjects = view.page === 'projects', project = onProjects ? view.open : undefined
   const onSkins = view.page === 'skins'
@@ -320,6 +320,7 @@ const BACKUPS: [Settings['backups'], string][] = [['off', fr`Jamais`], ['day', f
 function firstView(): View {
   const q = new URLSearchParams(location.search)
   if (q.get('page') === 'servers') return { page: 'servers' }
+  if (q.get('page')?.startsWith('own:')) return { page: 'projects', open: q.get('page')! }
   try { if (q.get('woken')) return JSON.parse(sessionStorage.getItem('view')!) ?? { page: 'home' } } catch { /* page oubliée */ }
   return { page: 'home' }
 }
@@ -365,7 +366,8 @@ function SettingsPage({ showNews, first, onSignIn, onLeave, ...p }: Shared & { f
         <label className="line"><span>{fr`Sauvegarder les mondes avant de mettre des mods à jour`}<small>{fr`Si une mise à jour abîme un monde, tu le restaures depuis l'onglet Mondes.`}</small></span><input type="checkbox" className="switch" checked={s.backupOnUpdate} onChange={e => save({ backupOnUpdate: e.target.checked })} /></label></>}
       {tab === 'account' && <>
         <div className="line"><span>{state.account?.name ?? fr`Compte Minecraft`}<small>{state.account ? fr`Ton compte Minecraft est connecté à Basalt.` : fr`Aucun compte connecté. Tu peux jouer avec ton compte grâce au launcher officiel.`}</small></span>{state.account ? <button onClick={onLeave}>{fr`Déconnecter`}</button> : <button onClick={onSignIn}>{fr`Connecter un compte`}</button>}</div>
-        <CurseKey state={state} run={run} say={say} /></>}
+        <CurseKey state={state} run={run} say={say} />
+        <GithubKey state={state} run={run} say={say} /></>}
       {tab === 'advanced' && <>
         <label className="line"><span>{fr`Ouvrir le journal au lancement`}<small>{fr`Pour suivre ce que Minecraft écrit pendant qu'il démarre.`}</small></span><input type="checkbox" className="switch" checked={s.openLogs} onChange={e => save({ openLogs: e.target.checked })} /></label>
         <div className="line"><span>{fr`Dossier de Basalt`}<small className="path">{state.dataDir}</small></span><button onClick={() => run(() => api.openDataFolder())}>{fr`Ouvrir le dossier`}</button></div>

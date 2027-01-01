@@ -551,6 +551,53 @@ test('mes mods : versions de Minecraft demandées', () => {
   assert.deepEqual(['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'].sort((a, b) => core.compareNumbers(b, a)), ['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'])
 })
 
+test('mes mods : suivre un dépôt GitHub', async () => {
+  for (const [raw, out] of [['https://github.com/nom/mon-mod', 'nom/mon-mod'], ['github.com/nom/mon.mod.git', 'nom/mon.mod'], ['nom/mod', 'nom/mod'], ['https://github.com/nom/mod/tree/main/dist?x#y', 'nom/mod'], ['git@github.com:nom/mod.git', 'nom/mod'],
+    ['https://gitlab.com/nom/mod', null], ['mod', null], ['nom/..', null], ['https://github.com.pirate.fr/nom/mod', null]]) assert.equal(core.parseRepo(raw), out, raw)
+  const root = await temp(), s = new core.Instances(root), p = new core.Projects(root, s, b => b)
+  const jar = async (version, id = 'monmod') => { const f = join(root, 'src', `${id}${version}.jar`); await core.writeZip(f, [{ name: 'fabric.mod.json', data: Buffer.from(JSON.stringify({ id, name: 'Mon Mod', version, depends: { minecraft: '1.21.11' } })) }]); return readFile(f) }
+  const blobs = { a: await jar('1.9.0'), b: await jar('1.10.0'), c: await jar('2.0.0', 'autre'), d: Buffer.from('pas un mod') }
+  let tree = [['dist/mod-1.9.0.jar', 'a'], ['telechargement/mod-1.10.0.jar', 'b'], ['publication/mod-1.10.0.jar', 'b'], ['gradle/wrapper/gradle-wrapper.jar', 'x'], ['libs/autre.jar', 'x'], ['dist/mod-1.9.0-sources.jar', 'x'], ['dist/autre-0.1.0.jar', 'c'], ['dist/casse-0.0.1.jar', 'd']], releases = []
+  const asked = []
+  core.setFetch(async (url, init) => {
+    const u = new URL(url), h = new Headers(init.headers); asked.push([u.pathname, h.get('authorization')])
+    if (h.get('authorization') !== 'Bearer clé') return new Response('', { status: 404 })
+    if (u.pathname.endsWith('/releases')) return Response.json(releases)
+    if (u.pathname.includes('/git/trees/')) return Response.json({ tree: tree.map(([path, sha]) => ({ path, sha, type: 'blob', size: blobs[sha]?.length ?? 1 })) })
+    return new Response(blobs[u.pathname.split('/').pop()])
+  })
+  try {
+    await assert.rejects(p.link('nom/mod'), /introuvable ou privé/)
+    await assert.rejects(p.link('bof', undefined, 'clé'), /adresse du dépôt/)
+    const { id, added } = await p.link('https://github.com/nom/mod', undefined, 'clé')
+    const now = async () => { const x = await p.get(id); return [x.name, x.github.repo, x.versions.map(v => v.number)] }
+    assert.deepEqual([added, await now()], [2, ['Mon Mod', 'nom/mod', ['1.10.0', '1.9.0']]])
+    // Rien de neuf : rien n'est retéléchargé, et une version retirée par le joueur ne revient pas.
+    await p.removeVersion(id, (await p.get(id)).versions[1].id)
+    asked.length = 0
+    assert.equal(await p.follow(id, 'clé'), 0)
+    assert.deepEqual([asked.length, (await now())[2]], [2, ['1.10.0']])
+    blobs.e = await jar('1.11.0'); tree = [...tree, ['dist/mod-1.11.0.jar', 'e']]
+    const inst = await s.create({ name: 'Essai', mcVersion: '1.21.11', loader: 'fabric', memoryMb: 2048 })
+    await p.install(inst.id, id)
+    assert.equal(await p.follow(id, 'clé'), 1)
+    assert.equal((await p.checkUpdates(inst.id))[0].to, '1.11.0')
+    await p.update(id, { auto: true })
+    await assert.rejects(p.follow(id, ''), /introuvable/)
+    let g = (await p.get(id)).github
+    assert.ok(g.auto && /introuvable/.test(g.problem))
+    // Des versions publiées passent devant les dossiers.
+    blobs[7] = await jar('3.0.0'); releases = [{ draft: false, assets: [{ id: 7, name: 'mod-3.0.0.jar', size: blobs[7].length, browser_download_url: 'https://github.com/x', updated_at: '2026-01-01T00:00:00Z' }] }]
+    assert.equal(await p.follow(id, 'clé'), 1)
+    g = (await p.get(id)).github
+    assert.deepEqual([(await now())[2][0], g.problem], ['3.0.0', undefined])
+    // Un dépôt sans mod ne laisse pas de projet vide.
+    releases = []; tree = [['dist/casse.jar', 'd']]
+    await assert.rejects(p.link('nom/vide', undefined, 'clé'), /aucun mod/)
+    assert.equal((await p.list()).length, 1)
+  } finally { core.setFetch(fetch) }
+})
+
 test('mes mods : partager un projet et le recevoir', async () => {
   const mk = async () => { const root = await temp(); return { root, p: new core.Projects(root, new core.Instances(root), b => b) } }, a = await mk(), b = await mk()
   let k = 0
