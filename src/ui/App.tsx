@@ -20,6 +20,7 @@ import { NewsScreen, unread } from './News'
 import { Palette, shortcut } from './Palette'
 import { GithubKey, ProjectsPage, showReceived } from './Projects'
 import { RestoreDialog, TransferPanel } from './Transfer'
+import { RustDialog } from './Rust'
 import { ServersPage } from './Servers'
 import { ShotsPage } from './Shots'
 import { WorldsPage } from './Worlds'
@@ -34,6 +35,7 @@ export function App() {
   const [state, setState] = useState<AppState | null>(null)
   const [view, setView] = useState<View>(firstView)
   const [transfer, setTransfer] = useState<TransferCard | null>(null)
+  const [rusting, setRusting] = useState<Instance | null>(null)
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
   const [creating, setCreating] = useState(false)
   const [guiding, setGuiding] = useState(false)
@@ -143,7 +145,7 @@ export function App() {
     void run(() => api.play(i.id, demo, world, server))
   }
   const play = (i: Instance, world?: string, server?: string) => state.account ? start(i, false, world, server) : setDemoFor({ inst: i, server })
-  const shared: Shared = { state, go: setView, run, play, say, report: id => setReporting({ id }), menu: (e, i) => setMenu(menuAt(e, i)), invite: (i, server) => setInviting({ id: i.id, server }) }
+  const shared: Shared = { state, go: setView, run, play, say, report: id => setReporting({ id }), menu: (e, i) => setMenu(menuAt(e, i)), invite: (i, server) => setInviting({ id: i.id, server }), rust: setRusting }
   const official = ({ inst: i, server }: { inst: Instance; server?: string }) => void run(async () => { if (await api.playOfficial(i.id, server)) say(server ? fr`Choisis « ${i.name} (Basalt) », puis Jouer. Le serveur t'attend en haut du menu Multijoueur.` : fr`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
   const current = state.instances.find(i => i.id === instanceId), dropInto = [...state.instances, ...state.hosts].find(i => i.id === dropId), hostId = view.page === 'host' ? view.id : undefined, host = state.hosts.find(h => h.id === hostId)
   const onCreate = () => setCreating(true), onGuide = () => setGuiding(true)
@@ -218,6 +220,7 @@ export function App() {
       {searching && <Palette {...shared} target={current?.id ?? picked?.id} onCreate={onCreate} onImport={() => setImporting(true)} close={() => setSearching(false)} />}
       {reporting && <ReportDialog {...shared} id={reporting.id} close={() => setReporting(null)} />}
       {importing && <ImportDialog {...shared} close={() => setImporting(false)} />}
+      {rusting && <RustDialog inst={rusting} run={run} close={() => setRusting(null)} />}
       {transfer && <RestoreDialog {...{ run, say, card: transfer }} close={() => setTransfer(null)} />}
       {guiding && <Guide {...shared} onTransfer={() => run(async () => { const c = await api.openTransfer(); if (c) { setGuiding(false); if (!state.settings.guided) void api.saveSettings({ guided: true }); setTransfer(c) } })} close={() => { setGuiding(false); if (!state.settings.guided) void api.saveSettings({ guided: true }) }} onImport={() => setImporting(true)} onCreate={onCreate} />}
       {creating && <CreateDialog {...shared} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
@@ -374,6 +377,7 @@ function SettingsPage({ showNews, first, onSignIn, onLeave, ...p }: Shared & { f
         <GithubKey state={state} run={run} say={say} /></>}
       {tab === 'advanced' && <>
         <label className="line"><span>{fr`Ouvrir le journal au lancement`}<small>{fr`Pour suivre ce que Minecraft écrit pendant qu'il démarre.`}</small></span><input type="checkbox" className="switch" checked={s.openLogs} onChange={e => save({ openLogs: e.target.checked })} /></label>
+        <label className="line"><span>{fr`Jouer en Rust (expérimental)`}<small>{fr`Ajoute un bouton en forme de fiole dans tes instances, et une ligne dans leur clic droit.`}</small></span><input type="checkbox" className="switch" checked={s.rust} onChange={e => save({ rust: e.target.checked })} /></label>
         <div className="line"><span>{fr`Dossier de Basalt`}<small className="path">{state.dataDir}</small></span><button onClick={() => run(() => api.openDataFolder())}>{fr`Ouvrir le dossier`}</button></div>
         <TransferPanel {...{ run, say }} />
         <StoragePanel {...p} /></>}

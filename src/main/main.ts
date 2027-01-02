@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { cancellable, Cancelled, checkStop, transferable, exportAll, peekTransfer, importAll, checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { Rust, killTree, cancellable, Cancelled, checkStop, transferable, exportAll, peekTransfer, importAll, checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -31,6 +31,7 @@ const note = (text: string) => { try { appendFileSync(startLog, `${String(Date.n
 const mojang = new Mojang(root)
 const instances = new Instances(root)
 const saves = new Saves(instances)
+const rust = new Rust(root)
 const options = new Options(root, instances)
 const discord = new Discord(DISCORD_ID)
 const skins = new Skins(root)
@@ -123,7 +124,7 @@ const githubFile = join(root, 'github.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
-let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, rest: true, openLogs: false, copyOptions: 'new', discord: true, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, guided: false, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
+let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, rest: true, openLogs: false, rust: false, copyOptions: 'new', discord: true, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, guided: false, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
 let account: auth.Account | null = null
 let win: BrowserWindow | null = null
 let quitting = false
@@ -185,6 +186,8 @@ async function task<T>(title: string, instanceId: string | undefined, fn: (step:
 
 /** Lancements en cours de préparation, que le joueur peut arrêter. */
 const launching = new Map<string, AbortController>()
+/** Instances ouvertes en Rust, par Horizon. */
+const rusty = new Set<string>()
 /** Instances dont l'arrêt est demandé, mais pas encore fini. */
 const stopping = new Set<string>()
 /** Tâche que le bouton « Arrêter » interrompt. Renvoie null si le joueur s'en est servi. */
@@ -215,6 +218,7 @@ const cleanSettings = (s: Partial<Settings>): Settings => ({
   hideOnLaunch: s.hideOnLaunch === true,
   rest: s.rest !== false,
   openLogs: s.openLogs === true,
+  rust: s.rust === true,
   copyOptions: (s.copyOptions as unknown) === true ? 'new' : s.copyOptions === 'new' || s.copyOptions === 'all' ? s.copyOptions : 'off',
   discord: s.discord !== false,
   backupOnUpdate: s.backupOnUpdate !== false,
@@ -1098,6 +1102,50 @@ const api: Api = {
     await openOfficial()
     return true
   },
+  async rustInfo(id) {
+    const found = !!await rust.find(), account = found ? await rust.account() : null
+    const copied = account ? await rust.copies(id) : []
+    return { found, account, worlds: (await saves.list(id)).worlds.map(w => ({ folder: w.folder, name: w.name, copied: copied.includes(w.folder) })) }
+  },
+  async chooseRust() {
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], defaultPath: process.platform === 'darwin' ? '/Applications' : undefined, filters: process.platform === 'linux' ? [] : [{ name: 'Horizon', extensions: [process.platform === 'darwin' ? 'app' : 'exe'] }] })
+    if (r.canceled) return false
+    await rust.choose(r.filePaths[0])
+    return true
+  },
+  openRust: () => rust.open(),
+  async playRust(id, world, fresh) {
+    still()
+    if (running.has(id) || launching.has(id)) throw new Error('Cette instance est déjà lancée')
+    if (isHost(id)) throw new Error('Instance inconnue')
+    if (searches.busy(id)) throw new Error(SEARCHING)
+    running.set(id, null)
+    crashes.delete(id)
+    stopped.delete(id)
+    try {
+      const inst = await instances.get(id)
+      logs.set(id, [])
+      const child = await launchTask(`Lancement de ${inst.name} en Rust`, id, (step, signal) => cancellable(signal, () =>
+        rust.play({ id, name: inst.name, gameDir: instances.gameDir(id), world, fresh, step: l => step(l)(0, 0) })))
+      if (!child) return void running.delete(id)
+      rusty.add(id)
+      running.set(id, child)
+      const read = (d: string) => addLog(id, d.split(/\r?\n/).filter(l => l.trim()))
+      for (const s of [child.stdout!, child.stderr!]) s.setEncoding('utf8').on('data', read)
+      child.once('close', async code => {
+        running.delete(id)
+        rusty.delete(id)
+        stopping.delete(id)
+        if (code && !stopped.has(id)) crashes.set(id, { vague: true, title: "Le jeu en Rust s'est fermé à cause d'une erreur", details: ["C'est encore expérimental. Ton monde d'origine n'a pas bougé : tu peux y jouer normalement.", ...(logs.get(id) ?? []).slice(-1)] })
+        addLog(id, [fr`Jeu fermé (code ${code ?? fr`arrêt forcé`})`])
+        if (!running.size && (hiddenByGame || win?.isVisible())) await wake()
+        if (hiddenByGame && !running.size) { hiddenByGame = false; win?.show() }
+        push()
+        if (!running.size && !hosting.running() && win && !win.isVisible()) app.quit()
+      })
+      if (settings.hideOnLaunch) { hiddenByGame = true; win?.hide() }
+    } catch (e) { if (!running.get(id)) running.delete(id); throw e } finally { push() }
+  },
   async stop(id) {
     // Pendant la recherche d'un mod en cause, c'est elle qui ouvre et ferme le jeu.
     if (searches.busy(id)) throw new Error(SEARCHING)
@@ -1108,6 +1156,12 @@ const api: Api = {
     push()
     prep?.abort()
     if (!child) return
+    // Le jeu en Rust a le temps d'enregistrer : on ne le force jamais.
+    if (rusty.has(id)) {
+      killTree(child)
+      setTimeout(() => { if (running.get(id) === child) { stopping.delete(id); push() } }, 15_000)
+      return
+    }
     child.kill()
     setTimeout(() => {
       if (running.get(id) !== child) return

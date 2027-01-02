@@ -1,4 +1,4 @@
-import { Archive, ChevronDown, Copy, Download, ExternalLink, FolderOpen, History, ImagePlus, Layers, LifeBuoy, ListPlus, Mountain, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, UserPlus, X } from 'lucide-react'
+import { Archive, ChevronDown, Copy, Download, ExternalLink, FlaskConical, FolderOpen, History, ImagePlus, Layers, LifeBuoy, ListPlus, Mountain, Package, Play, Plus, RefreshCw, Search, Share, Trash2, TriangleAlert, Undo2, UserPlus, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Backup, ContentItem, ContentKind, ContentUpdate, Instance, LoaderVersion, ProjectVersion, World } from '../shared/types'
 import { fr, lang } from '../shared/i18n'
@@ -22,10 +22,10 @@ export function InstancePage({ inst, view, sheet, ...p }: Shared & { inst: Insta
   const props = { ...p, inst, live }
   const version = <button className="version" disabled={live} title={fr`Changer de version`} onClick={() => setMoving(true)}>{inst.mcVersion} · {loaderName(inst)}{inst.loaderVersion && ` ${inst.loaderVersion}`}<ChevronDown /></button>
   return <>
-    {sheet ? <div className="head sheet-head"><Emblem inst={inst} size={52} /><div className="row-text"><h2 className="clip">{inst.name}</h2><p>{version}</p></div><div className="actions"><button className="icon" title={fr`Inviter un ami`} aria-label={fr`Inviter un ami`} onClick={() => p.invite(inst)}><UserPlus /></button><button className="icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
+    {sheet ? <div className="head sheet-head"><Emblem inst={inst} size={52} /><div className="row-text"><h2 className="clip">{inst.name}</h2><p>{version}</p></div><div className="actions">{p.state.settings.rust && <button className="icon" disabled={live} title={fr`Jouer en Rust`} aria-label={fr`Jouer en Rust`} onClick={() => p.rust(inst)}><FlaskConical /></button>}<button className="icon" title={fr`Inviter un ami`} aria-label={fr`Inviter un ami`} onClick={() => p.invite(inst)}><UserPlus /></button><button className="icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
       : <section className="hero slim"><Landscape wide seed={inst.id} art={inst.art} />
       <div className="hero-text"><Emblem inst={inst} size={76} /><div><h1 className="clip">{inst.name}</h1><p>{version} · {playtime(inst)}</p></div>
-        <div className="actions"><button className="glass icon" title={fr`Inviter un ami`} aria-label={fr`Inviter un ami`} onClick={() => p.invite(inst)}><UserPlus /></button><button className="glass icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
+        <div className="actions">{p.state.settings.rust && <button className="glass icon" disabled={live} title={fr`Jouer en Rust`} aria-label={fr`Jouer en Rust`} onClick={() => p.rust(inst)}><FlaskConical /></button>}<button className="glass icon" title={fr`Inviter un ami`} aria-label={fr`Inviter un ami`} onClick={() => p.invite(inst)}><UserPlus /></button><button className="glass icon" title={fr`Ouvrir le dossier`} aria-label={fr`Ouvrir le dossier`} onClick={() => p.run(() => api.openFolder(inst.id))}><FolderOpen /></button><PlayButton {...props} /></div></div>
     </section>}
     <SearchCard {...props} />
     <LiveBar {...props} />

@@ -1,4 +1,4 @@
-import { Copy, FolderOpen, Hexagon, Play, Settings2, Square, Star, StarOff, Trash2, UserPlus } from 'lucide-react'
+import { Copy, FlaskConical, FolderOpen, Hexagon, Play, Settings2, Square, Star, StarOff, Trash2, UserPlus } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { Instance } from '../shared/types'
@@ -39,6 +39,7 @@ export function InstanceMenu({ at: { inst, x, y }, close, customize, ...p }: Sha
     <button role="menuitem" className={o.danger ? 'danger' : undefined} disabled={o.off} onClick={() => { close(); act() }}>{icon}{label}</button>
   return <div className="menu" role="menu" aria-label={inst.name} ref={box} onKeyDown={keys} onContextMenu={e => e.preventDefault()}>
     {live ? item(<Square />, fr`Arrêter`, () => void run(() => api.stop(inst.id)), { off: state.stopping.includes(inst.id) }) : item(<Play />, fr`Jouer`, () => play(inst))}
+    {state.settings.rust && item(<FlaskConical />, fr`Jouer en Rust`, () => p.rust(inst), { off: live })}
     {item(<Settings2 />, fr`Gérer`, () => go({ page: 'instance', id: inst.id }))}
     {customize && item(<Hexagon />, fr`Personnaliser l'hexagone`, customize)}
     {item(inst.favorite ? <StarOff /> : <Star />, inst.favorite ? fr`Retirer des favoris` : fr`Mettre en favori`, () => void run(() => api.updateInstance(inst.id, { favorite: !inst.favorite })))}

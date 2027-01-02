@@ -37,6 +37,8 @@ export interface CommunitySkin { texture: string; look: string; name?: string; s
 export interface CommunityPage { skins: CommunitySkin[]; after?: string }
 /** Chose à emporter sur un autre ordinateur. `backups` : taille de ses sauvegardes, comptée à part. `here` : déjà dans ce Basalt. */
 export interface TransferItem { id: string; kind: 'instance' | 'host' | 'projects' | 'skins' | 'prefs'; name: string; size: number; backups: number; here?: boolean }
+/** Horizon, le Minecraft refait en Rust. `worlds` : ceux de l'instance ; `copied` : a déjà sa copie chez Horizon. */
+export interface RustInfo { found: boolean; account: string | null; worlds: { folder: string; name: string; copied: boolean }[] }
 export interface TransferCard { format: 1; version: string; platform: string; created: number; items: TransferItem[] }
 /** Place prise sur le disque, en octets. */
 export interface Storage { instances: { id: string; name: string; size: number }[]; shared: number; unused: number }
@@ -223,6 +225,8 @@ export interface Settings {
   openLogs: boolean
   /** Reprend touches, son et langue de Minecraft : jamais, dans les nouvelles instances, ou dans toutes avant chaque partie. */
   copyOptions: 'off' | 'new' | 'all'
+  /** Montre le lancement expérimental en Rust. */
+  rust: boolean
   /** Montre l'instance jouée dans Discord. */
   discord: boolean
   language: 'system' | 'fr' | 'en'
@@ -436,6 +440,13 @@ export interface Api {
   play(id: string, demo: boolean, world?: string, server?: string): Promise<void>
   /** Prépare l'instance dans le launcher officiel de Minecraft, puis l'ouvre. Faux si le joueur l'arrête avant. */
   playOfficial(id: string, server?: string): Promise<boolean>
+  rustInfo(id: string): Promise<RustInfo>
+  /** Demande où est rangé Horizon. Faux si le joueur annule. */
+  chooseRust(): Promise<boolean>
+  /** Ouvre la fenêtre d'Horizon, pour s'y connecter. */
+  openRust(): Promise<void>
+  /** Ouvre une copie du monde, ou le menu du jeu, avec Horizon. `fresh` : refait une copie neuve. */
+  playRust(id: string, world?: string, fresh?: boolean): Promise<void>
   /** Ferme le jeu, ou arrête son lancement. */
   stop(id: string): Promise<void>
   logs(id: string): Promise<string[]>

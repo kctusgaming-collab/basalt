@@ -551,6 +551,36 @@ test('mes mods : versions de Minecraft demandées', () => {
   assert.deepEqual(['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'].sort((a, b) => core.compareNumbers(b, a)), ['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'])
 })
 
+test('jouer en Rust : commander Horizon sans toucher aux mondes', { skip: process.platform === 'win32' && 'le faux Horizon est un script' }, async () => {
+  const root = await temp(), home = await temp(), h = await temp(), game = await temp(), exe = join(home, '.local', 'bin', 'horizon-launcher')
+  const rust = new core.Rust(root, home), say = [], play = o => rust.play({ id: 'a', name: 'Survie', gameDir: game, step: l => say.push(l), ...o })
+  assert.equal(await rust.find(), null); await assert.rejects(play({}), /pas installé/)
+  await mkdir(dirname(exe), { recursive: true })
+  await writeFile(exe, await readFile(new URL('./horizon.cjs', import.meta.url), 'utf8').then(s => s.replace('DOSSIER', h)), { mode: 0o755 })
+  const calls = async () => (await readFile(join(h, 'appels'), 'utf8')).trim().split('\n').map(l => JSON.parse(l).join(' ')), end = p => new Promise(ok => p.once('close', ok))
+  await writeFile(join(h, 'sans-compte'), ''); assert.equal(await rust.account(), null); await assert.rejects(play({}), /Connecte-toi/); await rm(join(h, 'sans-compte')); assert.equal(await rust.account(), 'Steve')
+  await mkdir(join(game, 'saves', 'Île'), { recursive: true }); await writeFile(join(game, 'saves', 'Île', 'level.dat'), 'un'); await writeFile(join(game, 'saves', 'Île', 'session.lock'), 'x')
+  // Première fois : instance, copie, téléchargement, préparation, jeu.
+  let p = await play({ world: 'Île' }); assert.equal(await end(p), 0)
+  const list = await calls()
+  assert.deepEqual(list.slice(-4), ['--json install latest --download-only', 'prepare --download --version=v1', 'play --instance=h1 --world=Île', 'joué']); assert.ok(list.includes('instance create -- Survie (Basalt)'))
+  const there = join(h, 'h1', 'saves'); assert.deepEqual((await readdir(join(there, 'Île'))).sort(), ['joué', 'level.dat']); assert.deepEqual((await readdir(join(game, 'saves', 'Île'))).sort(), ['level.dat', 'session.lock'])
+  assert.deepEqual(await rust.copies('a'), ['Île']); assert.deepEqual(await rust.copies('b'), [])
+  // Ensuite : la copie jouée continue, rien n'est refait.
+  await writeFile(join(game, 'saves', 'Île', 'level.dat'), 'deux'); const n = (await calls()).length
+  await end(await play({ world: 'Île' })); const next = (await calls()).slice(n)
+  assert.ok(!next.some(c => /create|install latest|prepare/.test(c)), next.join()); assert.equal(await readFile(join(there, 'Île', 'level.dat'), 'utf8'), 'un')
+  // Copie neuve : l'ancienne reste.
+  await end(await play({ world: 'Île', fresh: true })); assert.deepEqual([await readFile(join(there, 'Île', 'level.dat'), 'utf8'), await readFile(join(there, 'Île (2)', 'level.dat'), 'utf8')], ['un', 'deux'])
+  await assert.rejects(play({ world: '../../x' }))
+  // Arrêter pendant le téléchargement, puis pendant le jeu.
+  await rm(join(h, 'pret')); await writeFile(join(h, 'lent'), ''); const c = new AbortController(); setTimeout(() => c.abort(), 900)
+  await assert.rejects(core.cancellable(c.signal, () => play({})), core.Cancelled); await rm(join(h, 'lent'))
+  await writeFile(join(h, 'pret'), ''); await writeFile(join(h, 'reste'), ''); p = await play({}); setTimeout(() => core.killTree(p), 600); await end(p); assert.ok((await calls()).includes('enregistré'))
+  await writeFile(join(h, 'panne'), ''); await assert.rejects(rust.account(), /Horizon a répondu : pas de réseau/)
+  await assert.rejects(rust.choose(join(game, 'virus')), /pas l'application/)
+})
+
 test('arrêter un lancement : téléchargements, file d’attente et sauvegarde', { timeout: 20_000 }, async () => {
   const dir = await temp(), web = createHttp((q, r) => { if (q.url === '/vite') return r.end('ok'); r.writeHead(200); r.write('début') })
   await new Promise(ok => web.listen(0, '127.0.0.1', ok))
