@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'no
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { compareNumbers, fits, newer, rightLoader } from '../shared/ranges'
-import type { ContentItem, ContentUpdate, GithubLink, Instance, Loader, ModrinthPage, OwnProject, OwnVersion, ProjectVersion } from '../shared/types'
+import type { ContentItem, ContentUpdate, GithubLink, Instance, Loader, ModrinthPage, ModSide, OwnProject, OwnVersion, ProjectVersion } from '../shared/types'
 import { readMod } from './culprit'
 import type { Instances } from './instances'
 import { LOADER_NAMES } from './loaders'
@@ -20,7 +20,7 @@ export const LIBRARIES: Record<string, string> = { 'fabric-api': 'P7dR8mSH', fab
 
 /** Fiche d'un projet partagé. */
 interface Card { format: number; name: string; description: string; versions: { file: string; added: number }[] }
-interface Meta { modId: string; name: string; description: string; number: string; loaders: Loader[]; minecraft: string[]; needs: string[]; icon?: Buffer; /** Côté où le mod tourne, quand sa fiche n'en nomme qu'un. */ side?: 'client' | 'server' }
+interface Meta { modId: string; name: string; description: string; number: string; loaders: Loader[]; minecraft: string[]; needs: string[]; icon?: Buffer; /** Côté où le mod tourne, quand sa fiche n'en nomme qu'un. */ side?: 'client' | 'server'; license?: string }
 
 const list = (v: unknown): string[] => typeof v === 'string' ? [v] : Array.isArray(v) ? v.filter(x => typeof x === 'string') : []
 const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
@@ -46,6 +46,7 @@ export async function modMeta(path: string): Promise<Meta> {
     meta.loaders.push('fabric')
     keep({ modId: text(j.id), name: text(j.name), description: text(j.description), number: text(j.version) })
     meta.minecraft = list(depends.minecraft)
+    meta.license = text(Array.isArray(j.license) ? j.license[0] : j.license) || undefined
     if (j.environment === 'client' || j.environment === 'server') meta.side = j.environment
     meta.needs = Object.keys(depends).map(k => /^fabric-.+-v\d+$/.test(k) ? 'fabric-api' : k)
     logo ||= text(typeof j.icon === 'object' && j.icon ? Object.values(j.icon).at(-1) : j.icon)
@@ -64,6 +65,7 @@ export async function modMeta(path: string): Promise<Meta> {
     const real = loader === 'forge' && depends.some(p => toml(p, 'modId') === 'neoforge') ? 'neoforge' : loader
     if (!meta.loaders.includes(real)) meta.loaders.push(real)
     keep({ modId: toml(mod, 'modId'), name: toml(mod, 'displayName'), description: toml(mod, 'description'), number: toml(mod, 'version').includes('${') ? '' : toml(mod, 'version') })
+    meta.license ||= toml(parts[0], 'license') || undefined
     const range = toml(depends.find(p => toml(p, 'modId') === 'minecraft') ?? '', 'versionRange')
     if (range && !meta.minecraft.length) meta.minecraft = [range]
     logo ||= toml(mod, 'logoFile') || toml(parts[0], 'logoFile')
@@ -209,6 +211,8 @@ export class Projects {
   })
   unlink = (id: string) => this.change(id, p => { p.github = undefined })
 
+  /** Retient la page Modrinth que le joueur vient de créer. */
+  paged = (id: string, page: ModrinthPage, side: ModSide) => this.change(id, p => { p.modrinth = page; p.side = side })
   /** Retient la page Modrinth du projet, et l'adresse de la version qui vient d'y être publiée. */
   published = (id: string, versionId: string, page: ModrinthPage, url: string) => this.change(id, p => { p.modrinth = page; const v = p.versions.find(v => v.id === versionId); if (v) v.published = url })
 

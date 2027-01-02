@@ -621,6 +621,7 @@ test('publier un mod sur Modrinth', async () => {
     if (url.pathname === '/v2/tag/game_version') { assert.equal(h.get('authorization'), null); return Response.json([{ version: '1.21.11', version_type: 'release', date: '2025' }, { version: '26w1a', version_type: 'snapshot', date: '2027' }, { version: '26.4.1', version_type: 'release', date: '2026' }]) }
     if (h.get('authorization') !== 'mrp_bonne') return Response.json({ error: 'invalid_credentials', description: 'x' }, { status: 401 })
     assert.equal(i.redirect, 'error')
+    if (url.pathname === '/v2/project') assert.equal(i.method, 'POST')
     if (i.method === 'POST') { posts.push(await new Response(i.body, { headers: { 'content-type': h.get('content-type') } }).formData()); return answer() }
     return Response.json({ '/v2/user': { id: 'U1', username: 'steve' }, '/v2/user/U1/projects': [page, { ...page, id: 'P', project_type: 'modpack' }], '/v2/project/AABBCCDD': page, '/v2/project/AABBCCDD/version': there }[url.pathname])
   })
@@ -641,6 +642,13 @@ test('publier un mod sur Modrinth', async () => {
     // Un échec ne renvoie jamais le fichier une deuxième fois.
     there = []; answer = () => Response.json({ error: 'invalid_input', description: 'Duplicate files are not allowed' }, { status: 400 }); await assert.rejects(send({}), /Modrinth a refusé : Duplicate files/); assert.equal(posts.length, 4)
     answer = () => new Response('oups', { status: 502 }); await assert.rejects(send({}), /502/); assert.equal(posts.length, 5)
+    // Une page toute neuve, en brouillon, avec son icône.
+    answer = () => Response.json({ ...page, id: 'NNNN', status: 'draft' }); const make = (o, icon) => core.createPage('mrp_bonne', { title: ' Mon Mod ', slug: 'mon-mod', summary: 'Un\u00e9 phrase', body: 'Texte', categories: ['social', 'utility', 'food', 'magic'], license: 'MIT', side: 'client', ...o }, icon)
+    assert.deepEqual(await make({}, data), { id: 'NNNN', slug: 'mon-mod', title: 'Mon Mod', icon: undefined, status: 'draft' }); assert.deepEqual(asked.at(-1), ['POST', '/v2/project']); assert.deepEqual([...posts[5].keys()], ['data', 'icon'])
+    assert.deepEqual(JSON.parse(posts[5].get('data')), { project_type: 'mod', title: 'Mon Mod', slug: 'mon-mod', description: 'Un\u00e9 phrase', body: 'Texte', categories: ['social', 'utility', 'food'], license_id: 'MIT', client_side: 'required', server_side: 'unsupported', initial_versions: [], is_draft: true })
+    await make({ side: 'both' }, Buffer.alloc(300_000)); assert.deepEqual([...posts[6].keys()], ['data'], 'icône trop lourde laissée de côté'); assert.equal(JSON.parse(posts[6].get('data')).server_side, 'required')
+    for (const [o, e] of [[{ title: 'ab' }, /entre 3 et 64/], [{ slug: 'é à' }, /L'adresse/], [{ slug: 'a/../b' }, /L'adresse/], [{ summary: '  ' }, /une phrase/]]) await assert.rejects(make(o), e); assert.equal(posts.length, 7)
+    answer = () => Response.json({ error: 'invalid_input', description: 'Slug is already taken!' }, { status: 400 }); await assert.rejects(make({}), /déjà prise/)
   } finally { core.setFetch((u, i) => fetch(u, i)) }
 })
 

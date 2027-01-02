@@ -27,11 +27,16 @@ export interface PackMeta { projectId: string; versionId: string; versionName: s
 /** Fichier d'un mod du joueur. `minecraft` : versions demandées, telles qu'écrites par le mod. `needs` : bibliothèques connues qu'il lui faut. */
 export interface OwnVersion { id: string; number: string; file: string; loaders: Loader[]; minecraft: string[]; needs: string[]; size: number; added: number; /** Adresse de cette version sur Modrinth, si Basalt l'y a publiée. */ published?: string }
 /** Mod du joueur, avec ses versions de la plus récente à la plus ancienne. L'identifiant commence par « own: ». */
-export interface OwnProject { id: string; modId?: string; name: string; description: string; icon?: string; created: number; versions: OwnVersion[]; github?: GithubLink; modrinth?: ModrinthPage }
+export interface OwnProject { id: string; modId?: string; name: string; description: string; icon?: string; created: number; versions: OwnVersion[]; github?: GithubLink; modrinth?: ModrinthPage; /** Où le mod tourne, choisi en créant sa page. */ side?: ModSide }
 /** Page d'un mod sur Modrinth. `status` : « approved » quand tout le monde la voit. */
 export interface ModrinthPage { id: string; slug: string; title: string; icon?: string; status: string }
 /** De quoi remplir la fenêtre de publication. `releases` : versions de Minecraft connues de Modrinth, la plus récente d'abord. */
 export interface PublishInfo { name: string; pages: ModrinthPage[]; releases: string[] }
+export type ModSide = 'client' | 'server' | 'both'
+/** Ce que la fiche du mod propose pour sa page. */
+export interface PageHints { side: ModSide; license: string }
+/** Nouvelle page Modrinth. `slug` : fin de son adresse. `summary` : une phrase ; `body` : la présentation complète. */
+export interface PageOrder { title: string; slug: string; summary: string; body: string; categories: string[]; license: string; side: ModSide }
 export interface PublishOrder { versionId: string; page: string; changelog: string; channel: 'release' | 'beta' | 'alpha'; minecraft: string[] }
 /** Dépôt d'où viennent les versions. `seen` : fichiers déjà examinés. `auto` : les instances se mettent à jour toutes seules. */
 export interface GithubLink { repo: string; seen: string[]; auto?: boolean; checked?: number; problem?: string }
@@ -416,6 +421,10 @@ export interface Api {
   setModrinthKey(key: string): Promise<void>
   /** Pages Modrinth du joueur et versions de Minecraft possibles. */
   publishInfo(): Promise<PublishInfo>
+  /** Ce que Basalt peut proposer pour la page de ce mod. */
+  pageHints(id: string): Promise<PageHints>
+  /** Crée la page du mod sur Modrinth, en brouillon, avec l'icône du projet. */
+  createPage(id: string, o: PageOrder): Promise<ModrinthPage>
   /** Publie une version d'un mod perso sur Modrinth. Renvoie son adresse. */
   publishVersion(id: string, o: PublishOrder): Promise<string>
   /** Ce que le joueur peut emporter sur un autre ordinateur. */

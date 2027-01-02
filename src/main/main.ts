@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { Rust, readHmod, checkModrinthKey, publishInfo, publishVersion, LIBRARIES, modMeta, installHorizon, killTree, cancellable, Cancelled, checkStop, transferable, exportAll, peekTransfer, importAll, checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { Rust, readHmod, checkModrinthKey, publishInfo, publishVersion, createPage, LIBRARIES, modMeta, installHorizon, killTree, cancellable, Cancelled, checkStop, transferable, exportAll, peekTransfer, importAll, checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -924,6 +924,16 @@ const api: Api = {
     push()
   },
   publishInfo: () => publishInfo(modrinthKey),
+  async pageHints(id) {
+    const { versions: [v] } = await projects.get(id), meta = v && await modMeta(projects.jar(id, v.id)).catch(() => null)
+    return { side: meta?.side ?? 'both', license: meta?.license ?? '' }
+  },
+  createPage: (id, o) => lock(`publish:${id}`, async () => {
+    const page = await createPage(modrinthKey, o, await readFile(projects.iconPath(id)).catch(() => undefined))
+    await projects.paged(id, page, o.side)
+    push()
+    return page
+  }),
   publishVersion: (id, o) => lock(`publish:${id}`, async () => {
     const p = await projects.get(id), v = p.versions.find(v => v.id === o.versionId)
     if (!v) throw new Error('Version inconnue')
@@ -932,7 +942,7 @@ const api: Api = {
       return await task(title, undefined, async step => {
         step('Envoi à Modrinth')(0, 0)
         const jar = projects.jar(id, v.id), { side } = await modMeta(jar)
-        const { page, url } = await publishVersion(modrinthKey, { jar, file: v.file, title: p.name, number: v.number, loaders: v.loaders, needs: [...new Set(v.needs.flatMap(n => LIBRARIES[n] ?? []))], side, page: o.page, changelog: o.changelog, channel: o.channel, minecraft: o.minecraft })
+        const { page, url } = await publishVersion(modrinthKey, { jar, file: v.file, title: p.name, number: v.number, loaders: v.loaders, needs: [...new Set(v.needs.flatMap(n => LIBRARIES[n] ?? []))], side: p.side ?? side, page: o.page, changelog: o.changelog, channel: o.channel, minecraft: o.minecraft })
         await projects.published(id, v.id, page, url)
         return url
       })
