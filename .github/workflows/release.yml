@@ -7,6 +7,7 @@ on:
     inputs:
       publish: { description: Publier cette version pour tout le monde, type: boolean, default: false }
       quick: { description: Sans les longs essais (lancement du jeu et mise à jour), type: boolean, default: false }
+      sans_forge: { description: Ne pas bloquer si Forge échoue (ses serveurs sont en panne), type: boolean, default: false }
       mac: { description: Machine Mac, type: choice, options: [macos-latest, macos-15-intel], default: macos-latest }
 
 permissions:
@@ -29,6 +30,7 @@ jobs:
       - name: Démarrer Minecraft avec l'application construite
         if: ${{ !inputs.quick }}
         run: npm run smoke -- release/win-unpacked/Basalt.exe
+        env: { SMOKE_OPTIONAL: "${{ inputs.sans_forge && 'Forge' || '' }}" }
       - name: Se mettre à jour tout seul
         if: ${{ !inputs.quick }}
         run: node tests/update.mjs
@@ -84,6 +86,7 @@ jobs:
       - name: Démarrer Minecraft avec l'application construite
         if: matrix.essai != 'maj'
         run: npm run smoke -- release/mac-universal/Basalt.app/Contents/MacOS/Basalt ${{ matrix.essai }}
+        env: { SMOKE_OPTIONAL: "${{ inputs.sans_forge && 'Forge' || '' }}" }
       - name: Se mettre à jour tout seul
         if: matrix.essai == 'maj'
         run: mkdir -p smoke && node tests/update.mjs

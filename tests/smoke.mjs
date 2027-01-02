@@ -24,7 +24,9 @@ await w.keyboard.press('Escape')
 const cases = [['Fabric', '1.21.11'], ['NeoForge', '1.21.1'], ['Forge', '1.20.1'], ['Quilt', '1.21.1'], ...(process.platform === 'linux' ? [] : [['NeoForge', '26.4.1'], ['Forge', '26.4.1']])]
 const [part, parts] = (process.argv[3] ?? '1/1').split('/').map(Number)
 if (!(part >= 1 && part <= parts && parts <= cases.length)) throw new Error('Part invalide, exemple : 2/3')
-const mine = cases.filter((_, n) => n % parts === part - 1)
+// Loader dont l'échec est signalé sans bloquer, quand ses serveurs sont en panne. Essayé en dernier, pour ne pas gêner les autres.
+const optional = process.env.SMOKE_OPTIONAL
+const mine = cases.filter((_, n) => n % parts === part - 1).sort((a, b) => (a[0] === optional) - (b[0] === optional))
 console.log(`Jeux essayés : ${mine.map(c => c.join(' ')).join(', ')}`)
 const atlas = /Created: \d+x\d+x\d+ .*atlas/
 const failed = []
@@ -47,7 +49,7 @@ for (const [loader, mc] of mine) {
     const noScreen = /does not appear to support OpenGL|suitable pixel format|GLFW window with any profile|Setting user: Demo/
     const strict = !process.env.CI || (process.platform === 'darwin' && process.arch === 'arm64' && mc.startsWith('26.'))
     // Ce délai compte aussi les téléchargements : les machines de GitHub sont parfois très lentes.
-    await log(strict ? atlas : new RegExp(`${atlas.source}|${noScreen.source}`)).first().waitFor({ timeout: 7 * 60_000 })
+    await log(strict ? atlas : new RegExp(`${atlas.source}|${noScreen.source}`)).first().waitFor({ timeout: (loader === optional ? 3 : 7) * 60_000 })
     await w.waitForTimeout(strict ? 5_000 : 15_000)
     shown = await log(atlas).count() > 0
     ok = true
@@ -58,7 +60,8 @@ for (const [loader, mc] of mine) {
     const stop = w.getByRole('button', { name: 'Arrêter' })
     if (await stop.isVisible()) { await stop.click(); await w.waitForTimeout(3000) }
   }
-  if (!ok) failed.push(`${loader} ${mc}`)
+  if (!ok && loader === optional) console.log(`::warning::${loader} ${mc} n'a pas démarré, sans bloquer la sortie`)
+  else if (!ok) failed.push(`${loader} ${mc}`)
   console.log(`${loader} ${mc} : ${ok ? shown ? 'Minecraft affiché' : 'Minecraft démarré, sans affichage' : 'échec'}`)
 }
 await app.close()
