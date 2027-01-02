@@ -581,6 +581,19 @@ test('jouer en Rust : commander Horizon sans toucher aux mondes', { skip: proces
   await assert.rejects(rust.choose(join(game, 'virus')), /pas l'application/)
 })
 
+test('convertir des mods Java pour Horizon', { skip: process.platform === 'win32' && 'le faux Horizon est un script' }, async () => {
+  const root = await temp(), home = await temp(), h = await temp(), exe = join(home, '.local', 'bin', 'horizon-launcher')
+  await mkdir(dirname(exe), { recursive: true }); await writeFile(exe, await readFile(new URL('./horizon.cjs', import.meta.url), 'utf8').then(s => s.replace('DOSSIER', h)), { mode: 0o755 })
+  const rust = new core.Rust(root, home), mod = (projectId, o = {}) => ({ kind: 'mod', enabled: true, title: projectId ?? 'perso', file: 'x.jar', projectId, ...o }), at = [], look = () => rust.mods('a', [mod('blocs'), mod('code'), mod('monde'), mod(undefined), mod('inconnu'), mod('--aide me'), mod('eteint', { enabled: false }), mod('t', { kind: 'resourcepack' })], (d, n) => at.push([d, n]))
+  const short = l => l.map(m => [m.title, m.verdict, m.blocks, m.items, m.have])
+  assert.deepEqual(short(await look()), [['monde', 'works', 0, 0, false], ['blocs', 'partly', 12, 1, false], ['perso', 'unknown', 0, 0, false], ['inconnu', 'unknown', 0, 0, false], ['--aide me', 'unknown', 0, 0, false], ['code', 'no', 0, 0, false]]); assert.deepEqual(at.at(-1), [6, 6])
+  assert.ok(!(await readFile(join(h, 'appels'), 'utf8')).includes('create'), 'regarder ne crée rien')
+  const convert = mods => rust.convert({ id: 'a', name: 'Survie', mods: mods.map(p => ({ projectId: p, title: p })), step: () => {}, progress: () => {} })
+  assert.deepEqual(await convert(['blocs', 'code', 'monde']), ['code']); assert.deepEqual((await look()).filter(m => m.have).map(m => m.title), ['monde', 'blocs'])
+  // Le jeu s'ouvre ensuite dans cette même instance.
+  const p = await rust.play({ id: 'a', name: 'Survie', gameDir: h, step: () => {} }); await new Promise(ok => p.once('close', ok)); assert.ok((await readFile(join(h, 'appels'), 'utf8')).includes('"--instance=h1"]'))
+})
+
 test('installer Horizon : seulement ce que ses auteurs ont signé', { skip: process.platform !== 'linux' && 'les essais sur Mac et Windows prennent le vrai' }, async () => {
   const { generateKeyPairSync, sign, createHash } = await import('node:crypto'), { execFileSync } = await import('node:child_process')
   const pair = () => { const k = generateKeyPairSync('ed25519'); return { pub: k.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64'), sign: b => sign(null, b, k.privateKey).toString('base64') } }, sha = b => createHash('sha256').update(b).digest('hex')

@@ -1107,6 +1107,12 @@ const api: Api = {
     const copied = account ? await rust.copies(id) : []
     return { found, account, worlds: (await saves.list(id)).worlds.map(w => ({ folder: w.folder, name: w.name, copied: copied.includes(w.folder) })) }
   },
+  rustMods: id => lock(`rust:${id}`, async () => { const inst = await instances.get(id); return task('Lecture de tes mods', undefined, step => rust.mods(id, inst.content, step("Ce qu'ils donnent en Rust"))) }),
+  convertMods: (id, projectIds) => lock(`rust:${id}`, async () => {
+    if (rusty.has(id) || launching.has(id)) throw new Error("Ferme d'abord le jeu")
+    const inst = await instances.get(id), mods = inst.content.flatMap(c => c.kind === 'mod' && c.projectId && projectIds.includes(c.projectId) ? [{ projectId: c.projectId, title: c.title }] : [])
+    return task('Conversion de tes mods', undefined, step => rust.convert({ id, name: inst.name, mods, step: l => step(l)(0, 0), progress: step('Conversion pour le jeu en Rust') }))
+  }),
   installRust: () => lock('horizon', async () => { if (!await rust.find()) await task("Installation d'Horizon", undefined, step => installHorizon(step)) }),
   async chooseRust() {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], defaultPath: process.platform === 'darwin' ? '/Applications' : undefined, filters: process.platform === 'linux' ? [] : [{ name: 'Horizon', extensions: [process.platform === 'darwin' ? 'app' : 'exe'] }] })

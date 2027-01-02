@@ -12,7 +12,7 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Import** des instances de Modrinth App, Prism Launcher, MultiMC, CurseForge, ATLauncher, GDLauncher et du launcher officiel
 - **Partage :** import et export de modpacks `.mrpack`, copie d'instance, glisser-déposer
 - **Rangement :** favoris, groupes, place prise sur le disque et nettoyage des fichiers inutiles
-- **Jouer en Rust (expérimental) :** ouvre une copie d'un monde avec [Horizon](https://github.com/horizon-rust/horizon), que Basalt installe après avoir vérifié sa signature ; à activer dans les réglages avancés
+- **Jouer en Rust (expérimental) :** ouvre une copie d'un monde avec [Horizon](https://github.com/horizon-rust/horizon), que Basalt installe après avoir vérifié sa signature, et convertit ce qui peut l'être dans tes mods ; à activer dans les réglages avancés
 - **Arrêter à tout moment :** le lancement du jeu s'interrompt dès le clic, même pendant les téléchargements
 - **Changer d'ordinateur :** tout Basalt (instances, mondes, mods perso, skins, listes et réglages) dans un seul fichier, à importer sur un autre Mac ou PC ; le compte et les clés n'y sont pas
 - **Mods perso :** un projet par mod personnel, avec ses versions lues dans les `.jar`, installé et mis à jour dans les instances, à partager avec un autre joueur dans un fichier `.basalt`, ou relié à un dépôt GitHub dont les nouvelles versions arrivent toutes seules

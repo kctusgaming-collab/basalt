@@ -37,6 +37,8 @@ export interface CommunitySkin { texture: string; look: string; name?: string; s
 export interface CommunityPage { skins: CommunitySkin[]; after?: string }
 /** Chose à emporter sur un autre ordinateur. `backups` : taille de ses sauvegardes, comptée à part. `here` : déjà dans ce Basalt. */
 export interface TransferItem { id: string; kind: 'instance' | 'host' | 'projects' | 'skins' | 'prefs'; name: string; size: number; backups: number; here?: boolean }
+/** Ce qu'un mod Java donne une fois converti pour Horizon. `have` : déjà converti. */
+export interface RustMod { title: string; icon?: string; projectId?: string; verdict: 'works' | 'partly' | 'no' | 'unknown'; blocks: number; items: number; have: boolean }
 /** Horizon, le Minecraft refait en Rust. `worlds` : ceux de l'instance ; `copied` : a déjà sa copie chez Horizon. */
 export interface RustInfo { found: boolean; account: string | null; worlds: { folder: string; name: string; copied: boolean }[] }
 export interface TransferCard { format: 1; version: string; platform: string; created: number; items: TransferItem[] }
@@ -441,6 +443,10 @@ export interface Api {
   /** Prépare l'instance dans le launcher officiel de Minecraft, puis l'ouvre. Faux si le joueur l'arrête avant. */
   playOfficial(id: string, server?: string): Promise<boolean>
   rustInfo(id: string): Promise<RustInfo>
+  /** Regarde ce que donneraient les mods de l'instance, convertis pour Horizon. */
+  rustMods(id: string): Promise<RustMod[]>
+  /** Convertit ces mods de l'instance. Rend les noms de ceux qui n'ont pas pu l'être. */
+  convertMods(id: string, projectIds: string[]): Promise<string[]>
   /** Télécharge Horizon chez ses auteurs, le vérifie et l'installe. */
   installRust(): Promise<void>
   /** Demande où est rangé Horizon. Faux si le joueur annule. */

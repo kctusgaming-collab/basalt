@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { cp, mkdir, readFile, readdir, rename, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
+import type { ContentItem, RustMod } from '../shared/types'
 import { Cancelled, checkStop, stopSignal } from './cancel'
 import { exists, writeJson } from './net'
 import { safeJoin } from './zip'
@@ -91,23 +92,65 @@ export class Rust {
     return Object.entries(link.copies).filter(([, copy]) => there.includes(copy)).map(([w]) => w)
   }
 
+  /** L'instance d'Horizon qui va avec celle-ci. Elle est créée la première fois. */
+  private async mine(id: string, name: string, step: (label: string) => void) {
+    const saved = await this.saved()
+    let all = await this.instances(), link = saved.links[id], mine = all.find(i => i.id === link?.horizon && !i.java)
+    if (!mine) {
+      step("Création de l'instance dans Horizon")
+      let free = `${name} (Basalt)`
+      for (let n = 2; all.some(i => i.name.toLowerCase() === free.toLowerCase()); n++) free = `${name} (Basalt ${n})`
+      const before = new Set(all.map(i => i.id))
+      await this.ask('instance', 'create', '--', free)
+      all = await this.instances()
+      mine = all.find(i => !before.has(i.id) && i.name === free)
+      if (!mine) throw new Error("Horizon n'a pas créé l'instance")
+      link = saved.links[id] = { horizon: mine.id, copies: {} }
+      await writeJson(this.file(), saved)
+    }
+    return { mine, link, saved }
+  }
+
+  /** Ce que chaque mod de l'instance donnerait chez Horizon, qui lit le mod sans le lancer. */
+  async mods(id: string, content: ContentItem[], progress: (done: number, total: number) => void): Promise<RustMod[]> {
+    const list = content.filter(c => c.kind === 'mod' && c.enabled), out: RustMod[] = []
+    const link = (await this.saved()).links[id], there = !!link && (await this.instances()).some(i => i.id === link.horizon)
+    const have = new Set(there ? (await this.json<{ project: string; slug?: string }[]>('mods', 'list', `--instance=${link.horizon}`)).flatMap(m => [m.project, m.slug ?? m.project]) : [])
+    let next = 0
+    progress(0, list.length)
+    await Promise.all(Array.from({ length: Math.min(4, list.length) }, async () => {
+      while (next < list.length) {
+        const n = next++, { title, icon, projectId } = list[n]
+        const m: RustMod = out[n] = { title, icon, projectId, verdict: 'unknown', blocks: 0, items: 0, have: !!projectId && have.has(projectId) }
+        // Horizon ne prend les mods que sur Modrinth.
+        if (projectId && /^[\w-]+$/.test(projectId)) try {
+          const r = await this.json<{ verdict: string; ports: string[] }>('mods', 'check', '--everything', '--', projectId)
+          const count = (what: string) => Number(r.ports.map(p => new RegExp(`^(\\d+) ${what}s?$`).exec(p)?.[1]).find(Boolean) ?? 0)
+          if (['works', 'partly', 'no'].includes(r.verdict)) m.verdict = r.verdict as RustMod['verdict']
+          m.blocks = count('block'); m.items = count('item')
+        } catch (e) { if (e instanceof Cancelled) throw e }
+        progress(out.filter(Boolean).length, list.length)
+      }
+    }))
+    const order = ['works', 'partly', 'unknown', 'no']
+    return out.sort((a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict))
+  }
+
+  /** Convertit ces mods, et rend les noms de ceux qui n'ont pas pu l'être. */
+  async convert(o: { id: string; name: string; mods: { projectId: string; title: string }[]; step: (label: string) => void; progress: (done: number, total: number) => void }): Promise<string[]> {
+    const { mine } = await this.mine(o.id, o.name, o.step), failed: string[] = []
+    // Un par un : Horizon écrit la même liste à chaque fois.
+    for (const [n, m] of o.mods.entries()) {
+      o.progress(n, o.mods.length)
+      try { await this.ask('mods', 'install', '--everything', `--instance=${mine.id}`, '--', m.projectId) } catch (e) { if (e instanceof Cancelled) throw e; failed.push(m.title) }
+    }
+    return failed
+  }
+
   /** Prépare tout, puis ouvre le jeu. `world` est toujours une copie : `fresh` en refait une neuve, sans toucher à l'ancienne. */
   async play(o: { id: string; name: string; gameDir: string; world?: string; fresh?: boolean; step: (label: string) => void }): Promise<ChildProcess> {
     if (!await this.account()) throw new Error('Connecte-toi dans Horizon avec un compte qui possède Minecraft')
-    const saved = await this.saved()
-    let all = await this.instances(), link = saved.links[o.id], mine = all.find(i => i.id === link?.horizon && !i.java)
-    if (!mine) {
-      o.step("Création de l'instance dans Horizon")
-      let name = `${o.name} (Basalt)`
-      for (let n = 2; all.some(i => i.name.toLowerCase() === name.toLowerCase()); n++) name = `${o.name} (Basalt ${n})`
-      const before = new Set(all.map(i => i.id))
-      await this.ask('instance', 'create', '--', name)
-      all = await this.instances()
-      mine = all.find(i => !before.has(i.id) && i.name === name)
-      if (!mine) throw new Error("Horizon n'a pas créé l'instance")
-      link = saved.links[o.id] = { horizon: mine.id, copies: {} }
-      await writeJson(this.file(), saved)
-    }
+    const { mine, link, saved } = await this.mine(o.id, o.name, o.step)
     let copy = o.world && link.copies[o.world]
     const saves = join(mine.home, 'saves')
     if (o.world && (o.fresh || !copy || !await exists(join(saves, copy)))) {

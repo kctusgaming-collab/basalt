@@ -12,6 +12,9 @@ else if (c.startsWith('instance create -- ')) { const id = `h${made().length + 1
 else if (c === 'versions --installed') console.log(has('pret') ? '* v1  prepared' : has('v1') ? '* v1  not prepared' : 'No version is installed.')
 else if (c === 'install latest --download-only') { if (has('lent')) setTimeout(() => {}, 60_000); else { put('v1'); console.log(JSON.stringify({ installed: 'v1', prepared: false })) } }
 else if (c === 'prepare --download --version=v1') { put('pret'); console.log('v1 is prepared.') }
+else if (c.startsWith('mods check --everything -- ')) { const v = { blocs: ['partly', ['12 blocks', '1 item', '3 recipes']], monde: ['works', ['5 worldgen files']], code: ['no', ['3 textures']] }[args.at(-1)]; if (!v) { console.error('error: no version'); process.exit(1) } console.log(JSON.stringify({ verdict: v[0], ports: v[1] })) }
+else if (c.startsWith('mods list --instance=')) { const f = join(c.split('=')[1], 'mods'); console.log(JSON.stringify(has(f) ? fs.readFileSync(join(dir, f), 'utf8').trim().split('\n').map(project => ({ project })) : [])) }
+else if (c.startsWith('mods install --everything --instance=')) { if (args.at(-1) === 'code') { console.error("error: doesn't run"); process.exit(1) } fs.appendFileSync(join(dir, args[3].split('=')[1], 'mods'), args.at(-1) + '\n') }
 else if (args[0] === 'play') {
   const world = args.find(a => a.startsWith('--world='))?.slice(8), id = args.find(a => a.startsWith('--instance='))?.slice(11)
   if (world) fs.writeFileSync(join(dir, id, 'saves', world, 'joué'), '')
