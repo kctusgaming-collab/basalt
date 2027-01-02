@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { Rust, installHorizon, killTree, cancellable, Cancelled, checkStop, transferable, exportAll, peekTransfer, importAll, checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { Rust, readHmod, checkModrinthKey, publishInfo, publishVersion, LIBRARIES, modMeta, installHorizon, killTree, cancellable, Cancelled, checkStop, transferable, exportAll, peekTransfer, importAll, checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -121,6 +121,9 @@ const curseFile = join(root, 'curseforge.bin')
 /** Clé GitHub du joueur, pour lire ses dépôts privés. */
 let githubKey = ''
 const githubFile = join(root, 'github.bin')
+/** Clé Modrinth du joueur, pour publier ses mods. */
+let modrinthKey = ''
+const modrinthFile = join(root, 'modrinth.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
@@ -143,7 +146,7 @@ const tasks = new Map<string, Task>()
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
   instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), lists: await lists.list(), incoming, running: [...running.keys()], stopping: [...stopping], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes), searches: searches.list(),
-  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, canDiscord: !!DISCORD_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, github: !!githubKey, totalMemoryMb, store, former: former ? await leftBehind(former, root) : 0, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
+  account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, canDiscord: !!DISCORD_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, github: !!githubKey, modrinth: !!modrinthKey, totalMemoryMb, store, former: former ? await leftBehind(former, root) : 0, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
 /** Regroupe les mises à jour : au plus une toutes les 100 ms. */
@@ -912,6 +915,29 @@ const api: Api = {
     else if (safeStorage.isEncryptionAvailable()) { await mkdir(root, { recursive: true }); await writeFile(githubFile, safeStorage.encryptString(key)) }
     push()
   },
+  async setModrinthKey(raw) {
+    const key = String(raw).trim()
+    if (key) await checkModrinthKey(key)
+    modrinthKey = key
+    if (!key) await rm(modrinthFile, { force: true })
+    else if (safeStorage.isEncryptionAvailable()) { await mkdir(root, { recursive: true }); await writeFile(modrinthFile, safeStorage.encryptString(key)) }
+    push()
+  },
+  publishInfo: () => publishInfo(modrinthKey),
+  publishVersion: (id, o) => lock(`publish:${id}`, async () => {
+    const p = await projects.get(id), v = p.versions.find(v => v.id === o.versionId)
+    if (!v) throw new Error('Version inconnue')
+    const title = `Publication de ${p.name}`
+    try {
+      return await task(title, undefined, async step => {
+        step('Envoi à Modrinth')(0, 0)
+        const jar = projects.jar(id, v.id), { side } = await modMeta(jar)
+        const { page, url } = await publishVersion(modrinthKey, { jar, file: v.file, title: p.name, number: v.number, loaders: v.loaders, needs: [...new Set(v.needs.flatMap(n => LIBRARIES[n] ?? []))], side, page: o.page, changelog: o.changelog, channel: o.channel, minecraft: o.minecraft })
+        await projects.published(id, v.id, page, url)
+        return url
+      })
+    } finally { for (const t of [...tasks.values()]) if (t.status === 'error' && t.title === title) tasks.delete(t.id); push() }
+  }),
   async updateProject(id, o) { await projects.update(id, o); push() },
   async chooseProjectIcon(id) {
     const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }] })
@@ -1105,7 +1131,7 @@ const api: Api = {
   async rustInfo(id) {
     const found = !!await rust.find(), account = found ? await rust.account() : null
     const copied = account ? await rust.copies(id) : []
-    return { found, account, worlds: (await saves.list(id)).worlds.map(w => ({ folder: w.folder, name: w.name, copied: copied.includes(w.folder) })) }
+    return { found, account, worlds: (await saves.list(id)).worlds.map(w => ({ folder: w.folder, name: w.name, copied: copied.includes(w.folder) })), mods: found ? await rust.files(id) : [] }
   },
   rustMods: id => lock(`rust:${id}`, async () => { const inst = await instances.get(id); return task('Lecture de tes mods', undefined, step => rust.mods(id, inst.content, step("Ce qu'ils donnent en Rust"))) }),
   convertMods: (id, projectIds) => lock(`rust:${id}`, async () => {
@@ -1120,6 +1146,22 @@ const api: Api = {
     await rust.choose(r.filePaths[0])
     return true
   },
+  async readRustMod(path) {
+    if (!path) {
+      const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: fr`Mod pour Horizon`, extensions: ['hmod'] }] })
+      if (r.canceled) return null
+      path = r.filePaths[0]
+    }
+    return { path, mod: await readHmod(path) }
+  },
+  addRustMod: (id, path) => lock(`rust:${id}`, async () => {
+    if (rusty.has(id) || launching.has(id)) throw new Error("Ferme d'abord le jeu")
+    return rust.addFile({ id, name: (await instances.get(id)).name, path })
+  }),
+  removeRustMod: (id, modId) => lock(`rust:${id}`, async () => {
+    if (rusty.has(id) || launching.has(id)) throw new Error("Ferme d'abord le jeu")
+    await rust.removeFile(id, modId)
+  }),
   openRust: () => rust.open(),
   async playRust(id, world, fresh) {
     still()
@@ -1412,6 +1454,7 @@ else {
     }
     try { account = JSON.parse(safeStorage.decryptString(await readFile(accountFile))) } catch { /* pas de compte */ }
     try { githubKey = safeStorage.decryptString(await readFile(githubFile)) } catch { /* pas de clé */ }
+    try { modrinthKey = safeStorage.decryptString(await readFile(modrinthFile)) } catch { /* pas de clé */ }
     try { curseKey = safeStorage.decryptString(await readFile(curseFile)) } catch { /* pas de clé */ }
     protocol.handle('basalt', r => localImage(r.url))
     applyTheme()

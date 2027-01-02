@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, FilePlus, FolderGit2, RefreshCw, ImagePlus, Package, Plus, Share2, Trash2 } from 'lucide-react'
+import { ArrowLeft, Download, FilePlus, FolderGit2, RefreshCw, ImagePlus, Package, Plus, Share2, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { fr } from '../shared/i18n'
 import { describe, fits, newer, rightLoader } from '../shared/ranges'
@@ -6,6 +6,7 @@ import type { OwnProject, OwnVersion, Received } from '../shared/types'
 import { Emblem } from './Columns'
 import { Dialog, Empty, loaderName, type Shared } from './common'
 import { ago, api, fileSize } from './lib'
+import { PublishDialog } from './Publish'
 
 const Icon = ({ p }: { p: OwnProject }) => p.icon ? <img src={p.icon} alt="" width={56} height={56} /> : <span className="noicon"><Package /></span>
 const target = (v: OwnVersion) => [v.loaders.map(l => loaderName({ loader: l })).join(', '), describe(v.minecraft)].filter(Boolean).join(' ')
@@ -51,6 +52,7 @@ function ProjectPage({ project: p, state, go, run, say, from }: Shared & { proje
   const [removing, setRemoving] = useState(false)
   const [busy, setBusy] = useState(false)
   const [sharing, setSharing] = useState(false)
+  const [publishing, setPublishing] = useState(false)
   const [linking, setLinking] = useState(false)
   const origin = state.instances.find(i => i.id === from)
   const users = state.instances.flatMap(i => { const c = i.content.find(c => c.projectId === p.id); return c ? [{ i, c, next: newer(p, i, c.versionId, c.versionName) }] : [] })
@@ -72,6 +74,7 @@ function ProjectPage({ project: p, state, go, run, say, from }: Shared & { proje
     <div className="own"><button className="own-icon" aria-label={fr`Choisir une icône`} title={fr`Choisir une icône`} onClick={() => run(() => api.chooseProjectIcon(p.id))}>{p.icon ? <img src={p.icon} alt="" /> : <ImagePlus />}</button>
       <div><input className="own-name" aria-label={fr`Nom`} defaultValue={p.name} maxLength={60} onBlur={e => save('name', e.currentTarget)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
         <textarea key={p.description} aria-label={fr`Description`} placeholder={fr`Ajoute une description`} rows={2} maxLength={500} defaultValue={p.description} onBlur={e => save('description', e.currentTarget)} /></div>
+      {p.versions.length > 0 && <button onClick={() => setPublishing(true)}><Upload />{fr`Publier`}</button>}
       {p.versions.length > 0 && <button onClick={() => setSharing(true)}><Share2 />{fr`Partager`}</button>}
       <button className="icon" aria-label={fr`Supprimer le projet`} title={fr`Supprimer le projet`} onClick={() => setRemoving(true)}><Trash2 /></button></div>
     {p.github && <div className="pack" data-warn={!!p.github.problem || undefined}><FolderGit2 /><span><strong><button className="link" onClick={() => run(() => api.openExternal(`https://github.com/${p.github!.repo}`))}>{p.github.repo}</button></strong>
@@ -81,7 +84,7 @@ function ProjectPage({ project: p, state, go, run, say, from }: Shared & { proje
       <button className="link" disabled={busy} onClick={() => run(() => api.unlinkProject(p.id))}>{fr`Délier`}</button></div>}
     <div className="head"><h2>{fr`Versions`}</h2><div className="actions">{!p.github && <button disabled={busy} onClick={() => setLinking(true)}><FolderGit2 />{fr`Relier à GitHub`}</button>}{p.versions.length > 0 && <button disabled={busy} onClick={add}><FilePlus />{fr`Ajouter une version`}</button>}</div></div>
     {!p.versions.length ? <Empty title={fr`Aucune version`}><p>{fr`Ajoute le fichier .jar de ton mod, ou dépose-le dans cette fenêtre. Basalt y lit son numéro et sa version de Minecraft.`}</p><button className="primary" disabled={busy} onClick={add}><FilePlus />{fr`Ajouter une version`}</button></Empty>
-      : <ul className="rows compact">{p.versions.map((v, n) => <li key={v.id}><div className="row-main"><span className="row-text"><strong className="clip">{v.number}</strong><small className="clip">{target(v)} · {fileSize(v.size)} · {fr`ajoutée`}{' '}{ago(v.added)}</small></span></div>
+      : <ul className="rows compact">{p.versions.map((v, n) => <li key={v.id}><div className="row-main"><span className="row-text"><strong className="clip">{v.number}</strong><small className="clip">{target(v)} · {fileSize(v.size)} · {fr`ajoutée`}{' '}{ago(v.added)}{v.published && <> · <button className="link" onClick={() => run(() => api.openExternal(v.published!))}>{fr`sur Modrinth`}</button></>}</small></span></div>
         <button className={n ? undefined : 'primary'} disabled={busy} onClick={() => setInstalling(v)}><Download />{fr`Installer`}</button>
         <button className="icon" aria-label={fr`Supprimer la version ${v.number}`} title={fr`Supprimer`} disabled={busy} onClick={() => run(() => api.removeProjectVersion(p.id, v.id))}><Trash2 /></button></li>)}</ul>}
     {users.length > 0 && <><div className="head"><h2>{fr`Installé dans`}</h2>{late.length > 1 && <button className="primary" disabled={busy} onClick={() => update(late)}><Download />{fr`Tout mettre à jour (${late.length})`}</button>}</div>
@@ -89,6 +92,7 @@ function ProjectPage({ project: p, state, go, run, say, from }: Shared & { proje
         {u.next && <button disabled={busy || state.running.includes(u.i.id)} onClick={() => update([u])}><Download />{fr`Mettre à jour`}</button>}</li>)}</ul></>}
     {installing && <InstallDialog {...{ state, p, v: installing, close: () => setInstalling(null) }} install={id => wait(async () => { const l = await api.installProject(id, p.id, 'mod', installing.id); say(fr`Ajouté à ${state.instances.find(i => i.id === id)!.name} : ${l.join(', ')}`) })} />}
     {linking && <LinkDialog {...{ state, run, say }} project={p} close={() => setLinking(false)} done={r => { setLinking(false); say(receivedNow(r.added)) }} />}
+    {publishing && <PublishDialog {...{ p, state, run, say }} close={() => setPublishing(false)} />}
     {sharing && <ShareDialog p={p} close={() => setSharing(false)} share={ids => run(async () => { if (await api.shareProject(p.id, ids)) { setSharing(false); say(fr`Le fichier est prêt, tu peux l'envoyer`) } })} />}
     {removing && <Dialog title={fr`Supprimer « ${p.name} » ?`} close={() => setRemoving(false)}><p>{fr`Basalt efface ses copies des fichiers .jar. Les originaux et les mods déjà installés dans tes instances restent.`}</p>
       <div className="actions end"><button onClick={() => setRemoving(false)}>{fr`Garder`}</button><button className="danger" onClick={() => run(async () => { await api.removeProject(p.id); go({ page: 'projects' }) })}>{fr`Supprimer`}</button></div></Dialog>}

@@ -1,7 +1,7 @@
 import { Earth, Archive, ChartColumn, Puzzle, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Search, Server, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
-import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task, TransferCard } from '../shared/types'
+import type { AppState, GameVersion, Instance, Loader, LoaderVersion, RustFile, Settings, Task, TransferCard } from '../shared/types'
 import { Emblem, Landscape, useClassicArt } from './Columns'
 import { arrange, useArrange } from './arrange'
 import { Tabs, type SettingsTab, Dialog, loaderName, LOADERS, type Run, type Shared, type View } from './common'
@@ -19,8 +19,9 @@ import { InstanceMenu, menuAt, type MenuAt } from './Menu'
 import { NewsScreen, unread } from './News'
 import { Palette, shortcut } from './Palette'
 import { GithubKey, ProjectsPage, showReceived } from './Projects'
+import { ModrinthKey } from './Publish'
 import { RestoreDialog, TransferPanel } from './Transfer'
-import { RustDialog } from './Rust'
+import { AddRustDialog, RustDialog } from './Rust'
 import { ServersPage } from './Servers'
 import { ShotsPage } from './Shots'
 import { WorldsPage } from './Worlds'
@@ -36,6 +37,7 @@ export function App() {
   const [view, setView] = useState<View>(firstView)
   const [transfer, setTransfer] = useState<TransferCard | null>(null)
   const [rusting, setRusting] = useState<Instance | null>(null)
+  const [hmod, setHmod] = useState<{ path: string; mod: RustFile; into?: string } | null>(null)
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
   const [creating, setCreating] = useState(false)
   const [guiding, setGuiding] = useState(false)
@@ -121,7 +123,9 @@ export function App() {
     const drop = (e: DragEvent) => {
       if (!files(e)) return
       e.preventDefault(); setDropping(false)
-      const paths = [...e.dataTransfer!.files].map(window.basaltPath).filter(Boolean)
+      const all = [...e.dataTransfer!.files].map(window.basaltPath).filter(Boolean), rusts = all.filter(p => /\.hmod$/i.test(p)), paths = all.filter(p => !rusts.includes(p))
+      // Un seul à la fois : chacun demande l'accord du joueur.
+      if (rusts.length) void run(async () => { const f = await api.readRustMod(rusts[0]); if (f) { setHmod(f); setRusting(null) } })
       const isShared = (p: string) => /\.basalt$/i.test(p)
       if (paths.some(isShared)) void receive(paths.filter(p => isShared(p) || (onProjects && /\.jar$/i.test(p))))
       else if (paths.length && onSkins) void run(async () => { try { await api.addSkins(paths) } finally { setSkinsAdded(n => n + 1) } })
@@ -220,7 +224,8 @@ export function App() {
       {searching && <Palette {...shared} target={current?.id ?? picked?.id} onCreate={onCreate} onImport={() => setImporting(true)} close={() => setSearching(false)} />}
       {reporting && <ReportDialog {...shared} id={reporting.id} close={() => setReporting(null)} />}
       {importing && <ImportDialog {...shared} close={() => setImporting(false)} />}
-      {rusting && <RustDialog inst={rusting} run={run} state={state} close={() => setRusting(null)} />}
+      {rusting && <RustDialog inst={rusting} run={run} state={state} close={() => setRusting(null)} add={f => { setHmod({ ...f, into: rusting.id }); setRusting(null) }} />}
+      {hmod && <AddRustDialog key={hmod.path} file={hmod} first={hmod.into ?? current?.id ?? managing} run={run} state={state} close={() => setHmod(null)} done={i => { say(fr`${hmod.mod.name} est dans ${i.name}`); setHmod(null); setRusting(i) }} />}
       {transfer && <RestoreDialog {...{ run, say, card: transfer }} close={() => setTransfer(null)} />}
       {guiding && <Guide {...shared} onTransfer={() => run(async () => { const c = await api.openTransfer(); if (c) { setGuiding(false); if (!state.settings.guided) void api.saveSettings({ guided: true }); setTransfer(c) } })} close={() => { setGuiding(false); if (!state.settings.guided) void api.saveSettings({ guided: true }) }} onImport={() => setImporting(true)} onCreate={onCreate} />}
       {creating && <CreateDialog {...shared} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
@@ -374,7 +379,8 @@ function SettingsPage({ showNews, first, onSignIn, onLeave, ...p }: Shared & { f
       {tab === 'account' && <>
         <div className="line"><span>{state.account?.name ?? fr`Compte Minecraft`}<small>{state.account ? fr`Ton compte Minecraft est connecté à Basalt.` : fr`Aucun compte connecté. Tu peux jouer avec ton compte grâce au launcher officiel.`}</small></span>{state.account ? <button onClick={onLeave}>{fr`Déconnecter`}</button> : <button onClick={onSignIn}>{fr`Connecter un compte`}</button>}</div>
         <CurseKey state={state} run={run} say={say} />
-        <GithubKey state={state} run={run} say={say} /></>}
+        <GithubKey state={state} run={run} say={say} />
+        <ModrinthKey state={state} run={run} say={say} /></>}
       {tab === 'advanced' && <>
         <label className="line"><span>{fr`Ouvrir le journal au lancement`}<small>{fr`Pour suivre ce que Minecraft écrit pendant qu'il démarre.`}</small></span><input type="checkbox" className="switch" checked={s.openLogs} onChange={e => save({ openLogs: e.target.checked })} /></label>
         <label className="line"><span>{fr`Jouer en Rust (expérimental)`}<small>{fr`Ajoute un bouton en forme de fiole dans tes instances, et une ligne dans leur clic droit.`}</small></span><input type="checkbox" className="switch" checked={s.rust} onChange={e => save({ rust: e.target.checked })} /></label>

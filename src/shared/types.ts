@@ -25,9 +25,14 @@ export interface Change { id: string; at: number; items: { old: ContentItem; fil
 /** Modpack d'où vient une instance. */
 export interface PackMeta { projectId: string; versionId: string; versionName: string; title: string }
 /** Fichier d'un mod du joueur. `minecraft` : versions demandées, telles qu'écrites par le mod. `needs` : bibliothèques connues qu'il lui faut. */
-export interface OwnVersion { id: string; number: string; file: string; loaders: Loader[]; minecraft: string[]; needs: string[]; size: number; added: number }
+export interface OwnVersion { id: string; number: string; file: string; loaders: Loader[]; minecraft: string[]; needs: string[]; size: number; added: number; /** Adresse de cette version sur Modrinth, si Basalt l'y a publiée. */ published?: string }
 /** Mod du joueur, avec ses versions de la plus récente à la plus ancienne. L'identifiant commence par « own: ». */
-export interface OwnProject { id: string; modId?: string; name: string; description: string; icon?: string; created: number; versions: OwnVersion[]; github?: GithubLink }
+export interface OwnProject { id: string; modId?: string; name: string; description: string; icon?: string; created: number; versions: OwnVersion[]; github?: GithubLink; modrinth?: ModrinthPage }
+/** Page d'un mod sur Modrinth. `status` : « approved » quand tout le monde la voit. */
+export interface ModrinthPage { id: string; slug: string; title: string; icon?: string; status: string }
+/** De quoi remplir la fenêtre de publication. `releases` : versions de Minecraft connues de Modrinth, la plus récente d'abord. */
+export interface PublishInfo { name: string; pages: ModrinthPage[]; releases: string[] }
+export interface PublishOrder { versionId: string; page: string; changelog: string; channel: 'release' | 'beta' | 'alpha'; minecraft: string[] }
 /** Dépôt d'où viennent les versions. `seen` : fichiers déjà examinés. `auto` : les instances se mettent à jour toutes seules. */
 export interface GithubLink { repo: string; seen: string[]; auto?: boolean; checked?: number; problem?: string }
 /** Skin de la collection. `old` : ancien format 64 × 32, toujours à bras larges. */
@@ -39,8 +44,10 @@ export interface CommunityPage { skins: CommunitySkin[]; after?: string }
 export interface TransferItem { id: string; kind: 'instance' | 'host' | 'projects' | 'skins' | 'prefs'; name: string; size: number; backups: number; here?: boolean }
 /** Ce qu'un mod Java donne une fois converti pour Horizon. `have` : déjà converti. */
 export interface RustMod { title: string; icon?: string; projectId?: string; verdict: 'works' | 'partly' | 'no' | 'unknown'; blocks: number; items: number; have: boolean }
+/** Mod fait pour Horizon. `native` : écrit en Rust, il doit être compilé et n'est pas isolé du reste de l'ordinateur. */
+export interface RustFile { id: string; name: string; version: string; description: string; native: boolean }
 /** Horizon, le Minecraft refait en Rust. `worlds` : ceux de l'instance ; `copied` : a déjà sa copie chez Horizon. */
-export interface RustInfo { found: boolean; account: string | null; worlds: { folder: string; name: string; copied: boolean }[] }
+export interface RustInfo { found: boolean; account: string | null; worlds: { folder: string; name: string; copied: boolean }[]; mods: RustFile[] }
 export interface TransferCard { format: 1; version: string; platform: string; created: number; items: TransferItem[] }
 /** Place prise sur le disque, en octets. */
 export interface Storage { instances: { id: string; name: string; size: number }[]; shared: number; unused: number }
@@ -278,6 +285,8 @@ export interface AppState {
   curseforge: 'player' | 'basalt' | null
   /** Vrai si le joueur a donné une clé GitHub. */
   github: boolean
+  /** Vrai si le joueur a donné sa clé Modrinth. */
+  modrinth: boolean
   tasks: Task[]
   /** Nouvelle version de Basalt, si elle existe. */
   update: { version: string; page: string } | null
@@ -403,6 +412,12 @@ export interface Api {
   checkProject(id: string): Promise<number>
   /** Clé GitHub en lecture, pour les dépôts privés. Vide : oubliée. */
   setGithubKey(key: string): Promise<void>
+  /** Clé Modrinth, pour publier ses mods. Vide : oubliée. */
+  setModrinthKey(key: string): Promise<void>
+  /** Pages Modrinth du joueur et versions de Minecraft possibles. */
+  publishInfo(): Promise<PublishInfo>
+  /** Publie une version d'un mod perso sur Modrinth. Renvoie son adresse. */
+  publishVersion(id: string, o: PublishOrder): Promise<string>
   /** Ce que le joueur peut emporter sur un autre ordinateur. */
   transferable(): Promise<TransferItem[]>
   /** Écrit un seul fichier avec tout ce qui est choisi. Faux si le joueur annule. */
@@ -453,6 +468,11 @@ export interface Api {
   chooseRust(): Promise<boolean>
   /** Ouvre la fenêtre d'Horizon, pour s'y connecter. */
   openRust(): Promise<void>
+  /** Fiche d'un mod .hmod. Sans chemin, demande le fichier ; null si le joueur annule. */
+  readRustMod(path?: string): Promise<{ path: string; mod: RustFile } | null>
+  /** Ajoute ce mod à l'instance, pour Horizon. */
+  addRustMod(id: string, path: string): Promise<RustFile>
+  removeRustMod(id: string, modId: string): Promise<void>
   /** Ouvre une copie du monde, ou le menu du jeu, avec Horizon. `fresh` : refait une copie neuve. */
   playRust(id: string, world?: string, fresh?: boolean): Promise<void>
   /** Ferme le jeu, ou arrête son lancement. */

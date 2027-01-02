@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'no
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { compareNumbers, fits, newer, rightLoader } from '../shared/ranges'
-import type { ContentItem, ContentUpdate, GithubLink, Instance, Loader, OwnProject, OwnVersion, ProjectVersion } from '../shared/types'
+import type { ContentItem, ContentUpdate, GithubLink, Instance, Loader, ModrinthPage, OwnProject, OwnVersion, ProjectVersion } from '../shared/types'
 import { readMod } from './culprit'
 import type { Instances } from './instances'
 import { LOADER_NAMES } from './loaders'
@@ -20,13 +20,13 @@ export const LIBRARIES: Record<string, string> = { 'fabric-api': 'P7dR8mSH', fab
 
 /** Fiche d'un projet partagé. */
 interface Card { format: number; name: string; description: string; versions: { file: string; added: number }[] }
-interface Meta { modId: string; name: string; description: string; number: string; loaders: Loader[]; minecraft: string[]; needs: string[]; icon?: Buffer }
+interface Meta { modId: string; name: string; description: string; number: string; loaders: Loader[]; minecraft: string[]; needs: string[]; icon?: Buffer; /** Côté où le mod tourne, quand sa fiche n'en nomme qu'un. */ side?: 'client' | 'server' }
 
 const list = (v: unknown): string[] => typeof v === 'string' ? [v] : Array.isArray(v) ? v.filter(x => typeof x === 'string') : []
 const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
 
 /** Valeur d'une clé dans un morceau de TOML : 'x', "x" ou '''x'''. */
-function toml(part: string, key: string): string {
+export function toml(part: string, key: string): string {
   const m = new RegExp(`^[ \\t]*${key}[ \\t]*=[ \\t]*(?:'''([\\s\\S]*?)'''|"""([\\s\\S]*?)"""|"([^"\\n]*)"|'([^'\\n]*)')`, 'm').exec(part)
   return (m?.[1] ?? m?.[2] ?? m?.[3] ?? m?.[4] ?? '').trim()
 }
@@ -46,6 +46,7 @@ export async function modMeta(path: string): Promise<Meta> {
     meta.loaders.push('fabric')
     keep({ modId: text(j.id), name: text(j.name), description: text(j.description), number: text(j.version) })
     meta.minecraft = list(depends.minecraft)
+    if (j.environment === 'client' || j.environment === 'server') meta.side = j.environment
     meta.needs = Object.keys(depends).map(k => /^fabric-.+-v\d+$/.test(k) ? 'fabric-api' : k)
     logo ||= text(typeof j.icon === 'object' && j.icon ? Object.values(j.icon).at(-1) : j.icon)
   }
@@ -139,6 +140,8 @@ export class Projects {
         p.description ||= meta.description.slice(0, 500)
         // Même numéro, mêmes loaders, même Minecraft : c'est une nouvelle compilation, elle remplace l'ancienne.
         const key = (x: OwnVersion) => JSON.stringify([x.number, x.loaders, x.minecraft])
+        const twin = p.versions.find(x => x.id === v.id)
+        if (twin?.published) v.published = twin.published
         // Un projet reçu ne remplace pas une compilation plus récente.
         if (dates && p.versions.some(x => x.id === v.id || (key(x) === key(v) && x.added >= v.added))) return
         added++
@@ -205,6 +208,9 @@ export class Projects {
     } catch (e) { await save({ problem: (e as Error).message }); throw e }
   })
   unlink = (id: string) => this.change(id, p => { p.github = undefined })
+
+  /** Retient la page Modrinth du projet, et l'adresse de la version qui vient d'y être publiée. */
+  published = (id: string, versionId: string, page: ModrinthPage, url: string) => this.change(id, p => { p.modrinth = page; const v = p.versions.find(v => v.id === versionId); if (v) v.published = url })
 
   /** Écrit un fichier .basalt : la fiche du projet, son icône et les versions choisies. */
   async share(id: string, versions: string[], out: string): Promise<void> {

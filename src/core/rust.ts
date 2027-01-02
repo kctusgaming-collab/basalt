@@ -1,11 +1,13 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { cp, mkdir, readFile, readdir, rename, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { copyFile, cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import type { ContentItem, RustMod } from '../shared/types'
+import type { ContentItem, RustFile, RustMod } from '../shared/types'
 import { Cancelled, checkStop, stopSignal } from './cancel'
 import { exists, writeJson } from './net'
-import { safeJoin } from './zip'
+import { toml } from './projects'
+import { readZip, safeJoin } from './zip'
 
 /** Horizon refait Minecraft en Rust. C'est une application à part, que Basalt commande sans rien lui prendre : elle garde sa connexion. */
 const PROGRAM = process.platform === 'win32' ? 'horizon-launcher.exe' : 'horizon-launcher'
@@ -16,8 +18,8 @@ const places = (home: string): string[] => process.platform === 'win32' ? [join(
   : process.platform === 'darwin' ? [...['/Applications', join(home, 'Applications')].flatMap(d => ['Horizon.app', 'Horizon Launcher.app'].map(a => join(d, a, INSIDE))), join(home, '.local', 'bin', PROGRAM)]
   : [join(home, '.local', 'bin', PROGRAM)]
 
-/** `copies` : copie de chaque monde faite pour Horizon. */
-interface Link { horizon: string; copies: Record<string, string> }
+/** `copies` : copie de chaque monde faite pour Horizon. `mods` : mods Rust ajoutés par Basalt, avec l'empreinte du fichier que le joueur a accepté. `built` : ceux de la dernière compilation, et la version du jeu qu'elle a donnée. */
+interface Link { horizon: string; copies: Record<string, string>; mods?: Record<string, RustFile & { sha256: string }>; built?: { mods: string; version: string | null } }
 interface Saved { path?: string; links: Record<string, Link> }
 
 /** Ferme aussi le jeu ouvert par Horizon, pas seulement Horizon. Sans SIGKILL, le jeu a le temps d'enregistrer. */
@@ -25,6 +27,30 @@ export function killTree(p: ChildProcess, signal: NodeJS.Signals = 'SIGTERM'): v
   if (!p.pid || p.exitCode !== null) return
   if (process.platform === 'win32') spawn('taskkill', ['/PID', String(p.pid), '/T', ...(signal === 'SIGKILL' ? ['/F'] : [])], { windowsHide: true, stdio: 'ignore' }).once('error', () => p.kill())
   else try { process.kill(-p.pid, signal) } catch { p.kill(signal) }
+}
+
+/** Un mod écrit en Rust doit être compilé, les autres se lisent tels quels. */
+const folder = (m: Pick<RustFile, 'native'>) => m.native ? 'horizon-native-mods' : 'horizon-mods'
+const MODS = 'horizon-mods.txt'
+
+/** Lit la fiche d'un mod .hmod, sans rien lancer. */
+export async function readHmod(path: string): Promise<RustFile> {
+  let raw = ''
+  const bad = new Error(`${basename(path)} n'est pas un mod pour Horizon`)
+  await readZip(path, (n, size) => n === 'horizon-mod.toml' && size < 1_000_000 ? b => { raw = b.toString('utf8').replace(/^\uFEFF/, '') } : null).catch(() => { throw bad })
+  const top = raw.split(/^[ \t]*\[/m)[0], id = toml(top, 'id')
+  if (!/^[a-z0-9_]{1,64}$/.test(id)) throw bad
+  return { id, name: toml(top, 'name').slice(0, 80) || id, version: toml(top, 'version').slice(0, 40), description: toml(top, 'description').slice(0, 300), native: /^[ \t]*\[native\]/m.test(raw) }
+}
+const sha256 = async (path: string) => createHash('sha256').update(await readFile(path)).digest('hex')
+
+/** Allume un mod dans la liste d'Horizon, ou l'en retire. Le reste de la liste ne bouge pas. */
+async function setLine(home: string, id: string, on: boolean): Promise<void> {
+  const file = join(home, MODS), old = await readFile(file, 'utf8').catch(() => '')
+  const lines = old.split(/\r?\n/).filter(l => l.trim() && l.split(':')[0].trim() !== `mod.${id}`)
+  if (on) lines.push(`mod.${id}:true`)
+  await writeFile(`${file}.part`, lines.map(l => `${l}\n`).join(''))
+  await rename(`${file}.part`, file)
 }
 
 export class Rust {
@@ -81,7 +107,7 @@ export class Rust {
     return r.owner ? (r.accounts.find(a => a.selected) ?? r.accounts[0])?.name ?? null : null
   }
 
-  private instances = () => this.json<{ id: string; name: string; home: string; java: unknown }[]>('instance', 'list')
+  private instances = () => this.json<{ id: string; name: string; home: string; java: unknown; version?: string | null }[]>('instance', 'list')
 
   /** Mondes de l'instance qui ont déjà leur copie chez Horizon. */
   async copies(id: string): Promise<string[]> {
@@ -109,6 +135,76 @@ export class Rust {
       await writeJson(this.file(), saved)
     }
     return { mine, link, saved }
+  }
+
+  /** Mods Rust ajoutés par Basalt et toujours en place. */
+  async files(id: string): Promise<RustFile[]> {
+    const link = (await this.saved()).links[id], all = Object.values(link?.mods ?? {})
+    const home = all.length ? (await this.instances()).find(i => i.id === link.horizon)?.home : undefined
+    if (!home) return []
+    const there = await Promise.all(all.map(m => exists(join(home, folder(m), `${m.id}.hmod`))))
+    return all.filter((_, n) => there[n]).map(({ sha256: _, ...m }) => m).sort((a, b) => a.name.localeCompare(b.name))
+  }
+
+  /** Range un mod .hmod dans l'instance d'Horizon et l'allume. Le joueur vient de l'accepter : on retient l'empreinte exacte du fichier. */
+  async addFile(o: { id: string; name: string; path: string }): Promise<RustFile> {
+    const mod = await readHmod(o.path), { mine, link, saved } = await this.mine(o.id, o.name, () => {})
+    const dir = join(mine.home, folder(mod)), target = join(dir, `${mod.id}.hmod`), part = `${target}.part`
+    await mkdir(dir, { recursive: true })
+    try {
+      await copyFile(o.path, part)
+      if ((await readHmod(part)).id !== mod.id) throw new Error('Ce fichier vient de changer. Réessaie.')
+      const hash = await sha256(part)
+      // Une autre copie du même mod, sous un autre nom ou de l'autre sorte, ferait double emploi.
+      for (const d of ['horizon-native-mods', 'horizon-mods']) for (const f of await readdir(join(mine.home, d)).catch(() => [] as string[])) {
+        const path = join(mine.home, d, f)
+        if (/\.hmod$/i.test(f) && path !== target && (await readHmod(path).catch(() => null))?.id === mod.id) await rm(path, { force: true })
+      }
+      await rename(part, target)
+      await setLine(mine.home, mod.id, true)
+      link.mods = { ...link.mods, [mod.id]: { ...mod, sha256: hash } }
+      await writeJson(this.file(), saved)
+    } catch (e) { await rm(part, { force: true }); throw e }
+    return mod
+  }
+
+  async removeFile(id: string, modId: string): Promise<void> {
+    const saved = await this.saved(), link = saved.links[id], mod = link?.mods?.[modId]
+    if (!mod) return
+    const home = (await this.instances()).find(i => i.id === link.horizon)?.home
+    if (home) { await rm(join(home, folder(mod), `${mod.id}.hmod`), { force: true }); await setLine(home, mod.id, false) }
+    delete link.mods![modId]
+    await writeJson(this.file(), saved)
+  }
+
+  /** Compile les mods Rust dans le jeu s'ils ont changé. Sans mod ajouté par Basalt, c'est l'affaire d'Horizon. */
+  private async build(id: string, step: (label: string) => void): Promise<void> {
+    const saved = await this.saved(), link = saved.links[id]
+    if (!Object.values(link?.mods ?? {}).some(m => m.native)) return
+    const mine = (await this.instances()).find(i => i.id === link.horizon)
+    if (!mine) return
+    const dir = join(mine.home, 'horizon-native-mods'), files = (await readdir(dir).catch(() => [] as string[])).filter(f => /\.hmod$/i.test(f)).sort()
+    const on = new Set((await readFile(join(mine.home, MODS), 'utf8').catch(() => '')).split(/\r?\n/).map(l => l.replace(/\s/g, '')).filter(l => l.endsWith(':true')).map(l => l.slice(4, -5)))
+    const now: string[] = []
+    let accepted = true
+    for (const f of files) {
+      const mod = await readHmod(join(dir, f)).catch(() => null)
+      if (!mod || !on.has(mod.id)) continue
+      const hash = await sha256(join(dir, f))
+      now.push(`${mod.id}:${hash}`)
+      // Un fichier venu d'ailleurs, ou changé depuis, n'a pas l'accord du joueur : Horizon le demandera lui-même.
+      if (link.mods![mod.id]?.sha256 !== hash) accepted = false
+    }
+    const mods = now.join(' ')
+    if (!now.length || (link.built?.mods === mods && link.built.version === (mine.version ?? null))) return
+    step('Compilation de tes mods Rust')
+    try { await this.ask('native-build', `--instance=${mine.id}`, '--back-up-worlds', ...(accepted ? ['--trust-native-code'] : [])) } catch (e) {
+      if (e instanceof Cancelled) throw e
+      if (!accepted) throw new Error('Un mod Rust a été ajouté ou changé en dehors de Basalt. Ouvre Horizon pour donner ton accord, puis relance.', { cause: e })
+      throw new Error(`Tes mods Rust n'ont pas pu être compilés. Retire le dernier ajouté, ou demande une version plus récente à son auteur. ${(e as Error).message}`, { cause: e })
+    }
+    link.built = { mods, version: (await this.instances()).find(i => i.id === mine.id)?.version ?? null }
+    await writeJson(this.file(), saved)
   }
 
   /** Ce que chaque mod de l'instance donnerait chez Horizon, qui lit le mod sans le lancer. */
@@ -175,6 +271,7 @@ export class Rust {
       o.step('Préparation du jeu en Rust')
       await this.ask('prepare', '--download', `--version=${installed}`)
     }
+    await this.build(o.id, o.step)
     o.step('Ouverture du jeu en Rust')
     const p = await this.start(['play', `--instance=${mine.id}`, ...(copy ? [`--world=${copy}`] : [])])
     await new Promise<void>((ok, ko) => { p.once('spawn', ok).once('error', e => ko(new Error("Horizon n'a pas pu s'ouvrir", { cause: e }))) })

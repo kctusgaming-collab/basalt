@@ -12,10 +12,10 @@ Launcher Minecraft Java pour Mac et Windows : instances séparées, Fabric, Forg
 - **Import** des instances de Modrinth App, Prism Launcher, MultiMC, CurseForge, ATLauncher, GDLauncher et du launcher officiel
 - **Partage :** import et export de modpacks `.mrpack`, copie d'instance, glisser-déposer
 - **Rangement :** favoris, groupes, place prise sur le disque et nettoyage des fichiers inutiles
-- **Jouer en Rust (expérimental) :** ouvre une copie d'un monde avec [Horizon](https://github.com/horizon-rust/horizon), que Basalt installe après avoir vérifié sa signature, et convertit ce qui peut l'être dans tes mods ; à activer dans les réglages avancés
+- **Jouer en Rust (expérimental) :** ouvre une copie d'un monde avec [Horizon](https://github.com/horizon-rust/horizon), que Basalt installe après avoir vérifié sa signature, et convertit ce qui peut l'être dans tes mods, et accepte les mods `.hmod` déposés dans la fenêtre ; à activer dans les réglages avancés
 - **Arrêter à tout moment :** le lancement du jeu s'interrompt dès le clic, même pendant les téléchargements
 - **Changer d'ordinateur :** tout Basalt (instances, mondes, mods perso, skins, listes et réglages) dans un seul fichier, à importer sur un autre Mac ou PC ; le compte et les clés n'y sont pas
-- **Mods perso :** un projet par mod personnel, avec ses versions lues dans les `.jar`, installé et mis à jour dans les instances, à partager avec un autre joueur dans un fichier `.basalt`, ou relié à un dépôt GitHub dont les nouvelles versions arrivent toutes seules
+- **Mods perso :** un projet par mod personnel, avec ses versions lues dans les `.jar`, installé et mis à jour dans les instances, à partager avec un autre joueur dans un fichier `.basalt`, ou relié à un dépôt GitHub dont les nouvelles versions arrivent toutes seules, et publié sur Modrinth depuis Basalt
 - **Serveurs :** tes serveurs préférés avec les joueurs en ligne, à rejoindre dans l'instance choisie ; reprise de ceux déjà enregistrés dans Minecraft
 - **Héberger un serveur :** vanilla, Fabric, Forge, NeoForge ou Quilt, à partir d'une instance ou de zéro ; console, joueurs, réglages, mods, mondes, sauvegardes, et ouverture de la box par UPnP
 - **Gérer le serveur sans y penser :** plugins avec Paper, règles du monde, redémarrage après un plantage, sauvegardes pendant le jeu, arrêt quand il est vide

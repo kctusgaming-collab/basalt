@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, writeFile, access, mkdir, readdir, rm, utimes } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { cp, mkdtemp, readFile, writeFile, access, mkdir, readdir, rm, utimes } from 'node:fs/promises'
 import { createSocket } from 'node:dgram'
 import { createServer as createHttp } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -579,6 +580,68 @@ test('jouer en Rust : commander Horizon sans toucher aux mondes', { skip: proces
   await writeFile(join(h, 'pret'), ''); await writeFile(join(h, 'reste'), ''); p = await play({}); setTimeout(() => core.killTree(p), 600); await end(p); assert.ok((await calls()).includes('enregistré'))
   await writeFile(join(h, 'panne'), ''); await assert.rejects(rust.account(), /Horizon a répondu : pas de réseau/)
   await assert.rejects(rust.choose(join(game, 'virus')), /pas l'application/)
+})
+
+test('ajouter des mods .hmod : rangés, allumés, compilés avec accord', { skip: process.platform === 'win32' && 'le faux Horizon est un script' }, async () => {
+  const root = await temp(), home = await temp(), h = await temp(), d = await temp(), exe = join(home, '.local', 'bin', 'horizon-launcher')
+  await mkdir(dirname(exe), { recursive: true }); await writeFile(exe, await readFile(new URL('./horizon.cjs', import.meta.url), 'utf8').then(s => s.replace('DOSSIER', h)), { mode: 0o755 }); await writeFile(join(h, 'pret'), '')
+  const hmod = async (file, toml, extra = []) => { await core.writeZip(join(d, file), [...toml ? [{ name: 'horizon-mod.toml', data: Buffer.from(toml) }] : [], ...extra]); return join(d, file) }
+  const native = (id, v) => `# essai\nid = "${id}"\nname = "PvP \u00e9"\nversion = "${v}"\n\n[native]\ngame = "26.4.1"\nid = "piege"\n`
+  const a1 = await hmod('a1.hmod', native('pvp', '0.1.0')), a2 = await hmod('a2.hmod', native('pvp', '0.2.0')), data = await hmod('b.hmod', 'id = "blocs"\nname = "Blocs"\nversion = "1"\n')
+  assert.deepEqual(await core.readHmod(a1), { id: 'pvp', name: 'PvP \u00e9', version: '0.1.0', description: '', native: true }); assert.equal((await core.readHmod(data)).native, false)
+  for (const f of [await hmod('x.hmod', ''), await hmod('y.hmod', 'id = "../../x"\n'), await hmod('z.hmod', '[native]\nid = "pvp"\n'), exe]) await assert.rejects(core.readHmod(f), /n'est pas un mod pour Horizon/)
+  const rust = new core.Rust(root, home), add = path => rust.addFile({ id: 'a', name: 'Survie', path }), list = async () => (await rust.files('a')).map(m => `${m.id} ${m.version}`), say = []
+  const play = async () => { say.length = 0; const p = await rust.play({ id: 'a', name: 'Survie', gameDir: h, step: l => say.push(l) }); await new Promise(ok => p.once('close', ok)) }
+  const builds = async () => (await readFile(join(h, 'appels'), 'utf8')).split('\n').filter(l => l.startsWith('["native-build"')), on = () => readFile(join(h, 'h1', 'horizon-mods.txt'), 'utf8')
+  await add(data); await play(); assert.equal((await builds()).length, 0, 'rien à compiler')
+  await writeFile(join(h, 'h1', 'horizon-mods.txt'), 'key.pvp.open:key.keyboard.h\nmod.pvp:false\nmod.autre:true\nmod.blocs:true\n')
+  await add(a1); assert.deepEqual(await list(), ['blocs 1', 'pvp 0.1.0']); assert.equal(await on(), 'key.pvp.open:key.keyboard.h\nmod.autre:true\nmod.blocs:true\nmod.pvp:true\n')
+  assert.ok((await readdir(join(h, 'h1', 'horizon-native-mods'))).includes('pvp.hmod')); assert.deepEqual(await readdir(join(h, 'h1', 'horizon-mods')), ['blocs.hmod'])
+  await play(); assert.ok(say.includes('Compilation de tes mods Rust')); assert.deepEqual(await builds(), ['["native-build","--instance=h1","--back-up-worlds","--trust-native-code"]'])
+  await play(); assert.equal((await builds()).length, 1, 'pas refait pour rien')
+  // Nouvelle version, sous la même identité, même si l'ancienne avait été posée à la main sous un autre nom.
+  await cp(a1, join(h, 'h1', 'horizon-mods', 'vieux.hmod')); await add(a2); assert.deepEqual(await list(), ['blocs 1', 'pvp 0.2.0']); assert.deepEqual(await readdir(join(h, 'h1', 'horizon-mods')), ['blocs.hmod'])
+  await writeFile(join(h, 'casse'), ''); await assert.rejects(play(), /n'ont pas pu être compilés.*E0425/); await rm(join(h, 'casse')); await play(); assert.equal((await builds()).length, 3)
+  // Horizon est passé à une autre version : il faut recompiler.
+  await writeFile(join(h, 'h1', 'version'), 'v2'); await play(); assert.equal((await builds()).length, 4)
+  // Changé ou ajouté en dehors de Basalt : pas d'accord donné à la place du joueur.
+  await cp(a1, join(h, 'h1', 'horizon-native-mods', 'pvp.hmod')); await assert.rejects(play(), /Ouvre Horizon pour donner ton accord/); assert.ok(!(await builds()).at(-1).includes('trust'))
+  await add(a2); await cp(await hmod('c.hmod', native('autre', '1')), join(h, 'h1', 'horizon-native-mods', 'c.hmod')); await assert.rejects(play(), /Ouvre Horizon/); assert.ok(!(await builds()).at(-1).includes('trust'))
+  await rust.removeFile('a', 'pvp'); await rust.removeFile('a', 'inconnu'); assert.deepEqual(await list(), ['blocs 1']); assert.equal(await on(), 'key.pvp.open:key.keyboard.h\nmod.autre:true\nmod.blocs:true\n'); assert.deepEqual(await readdir(join(h, 'h1', 'horizon-native-mods')), ['c.hmod'])
+  await play()
+})
+
+test('publier un mod sur Modrinth', async () => {
+  const d = await temp(), path = join(d, 'mod.jar'), data = Buffer.from([0, 255, 13, 10, 200, 7]); await writeFile(path, data)
+  const sha1 = b => createHash('sha1').update(b).digest('hex'), posts = [], asked = []
+  let there = [], answer = () => Response.json({ id: 'VVVV' })
+  const page = { id: 'AABBCCDD', slug: 'mon-mod', title: 'Mon Mod', status: 'approved', project_type: 'mod', icon_url: null }
+  core.setFetch(async (u, i = {}) => {
+    const url = new URL(u), h = new Headers(i.headers); assert.equal(url.origin, 'https://api.modrinth.com'); asked.push([i.method ?? 'GET', url.pathname])
+    if (url.pathname === '/v2/tag/game_version') { assert.equal(h.get('authorization'), null); return Response.json([{ version: '1.21.11', version_type: 'release', date: '2025' }, { version: '26w1a', version_type: 'snapshot', date: '2027' }, { version: '26.4.1', version_type: 'release', date: '2026' }]) }
+    if (h.get('authorization') !== 'mrp_bonne') return Response.json({ error: 'invalid_credentials', description: 'x' }, { status: 401 })
+    assert.equal(i.redirect, 'error')
+    if (i.method === 'POST') { posts.push(await new Response(i.body, { headers: { 'content-type': h.get('content-type') } }).formData()); return answer() }
+    return Response.json({ '/v2/user': { id: 'U1', username: 'steve' }, '/v2/user/U1/projects': [page, { ...page, id: 'P', project_type: 'modpack' }], '/v2/project/AABBCCDD': page, '/v2/project/AABBCCDD/version': there }[url.pathname])
+  })
+  try {
+    await assert.rejects(core.checkModrinthKey('gho_x'), /commence par/); await assert.rejects(core.checkModrinthKey('mrp_fausse'), /refuse ta clé/); await core.checkModrinthKey('mrp_bonne')
+    assert.deepEqual(await core.publishInfo('mrp_bonne'), { name: 'steve', pages: [{ id: 'AABBCCDD', slug: 'mon-mod', title: 'Mon Mod', icon: undefined, status: 'approved' }], releases: ['26.4.1', '1.21.11'] })
+    const send = o => core.publishVersion('mrp_bonne', { jar: path, file: 'mod é.jar', title: 'Mon Mod', number: '1.0.0 beta/2', loaders: ['fabric'], needs: ['P7dR8mSH'], side: 'client', page: 'AABBCCDD', changelog: 'Un\nDeux', channel: 'beta', minecraft: ['1.21.11'], ...o })
+    const r = await send({}); assert.equal(r.url, 'https://modrinth.com/mod/mon-mod/version/VVVV'); assert.equal(r.page.id, 'AABBCCDD')
+    assert.deepEqual([...posts[0].keys()], ['data', 'mod'], 'la fiche passe avant le fichier')
+    assert.deepEqual(JSON.parse(posts[0].get('data')), { project_id: 'AABBCCDD', name: 'Mon Mod 1.0.0-beta-2', version_number: '1.0.0-beta-2', changelog: 'Un\nDeux', version_type: 'beta', loaders: ['fabric'], game_versions: ['1.21.11'], featured: false, dependencies: [{ project_id: 'P7dR8mSH', dependency_type: 'required' }], file_parts: ['mod'], primary_file: 'mod', environment: 'client_only' })
+    assert.equal(posts[0].get('mod').name, 'mod é.jar'); assert.deepEqual(Buffer.from(await posts[0].get('mod').arrayBuffer()), data)
+    await send({ title: 'x'.repeat(200), number: '9'.repeat(80) }); const long = JSON.parse(posts[1].get('data')); assert.ok(long.name.length <= 64 && long.version_number.length <= 32)
+    // Déjà publié, ou même numéro au même endroit.
+    there = [{ version_number: '0.9', loaders: ['forge'], game_versions: ['1.20.1'], files: [{ hashes: { sha1: sha1(data) } }] }]; await assert.rejects(send({}), /Ce fichier est déjà/)
+    there = [{ version_number: '1.0.0-beta-2', loaders: ['fabric'], game_versions: ['1.21.11'], files: [{ hashes: { sha1: 'autre' } }] }]; await assert.rejects(send({}), /est déjà sur la page/); assert.equal(posts.length, 2)
+    await send({ minecraft: ['26.4.1'] }); assert.ok(!('environment' in JSON.parse(posts[2].get('data'))), 'la page garde son réglage')
+    await assert.rejects(send({ minecraft: [] }), /au moins une version/); await assert.rejects(send({ page: '../user' }), /Choisis la page/); assert.equal(posts.length, 3)
+    // Un échec ne renvoie jamais le fichier une deuxième fois.
+    there = []; answer = () => Response.json({ error: 'invalid_input', description: 'Duplicate files are not allowed' }, { status: 400 }); await assert.rejects(send({}), /Modrinth a refusé : Duplicate files/); assert.equal(posts.length, 4)
+    answer = () => new Response('oups', { status: 502 }); await assert.rejects(send({}), /502/); assert.equal(posts.length, 5)
+  } finally { core.setFetch((u, i) => fetch(u, i)) }
 })
 
 test('convertir des mods Java pour Horizon', { skip: process.platform === 'win32' && 'le faux Horizon est un script' }, async () => {

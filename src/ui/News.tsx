@@ -1,4 +1,4 @@
-import { FlaskConical, CircleStop, PackageOpen, FolderGit2, AppWindow, Gauge, Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
+import { Upload, FlaskConical, CircleStop, PackageOpen, FolderGit2, AppWindow, Gauge, Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,10 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.32.0', items: [
+    { icon: <Upload />, title: fr`Publie tes mods depuis Basalt`, text: fr`Dans Mods perso, clique sur Publier : Basalt envoie la version choisie sur ta page Modrinth, avec ses nouveautés et ses versions de Minecraft.`, open: [{ page: 'projects' }, fr`Voir mes mods perso`] },
+    { icon: <FlaskConical />, title: fr`Dépose tes mods Rust`, text: fr`Glisse un fichier .hmod dans Basalt et choisis ton instance. Il est rangé, allumé, puis compilé par Horizon quand tu joues en Rust.` },
+  ] },
   { version: '0.31.0', items: [
     { icon: <FlaskConical />, title: fr`Horizon s'installe tout seul`, text: fr`Pour jouer en Rust, plus besoin de passer par un site : Basalt télécharge la version officielle, vérifie sa signature et l'installe.`, open: [{ page: 'settings', tab: 'advanced' }, fr`Ouvrir les réglages`] },
     { icon: <Puzzle />, title: fr`Tes mods Java en Rust`, text: fr`Basalt te dit ce que chaque mod donne en Rust, et convertit ses blocs, ses objets et ses recettes quand c'est possible.` },
