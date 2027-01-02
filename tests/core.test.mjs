@@ -3,7 +3,7 @@ import { mkdtemp, readFile, writeFile, access, mkdir, readdir, rm, utimes } from
 import { createSocket } from 'node:dgram'
 import { createServer as createHttp } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 import core from '../dist/core/index.cjs'
 
@@ -549,6 +549,54 @@ test('mes mods : versions de Minecraft demandées', () => {
   assert.ok(ok('*', '1.8') && ok([], '1.8') && ok('1.20', '26w01a') && ok(['1.20', '1.21'], '1.21'))
   assert.deepEqual([['~1.21.11'], ['>=1.21 <1.22'], ['[1.21.1,1.22)'], ['[1.20.1]'], ['*'], ['1.20', '1.21']].map(core.describe), ['1.21.11', '1.21+ <1.22', '1.21.1+ < 1.22', '1.20.1', '', '1.20, 1.21'])
   assert.deepEqual(['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'].sort((a, b) => core.compareNumbers(b, a)), ['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'])
+})
+
+test('changer d’ordinateur : tout exporter puis tout importer', async () => {
+  const from = await temp(), to = await temp(), A = new core.Instances(from), B = new core.Instances(to), out = join(await temp(), 'clé', 'Basalt.zip')
+  const put = async (root, rel, data) => { const p = join(root, rel); await mkdir(dirname(p), { recursive: true }); await writeFile(p, data) }, read = (root, rel) => readFile(join(root, rel), 'utf8').catch(() => null)
+  const a = await A.create({ name: 'Survie', mcVersion: '1.21.11', loader: 'fabric', memoryMb: 9000 }), b = await A.create({ name: 'Test', mcVersion: '1.20.1', loader: 'vanilla', memoryMb: 2048 })
+  const h = await A.create({ name: 'Serveur', mcVersion: '1.21.11', loader: 'paper', memoryMb: 2048, host: { port: 25565, world: 'world', internet: false, instanceId: a.id } })
+  await A.update(a.id, i => { Object.assign(i, { icon: `basalt://app/icon/${a.id}?v=1`, favorite: true, history: [], share: { id: 's', file: '/Users/moi/x.basalt' }, official: { since: 1, seen: {} } }) })
+  const g = `instances/${a.id}`
+  for (const [f, d] of [['minecraft/saves/Île/level.dat', 'monde'], ['minecraft/saves/Île/session.lock', 'x'], ['minecraft/mods/m.jar', 'mod'], [process.platform === 'win32' ? 'minecraft/config/a_b_.json' : 'minecraft/config/a:b?.json', '{}'], ['minecraft/logs/latest.log', 'x'], ['thumbs/t.jpg', 'x'], ['backups/Île 1.zip', 'sauvegarde']]) await put(from, `${g}/${f}`, d)
+  await put(from, `hosted/${h.id}/minecraft/basalt.pid`, '12')
+  await put(from, 'account.bin', 'secret'); await put(from, 'github.bin', 'secret')
+  await put(from, 'projects/0123456789ab/project.json', '{}'); await put(from, 'skins/skins.json', JSON.stringify([{ id: 'aaaaaaaaaaaa', name: 'Moi' }])); await put(from, 'skins/aaaaaaaaaaaa.png', 'png')
+  await put(from, 'lists.json', JSON.stringify([{ id: 'l1', name: 'Base', items: [] }])); await put(from, 'settings.json', JSON.stringify({ look: 'orgues', backupDir: '/Volumes/X', seen: '1.0.0' }))
+  await put(from, 'sessions.json', JSON.stringify({ runs: { k: { id: a.id, name: 'Survie', start: 1, seconds: 60 }, z: { id: 'partie', start: 1, seconds: 60 } }, read: {} }))
+  const all = await core.transferable(from, A)
+  assert.deepEqual(all.map(i => i.kind).sort(), ['host', 'instance', 'instance', 'prefs', 'projects', 'skins']); assert.equal(all.find(i => i.id === a.id).backups, 10)
+  let last; const save = (ids, backups, path = out) => core.exportAll({ root: from, instances: A, ids, backups, out: path, version: '1', platform: 'darwin', progress: (d, t) => { last = [d, t] } })
+  await assert.rejects(save([], true), /au moins une/)
+  await save(all.map(i => i.id), true)
+  assert.ok(last[0] <= last[1])
+  const names = []; await core.readZip(out, n => { names.push(n); return null })
+  assert.ok(!names.some(n => /session\.lock|basalt\.pid|logs|thumbs|\.bin$/.test(n)), names.join())
+  // Nom interdit par Windows, mémoire trop grande, fichier partagé d'un autre ordinateur : tout est adapté.
+  const load = (ids, windows = true, path = out) => core.importAll({ root: to, instances: B, path, ids, backups: true, windows, memoryMb: 4096, progress: () => {} })
+  const card = await core.peekTransfer(out, to)
+  assert.deepEqual([card.platform, card.items.length, card.items.some(i => i.here)], ['darwin', 6, false])
+  const r = await load(card.items.map(i => i.id))
+  assert.deepEqual([r.count, r.settings], [3, { look: 'orgues' }])
+  const got = await B.get(a.id)
+  assert.deepEqual([got.name, got.memoryMb, got.favorite, got.share, got.official, got.history, got.icon], ['Survie', 4096, true, undefined, undefined, undefined, `basalt://app/icon/${a.id}?v=1`])
+  assert.deepEqual([await read(to, `${g}/minecraft/saves/Île/level.dat`), await read(to, `${g}/minecraft/config/a_b_.json`), await read(to, `${g}/backups/Île 1.zip`), await read(to, 'account.bin')], ['monde', '{}', 'sauvegarde', null])
+  assert.deepEqual([(await B.hosts())[0].host.instanceId, await read(to, 'skins/aaaaaaaaaaaa.png'), JSON.parse(await read(to, 'lists.json')).length, Object.keys(JSON.parse(await read(to, 'sessions.json')).runs)], [a.id, 'png', 1, ['k']])
+  // Une deuxième fois : rien n'est remplacé, et les réglages restent ceux d'ici.
+  await put(to, `${g}/minecraft/saves/Île/level.dat`, 'plus récent')
+  assert.ok((await core.peekTransfer(out, to)).items.find(i => i.id === a.id).here)
+  const again = await load([a.id, h.id, 'skins', 'prefs']), copy = (await B.list()).find(i => i.name === 'Survie (importée)')
+  assert.deepEqual([again.count, again.settings, await read(to, `${g}/minecraft/saves/Île/level.dat`), await read(to, `instances/${copy.id}/minecraft/saves/Île/level.dat`), copy.icon], [2, undefined, 'plus récent', 'monde', `basalt://app/icon/${copy.id}?v=1`])
+  assert.ok((await B.hosts()).some(x => x.host.instanceId === copy.id))
+  assert.deepEqual([JSON.parse(await read(to, 'lists.json')).length, JSON.parse(await read(to, 'skins/skins.json')).length, (await readdir(join(to, 'tmp'))).length], [1, 1, 0])
+  // Sans les sauvegardes, puis un fichier abîmé ou étranger : rien n'arrive à moitié.
+  const small = join(dirname(out), 'petit.zip'); await save([a.id], false, small)
+  assert.equal((await core.peekTransfer(small, to)).items[0].backups, 0)
+  const bytes = await readFile(small), at = bytes.indexOf('monde'); bytes[at] ^= 1; await writeFile(small, bytes)
+  const before = (await B.list()).length
+  await assert.rejects(load([a.id], true, small), /abîmé/); assert.equal((await B.list()).length, before)
+  await writeFile(small, bytes.subarray(0, 200)); await assert.rejects(core.peekTransfer(small, to), /pas un export/)
+  await core.writeZip(small, [{ name: 'x', data: Buffer.from('x') }]); await assert.rejects(core.peekTransfer(small, to), /pas un export/)
 })
 
 test('mes mods : suivre un dépôt GitHub', async () => {

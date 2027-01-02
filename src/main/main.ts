@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { transferable, exportAll, peekTransfer, importAll, checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -221,7 +221,21 @@ function applyTheme() {
   if (process.platform === 'darwin') win.setWindowButtonPosition(lights())
   else win.setTitleBarOverlay(overlay())
 }
-const idle = (id: string) => { if (searches.busy(id)) throw new Error(SEARCHING); hosting.idle(id); if (running.has(id)) throw new Error("Ferme d'abord le jeu") }
+/** Vrai pendant un export ou un import complet : rien ne doit changer sous nos pieds. */
+let moving = false
+const still = () => { if (moving) throw new Error("Attends la fin de l'export ou de l'import de Basalt") }
+async function move<T>(title: string, fn: (step: (label: string) => Progress) => Promise<T>): Promise<T> {
+  still()
+  if (running.size) throw new Error("Ferme d'abord le jeu")
+  if (hosting.running()) throw new Error("Arrête d'abord le serveur")
+  if ([...tasks.values()].some(t => t.status === 'running')) throw new Error('Attends la fin des téléchargements en cours')
+  moving = true
+  try { return await task(title, undefined, fn) } finally { moving = false; push() }
+}
+/** Fichier d'export ouvert par le joueur, en attente de son choix. */
+let transfer = ''
+const inMo = (p: Progress): Progress => (done, total) => p(Math.round(done / 1048576), Math.ceil(total / 1048576))
+const idle = (id: string) => { still(); if (searches.busy(id)) throw new Error(SEARCHING); hosting.idle(id); if (running.has(id)) throw new Error("Ferme d'abord le jeu") }
 
 async function saveAccount(a: auth.Account | null) {
   account = a
@@ -386,6 +400,7 @@ const publish = (id: string) => lock(`share:${id}`, async () => {
 })
 /** Envoie les changements des instances partagées, et cherche ceux des amis. */
 async function followShares() {
+  if (moving) return
   for (const i of await instances.list()) {
     if ([...tasks.values()].some(t => t.instanceId === i.id && t.status === 'running')) continue
     if (i.follow) await checkFollow(i.id, false).catch(e => note(`suivi : ${(e as Error).message}`))
@@ -417,6 +432,7 @@ async function keyFetch(url: string, init: RequestInit): Promise<Response> {
 
 /** Cherche les nouvelles versions des projets reliés à GitHub, et les installe si le joueur l'a demandé. */
 async function followProjects() {
+  if (moving) return
   const linked = (await projects.list()).filter(p => p.github)
   // Sans clé, GitHub n'accepte que 60 demandes par heure : on les répartit entre les projets.
   const every = githubKey ? 5 : Math.max(10, linked.length * 3)
@@ -500,6 +516,7 @@ const somethingToSave = async () => {
   return false
 }
 const backupLater = async () => {
+  if (moving) return
   const every = settings.backups === 'day' ? 86_400_000 : 7 * 86_400_000
   if (settings.backups !== 'off' && !running.size && Date.now() - (settings.lastBackup ?? 0) >= every) await backupNow(true)
 }
@@ -893,6 +910,7 @@ const api: Api = {
     return (await hosting.list()).find(h => h.id === inst.id)!
   },
   async startHost(id) {
+    still()
     if (!isHost(id)) throw new Error('Serveur inconnu')
     await openHost(id)
   },
@@ -988,6 +1006,7 @@ const api: Api = {
   projectVersions: (p, kind, mc, loader) => isOwn(p) ? projects.versions(p, mc, loader) : (isCurse(p) ? curse : modrinth).versions(p, kind, mc, loader),
   async dismissCrash(id) { crashes.delete(id); push() },
   async play(id, demo, world, server) {
+    still()
     if (running.has(id)) throw new Error('Cette instance est déjà lancée')
     if (isHost(id)) throw new Error('Instance inconnue')
     if (searches.busy(id, true)) throw new Error(SEARCHING)
@@ -1091,6 +1110,32 @@ const api: Api = {
     if (settings.copyOptions === 'all' && was !== 'all') await options.start().catch(() => {})
     if (lang !== before) void load()
     push()
+  },
+  transferable: () => transferable(root, instances),
+  async exportAll(ids, backups) {
+    still()
+    const r = await dialog.showSaveDialog(win!, { defaultPath: join(app.getPath('downloads'), `Basalt ${new Date().toLocaleDateString('sv')}.zip`), filters: [{ name: fr`Export de Basalt`, extensions: ['zip'] }] })
+    if (r.canceled || !r.filePath) return false
+    await sessions.list().catch(() => {})
+    await move('Export de Basalt', step => exportAll({ root, instances, ids, backups, out: r.filePath, version: app.getVersion(), platform: process.platform, progress: inMo(step('Copie en Mo :')) }))
+    shell.showItemInFolder(r.filePath)
+    return true
+  },
+  async openTransfer() {
+    still()
+    const r = await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: fr`Export de Basalt`, extensions: ['zip'] }] })
+    if (r.canceled) return null
+    const card = await peekTransfer(r.filePaths[0], root)
+    transfer = r.filePaths[0]
+    return card
+  },
+  async importAll(ids, backups) {
+    if (!transfer) throw new Error('Choisis le fichier à importer')
+    const { count, settings: theirs } = await move('Import de Basalt', step => importAll({ root, instances, path: transfer, ids, backups, windows: process.platform === 'win32', memoryMb: totalMemoryMb, progress: inMo(step('Copie en Mo :')) }))
+    transfer = ''
+    if (theirs) await api.saveSettings({ ...theirs, guided: true, seen: app.getVersion(), backupDir: undefined })
+    push()
+    return count
   },
   async takeFormer() {
     if (!former || !await leftBehind(former, root)) throw new Error("Il n'y a rien à reprendre")

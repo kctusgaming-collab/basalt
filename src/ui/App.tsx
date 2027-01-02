@@ -1,7 +1,7 @@
 import { Earth, Archive, ChartColumn, Puzzle, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Search, Server, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
-import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task } from '../shared/types'
+import type { AppState, GameVersion, Instance, Loader, LoaderVersion, Settings, Task, TransferCard } from '../shared/types'
 import { Emblem, Landscape, useClassicArt } from './Columns'
 import { arrange, useArrange } from './arrange'
 import { Tabs, type SettingsTab, Dialog, loaderName, LOADERS, type Run, type Shared, type View } from './common'
@@ -19,6 +19,7 @@ import { InstanceMenu, menuAt, type MenuAt } from './Menu'
 import { NewsScreen, unread } from './News'
 import { Palette, shortcut } from './Palette'
 import { GithubKey, ProjectsPage, showReceived } from './Projects'
+import { RestoreDialog, TransferPanel } from './Transfer'
 import { ServersPage } from './Servers'
 import { ShotsPage } from './Shots'
 import { WorldsPage } from './Worlds'
@@ -32,6 +33,7 @@ import { More } from './More'
 export function App() {
   const [state, setState] = useState<AppState | null>(null)
   const [view, setView] = useState<View>(firstView)
+  const [transfer, setTransfer] = useState<TransferCard | null>(null)
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null)
   const [creating, setCreating] = useState(false)
   const [guiding, setGuiding] = useState(false)
@@ -216,7 +218,8 @@ export function App() {
       {searching && <Palette {...shared} target={current?.id ?? picked?.id} onCreate={onCreate} onImport={() => setImporting(true)} close={() => setSearching(false)} />}
       {reporting && <ReportDialog {...shared} id={reporting.id} close={() => setReporting(null)} />}
       {importing && <ImportDialog {...shared} close={() => setImporting(false)} />}
-      {guiding && <Guide {...shared} close={() => { setGuiding(false); if (!state.settings.guided) void api.saveSettings({ guided: true }) }} onImport={() => setImporting(true)} onCreate={onCreate} />}
+      {transfer && <RestoreDialog {...{ run, say, card: transfer }} close={() => setTransfer(null)} />}
+      {guiding && <Guide {...shared} onTransfer={() => run(async () => { const c = await api.openTransfer(); if (c) { setGuiding(false); if (!state.settings.guided) void api.saveSettings({ guided: true }); setTransfer(c) } })} close={() => { setGuiding(false); if (!state.settings.guided) void api.saveSettings({ guided: true }) }} onImport={() => setImporting(true)} onCreate={onCreate} />}
       {creating && <CreateDialog {...shared} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}
       {signIn && <SignIn state={state} close={() => setSignIn(false)} />}
       {demoFor && <Dialog title={fr`Aucun compte connecté`} close={() => setDemoFor(null)}>
@@ -371,6 +374,7 @@ function SettingsPage({ showNews, first, onSignIn, onLeave, ...p }: Shared & { f
       {tab === 'advanced' && <>
         <label className="line"><span>{fr`Ouvrir le journal au lancement`}<small>{fr`Pour suivre ce que Minecraft écrit pendant qu'il démarre.`}</small></span><input type="checkbox" className="switch" checked={s.openLogs} onChange={e => save({ openLogs: e.target.checked })} /></label>
         <div className="line"><span>{fr`Dossier de Basalt`}<small className="path">{state.dataDir}</small></span><button onClick={() => run(() => api.openDataFolder())}>{fr`Ouvrir le dossier`}</button></div>
+        <TransferPanel {...{ run, say }} />
         <StoragePanel {...p} /></>}
     </div>
     <p className="note">Basalt {state.version}. {!state.store && <button className="link" disabled={checking} onClick={check}>{checking ? fr`Vérification…` : fr`Chercher une mise à jour`}</button>}{' '}<button className="link" onClick={showNews}>{fr`Revoir les nouveautés`}</button>{' '}<button className="link" onClick={() => report()}>{fr`Signaler un problème`}</button><br />{fr`Projet indépendant, non affilié à Mojang, Microsoft ou Modrinth.`}</p></>

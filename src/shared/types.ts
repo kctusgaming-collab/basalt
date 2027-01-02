@@ -35,6 +35,9 @@ export interface Skin { id: string; name: string; slim: boolean; old?: boolean; 
 /** Skin trouvé en ligne. `look` est le même pour deux images identiques. */
 export interface CommunitySkin { texture: string; look: string; name?: string; slim: boolean; old?: boolean; player?: boolean }
 export interface CommunityPage { skins: CommunitySkin[]; after?: string }
+/** Chose à emporter sur un autre ordinateur. `backups` : taille de ses sauvegardes, comptée à part. `here` : déjà dans ce Basalt. */
+export interface TransferItem { id: string; kind: 'instance' | 'host' | 'projects' | 'skins' | 'prefs'; name: string; size: number; backups: number; here?: boolean }
+export interface TransferCard { format: 1; version: string; platform: string; created: number; items: TransferItem[] }
 /** Place prise sur le disque, en octets. */
 export interface Storage { instances: { id: string; name: string; size: number }[]; shared: number; unused: number }
 /** Fichier que son auteur ne laisse télécharger que sur le site de CurseForge. */
@@ -390,6 +393,14 @@ export interface Api {
   checkProject(id: string): Promise<number>
   /** Clé GitHub en lecture, pour les dépôts privés. Vide : oubliée. */
   setGithubKey(key: string): Promise<void>
+  /** Ce que le joueur peut emporter sur un autre ordinateur. */
+  transferable(): Promise<TransferItem[]>
+  /** Écrit un seul fichier avec tout ce qui est choisi. Faux si le joueur annule. */
+  exportAll(ids: string[], backups: boolean): Promise<boolean>
+  /** Demande un fichier d'export et montre son contenu. Null si le joueur annule. */
+  openTransfer(): Promise<TransferCard | null>
+  /** Ajoute ce qui est choisi dans le fichier ouvert. Renvoie le nombre d'instances et de serveurs. */
+  importAll(ids: string[], backups: boolean): Promise<number>
   /** Enregistre un fichier .basalt à envoyer à un autre joueur. Faux si annulé. */
   shareProject(id: string, versions: string[]): Promise<boolean>
   chooseProjectIcon(id: string): Promise<void>

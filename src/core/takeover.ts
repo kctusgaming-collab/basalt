@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import { exists, type Progress } from './net'
 
 /** Le reste (Java, fichiers du jeu, caches) se télécharge de nouveau. */
-const FOLDERS = ['instances', 'hosted', 'projects', 'skins'], FILES = ['servers.json', 'sessions.json']
+const FOLDERS = ['instances', 'hosted', 'projects', 'skins'], FILES = ['servers.json', 'sessions.json', 'lists.json', 'options.json']
 const children = (dir: string) => readdir(dir).catch(() => [] as string[])
 const count = async (root: string) => (await children(join(root, 'instances'))).length + (await children(join(root, 'hosted'))).length
 

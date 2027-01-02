@@ -8,7 +8,7 @@ import { api } from './lib'
 
 type Way = 'mods' | 'plain'
 /** Accompagne un nouveau joueur : il dit comment il veut jouer, Basalt choisit le reste. */
-export function Guide({ run, go, say, close, onImport, onCreate }: Shared & { close: () => void; onImport: () => void; onCreate: () => void }) {
+export function Guide({ run, go, say, close, onImport, onCreate, onTransfer }: Shared & { close: () => void; onTransfer: () => void; onImport: () => void; onCreate: () => void }) {
   const [way, setWay] = useState<Way>()
   const [mc, setMc] = useState('')
   const [name, setName] = useState('')
@@ -37,6 +37,7 @@ export function Guide({ run, go, say, close, onImport, onCreate }: Shared & { cl
   if (!way) return <Dialog title={fr`Comment veux-tu jouer ?`} close={close}>
     <p>{fr`Basalt s'occupe du reste. Tu pourras tout changer plus tard.`}</p>
     <div className="choices">{choices.map(([icon, title, text, act]) => <button key={title} onClick={act}>{icon}<span><strong>{title}</strong><small>{text}</small></span></button>)}</div>
+    <p className="note">{fr`Tu changes d'ordinateur ?`}{' '}<button className="link" onClick={onTransfer}>{fr`Reprendre tout mon Basalt`}</button></p>
   </Dialog>
   return <Dialog key="last" title={way === 'mods' ? fr`Avec des mods` : fr`Sans mods`} close={close}><form onSubmit={create}>
     <label>{fr`Donne-lui un nom`}<input autoFocus value={name} maxLength={60} placeholder={way === 'mods' ? fr`Mon jeu avec mods` : fr`Mon Minecraft`} onChange={e => setName(e.target.value)} /></label>
