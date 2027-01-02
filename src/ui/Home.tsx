@@ -26,28 +26,14 @@ function Cards({ list, off, ...p }: Shared & { list: Instance[]; off?: boolean }
   return <ul className="cards" ref={box} {...sorting}>{shown.map(i => <InstanceCard key={i.id} {...p} inst={i} />)}</ul>
 }
 
-export function Home(p: Shared & { onGuide: () => void; onCreate: () => void; onImport: () => void }) {
-  const { state, go } = p
-  const last = [...state.instances].sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0))[0]
-  const others = arrange(state.instances.filter(i => i !== last), state.settings.order)
+/** Les modpacks les plus téléchargés, pour donner des idées. */
+export function Packs({ go }: Pick<Shared, 'go'>) {
   const [packs, setPacks] = useState<SearchHit[]>([])
   useEffect(() => { api.search({ kind: 'modpack', query: '', sort: 'downloads', offset: 0 }).then(r => setPacks(r.hits.slice(0, 6)), () => {}) }, [])
-  const total = state.instances.reduce((s, i) => s + i.playSeconds, 0)
-  return <>
-    <section className="hero"><Landscape wide seed={last?.id ?? 'basalte'} art={last?.art} />
-      <div className="hero-text">{last
-        ? <><div><h1 className="clip">{last.name}</h1><p>{last.mcVersion} · {loaderName(last)} · {last.lastPlayed ? fr`joué ${ago(last.lastPlayed)}` : fr`jamais joué`}</p></div>
-          <div className="actions"><button className="glass" onClick={() => go({ page: 'instance', id: last.id })}>{fr`Ouvrir`}</button><PlayButton {...p} inst={last} /></div></>
-        : <><div><h1>{fr`Bienvenue dans Basalt`}</h1><p>{fr`Dis comment tu veux jouer, Basalt prépare tout.`}</p></div>
-          <div className="actions"><button className="glass" onClick={p.onImport}><FolderInput />{fr`Importer`}</button><button className="primary" onClick={p.onGuide}><Sparkles />{fr`C'est parti`}</button></div></>}</div>
-    </section>
-    {others.length > 0 && <section><div className="head"><h2>{fr`Tes autres instances`}</h2>{total >= 60 && <small>{playtime({ playSeconds: total, lastPlayed: 1 } as Instance)}{' '}{fr`au total`}</small>}</div>
-      <Cards {...p} list={others.slice(0, 4)} /></section>}
-    {packs.length > 0 && <section><div className="head"><h2>{fr`Modpacks populaires`}</h2><button className="link" onClick={() => go({ page: 'discover', kind: 'modpack' })}>{fr`Tout voir`}</button></div>
-      <ul className="picks">{packs.map(h => <li key={h.project_id}><button onClick={() => go({ page: 'discover', kind: 'modpack', open: h.project_id })}>
-        {h.icon_url && <img src={h.icon_url} alt="" width={52} height={52} />}
-        <span className="row-text"><strong className="clip">{h.title}</strong><small className="clip">{compact(h.downloads)}{' '}{fr`téléchargements`}</small></span></button></li>)}</ul></section>}
-  </>
+  return packs.length > 0 && <section><div className="head"><h2>{fr`Modpacks populaires`}</h2><button className="link" onClick={() => go({ page: 'discover', kind: 'modpack' })}>{fr`Tout voir`}</button></div>
+    <ul className="picks">{packs.map(h => <li key={h.project_id}><button onClick={() => go({ page: 'discover', kind: 'modpack', open: h.project_id })}>
+      {h.icon_url && <img src={h.icon_url} alt="" width={44} height={44} />}
+      <span className="row-text"><strong className="clip">{h.title}</strong><small className="clip">{compact(h.downloads)}{' '}{fr`téléchargements`}</small></span></button></li>)}</ul></section>
 }
 
 export function Library(p: Shared & { onGuide: () => void; onCreate: () => void; onImport: () => void }) {

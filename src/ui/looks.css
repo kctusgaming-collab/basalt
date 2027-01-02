@@ -1,19 +1,19 @@
-/* Trois interfaces au choix. La classique reste dans style.css. */
-.app:not([data-look=classique]) { position: relative; overflow: hidden }
-.app:not([data-look=classique]) .titlebar :is(button, a) { -webkit-app-region: no-drag }
-.brand { display: flex; align-items: center; gap: 9px; font-stretch: 125%; font-weight: 800; font-size: 20px } .logo { flex: none } [data-look=classique] .brand { font-size: inherit; font-weight: 750; gap: 8px }
+/* Trois interfaces au choix. */
+.app[data-look] { position: relative; overflow: hidden }
+.app[data-look] .titlebar :is(button, a) { -webkit-app-region: no-drag }
+.brand { display: flex; align-items: center; gap: 9px; font-stretch: 125%; font-weight: 800; font-size: 20px } .logo { flex: none }
 .corner { display: flex; gap: 4px }
 .news { position: fixed; right: 20px; bottom: 20px; z-index: 5; width: 270px; display: grid; gap: 8px } .news:not(:has(.update, .task)) { display: none }
 .app[data-managing]:has(.news :is(.update, .task)) .sheet { padding-bottom: 150px }
-.app:not([data-look=classique])[data-page=inner]:has(.news :is(.update, .task)) > main { padding-bottom: 150px }
+.app[data-look][data-page=inner]:has(.news :is(.update, .task)) > main { padding-bottom: 150px }
 .news :is(.update, .task) { background: var(--ground); box-shadow: 0 6px 24px #0006 } .news .update { padding: 14px 12px 8px; border-radius: 11px }
-.app:not([data-look=classique]):has(.news :is(.update, .task)) .toast { right: 306px; max-width: min(440px, 100vw - 546px) }
+.app[data-look]:has(.news :is(.update, .task)) .toast { right: 306px; max-width: min(440px, 100vw - 546px) }
 [data-look=orgues][data-page=home]:has(.news :is(.update, .task)) > .toast.toast { max-width: min(440px, 100vw - 650px) }
 .news .tasks { max-height: 40vh }
-.app:not([data-look=classique]) > main { min-height: 0 }
-.app[data-page=home]:not([data-look=classique]) > main { padding: 0; background: none; border-radius: 0; overflow: hidden }
+.app[data-look] > main { min-height: 0 }
+.app[data-page=home][data-look] > main { padding: 0; background: none; border-radius: 0; overflow: hidden }
 
-.looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px }
+.looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 8px }
 .looks label { gap: 1px; align-content: start; font-weight: 400; cursor: pointer } .looks input { position: absolute; opacity: 0 } .looks strong { margin-top: 6px; font-weight: 640 }
 .looks svg { width: 100%; border-radius: 9px; border: 1px solid var(--line) } .looks :checked + svg { outline: 3px solid var(--accent); outline-offset: 2px } .looks :focus-visible + svg { outline: 3px solid var(--text); outline-offset: 2px }
 
@@ -46,15 +46,19 @@
 [data-look=panorama][data-page=home]:not([data-managing]) > .news { top: 82px; right: 28px; bottom: auto } .app[data-look=panorama][data-page=home]:not([data-managing]) > .toast { right: 50%; translate: 50% 0; bottom: auto; top: 82px }
 
 /* Atelier */
-.app[data-look=atelier] { grid-template: minmax(0, 1fr) / 78px minmax(0, 1fr); font-family: 'Instrument Sans Variable', system-ui, sans-serif
+.app[data-look=atelier] { grid-template: minmax(0, 1fr) / 224px minmax(0, 1fr); transition: grid-template-columns .22s cubic-bezier(.2, .8, .3, 1); font-family: 'Instrument Sans Variable', system-ui, sans-serif
   ; --ground: light-dark(#ffffff, #10131f); --panel: light-dark(#ffffff, #151929); --raised: light-dark(#eceffa, #242b45); --line: light-dark(#d3d9ee, #38415f); --text: light-dark(#10152e, #eceffb); --soft: light-dark(#475071, #a9b1cf); --pane: light-dark(#f0f2fb, #1b2035); --blue: light-dark(#1733c9, #a9b8ff); --pick: light-dark(#e1e7ff, #2a3564)
   ; color: var(--text); background: var(--panel) }
 [data-look=atelier] :is(h1, h2) { font-stretch: 100%; letter-spacing: -.015em }
 [data-look=atelier] > .titlebar { position: absolute; inset: 0 0 auto 0; height: 40px; padding: 0 }
-[data-look=atelier] > .side { position: relative; padding: 14px 15px; gap: 6px; background: #1733c9; align-items: center; -webkit-app-region: drag } [data-look=atelier][data-platform=darwin][data-fullscreen=false] > .side { padding-top: 44px } [data-look=atelier] .side button { -webkit-app-region: no-drag }
-[data-look=atelier] .brand { font-size: 25px; font-stretch: 100%; color: #fff; margin-bottom: 8px }
-[data-look=atelier] .side nav, [data-look=atelier] .corner { display: grid; gap: 6px } [data-look=atelier] .corner { margin-top: auto }
-[data-look=atelier] .side .nav { width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: 12px; color: #fff } [data-look=atelier] .side .nav svg { width: 22px; height: 22px } [data-look=atelier] .side .nav .clip { position: absolute; opacity: 0; width: 1px }
+[data-look=atelier] > .side { position: relative; padding: 14px 12px; gap: 6px; background: #1733c9; -webkit-app-region: drag } [data-look=atelier][data-platform=darwin][data-fullscreen=false] > .side { padding-top: 44px } [data-look=atelier] .side button { -webkit-app-region: no-drag }
+[data-look=atelier] .brand { font-size: 19px; font-stretch: 100%; color: #fff; margin: 0 0 8px 8px }
+[data-look=atelier] .side nav, [data-look=atelier] .corner, [data-look=atelier] .side-list { display: grid; gap: 3px } [data-look=atelier] .corner { margin-top: auto }
+[data-look=atelier] .side .nav { height: 40px; flex: none; gap: 11px; border-radius: 10px; color: #fff; font-weight: 560 } [data-look=atelier] .side .nav svg { width: 20px; height: 20px } [data-look=atelier] .side .nav.more .chevron { width: 15px; height: 15px } [data-look=atelier] .side kbd { margin-left: auto; background: #ffffff1f; border-color: #0000; color: #fff }
+[data-look=atelier] .side-list { border-color: #ffffff40; scrollbar-color: #ffffff66 #0000 } [data-look=atelier] .side-list .nav { height: 34px }
+/* Barre réduite aux logos */
+.app[data-side=icons] { grid-template-columns: 78px minmax(0, 1fr) } [data-side=icons] > .side.side { padding-inline: 15px } [data-side=icons] .side .brand { margin-left: 7px } [data-side=icons] .side :is(nav, .corner) { gap: 6px }
+[data-side=icons] .side .nav { width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: 12px } [data-side=icons] .side .nav > svg { width: 22px; height: 22px } [data-side=icons] .side .nav .clip { position: absolute; opacity: 0; width: 1px } [data-side=icons] .side :is(kbd, .nav.more .chevron) { display: none }
 [data-look=atelier] .side .nav:hover { background: #ffffff26 } [data-look=atelier] .side .nav[aria-current] { background: #fff; color: #1733c9 } [data-look=atelier] .side :focus-visible { outline-color: #fff }
 /* La bande du haut reste libre : la page défile dessous sans passer sous les boutons de la fenêtre. */
 [data-look=atelier][data-page=inner] > main { padding-top: 0; border-top: 40px solid var(--panel); border-radius: 0 } [data-look=atelier][data-page=inner] > main > .hero { margin-top: 0; border-radius: 0 }
@@ -99,7 +103,11 @@
 .hex .label { position: absolute; inset: auto 46px 22px; display: grid; justify-items: center; gap: 1px; text-align: center; white-space: normal } .hex .label strong { font-size: 15px; line-height: 1.2; font-weight: 650; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere } .hex .label small { color: #e2f3f1 }
 .hex.add { flex-direction: column; background: #d6f2ee; color: #0a3239; font-weight: 650; font-size: 15px } .hex.add .face { display: none } .hex.add svg { width: 28px; height: 28px } .hex.add:hover:not(:disabled) { background: #fff }
 [data-look=orgues][data-page=inner] > main > .hero { border-top-left-radius: 14px }
-@media (max-width: 1080px) { [data-look=orgues][data-page=home], .orgues { grid-template-columns: 330px minmax(0, 1fr) } .app[data-look=orgues] .orgues h1 { font-size: 31px } .atelier { grid-template-columns: minmax(0, 1fr) 272px } .desk th:nth-child(4), .desk td:nth-child(4), .desk th:nth-child(3), .desk td:nth-child(3) { display: none } }
+@media (max-width: 1080px) { [data-look=orgues][data-page=home], .orgues { grid-template-columns: 330px minmax(0, 1fr) } .app[data-look=orgues] .orgues h1 { font-size: 31px } .atelier { grid-template-columns: minmax(0, 1fr) 272px } }
+/* Le tableau se resserre selon sa propre place : la barre et la fiche en prennent plus ou moins. */
+.desk { container-type: inline-size }
+@container (max-width: 780px) { .desk :is(th, td):is(:nth-child(3), :nth-child(4)) { display: none } .desk th:first-child { width: 42% } .desk th:last-child { width: 25% } }
+@container (max-width: 600px) { .desk :is(th, td):nth-child(5) { display: none } .desk th:first-child { width: 48% } .desk th:last-child { width: 30% } .desk .head .primary { order: -1 } .desk .head .actions button { padding: 0 9px; gap: 6px; font-size: 13px } }
 @media (prefers-reduced-motion: reduce) { .scenery .landscape { animation: none } }
 
 /* Écran des nouveautés */
@@ -135,6 +143,6 @@ dialog .actions.end { align-items: center } .actions.end .note { margin: 0 }
 /* Panorama étroit : les pages deviennent des icônes, seule celle ouverte garde son nom. */
 /* Fenêtre étroite : on resserre, mais les noms des pages restent. */
 @media (max-width: 1120px) { [data-look=panorama] .titlebar nav .nav { padding: 0 9px; flex: none } [data-look=panorama] .titlebar .brand { font-size: 0; gap: 0 } }
-.nav.more .chevron { width: 15px; height: 15px; margin-left: auto; opacity: .7 } [data-look=panorama] nav .nav.more .chevron { display: block; margin: 0 -4px 0 -2px } [data-look=atelier] .nav.more .chevron { display: none } [data-look=orgues][data-page=home] .nav.more .chevron { margin-left: -4px }
+.nav.more .chevron { width: 15px; height: 15px; margin-left: auto; opacity: .7 } [data-look=panorama] nav .nav.more .chevron { display: block; margin: 0 -4px 0 -2px } [data-look=orgues][data-page=home] .nav.more .chevron { margin-left: -4px }
 .more-pages { position: fixed; inset: auto; margin: 0; min-width: 210px; padding: 7px; border: 1px solid var(--line); border-radius: 13px; background: var(--ground); color: var(--text); box-shadow: 0 16px 48px #0008; -webkit-app-region: no-drag } .more-pages:popover-open { display: grid; gap: 2px }
 .app .more-pages button { justify-content: flex-start; gap: 12px; min-height: 40px; padding: 0 11px; border-radius: 8px; background: none; color: var(--text); font-weight: 560 } .app .more-pages button:is(:hover, :focus-visible) { background: var(--raised) } .app .more-pages button[aria-current] { background: var(--accent); color: #1c1a10 } .more-pages svg { width: 18px; height: 18px }

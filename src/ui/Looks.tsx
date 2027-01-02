@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { Instance, Settings } from '../shared/types'
 import { Emblem, Landscape } from './Columns'
+import { Packs } from './Home'
 import { arrange, useArrange } from './arrange'
 import { Empty, loaderName, PlayButton, type Shared, type Tab, type View } from './common'
 import { HexFace } from './HexEditor'
@@ -80,6 +81,7 @@ export function Atelier(p: HomeProps) {
         <tbody ref={table} {...sorting}>{list.map(i => <tr key={i.id} data-sort={i.id} onContextMenu={e => { pick(i.id); p.menu(e, i) }} data-on={i === picked || undefined} onClick={() => pick(i.id)} onDoubleClick={() => go({ page: 'instance', id: i.id })}>
           <td><button aria-pressed={i === picked}><Emblem inst={i} size={38} /><strong className="clip">{i.name}</strong>{i.favorite && <Star className="fav" />}{state.running.includes(i.id) && <i className="live" title={fr`En cours`} />}</button></td>
           <td>{i.mcVersion}</td><td>{loaderName(i)}</td><td>{mods(i)}</td><td>{short(i.playSeconds)}</td><td>{i.lastPlayed ? ago(i.lastPlayed) : fr`Jamais`}</td></tr>)}</tbody></table>}</>}
+    {!text && !only && <Packs go={go} />}
   </div>{picked && <Inspector key={picked.id} {...p} inst={picked} />}</div>
 }
 
@@ -143,12 +145,11 @@ const SKETCH: Record<Look, ReactNode> = {
   panorama: <><rect width="160" height="96" fill="#54486c" /><rect y="34" width="160" height="62" fill="#e39a7c" /><circle cx="101" cy="40" r="10" fill="#ffe3b8" /><path d="M0 40h14v8h12v7h14v9h20v8h26v-6h22v-10h20v-9h32v49H0z" fill="#6f5069" /><path d="M0 62h160v34H0z" fill="#1c1826" /><path d="M10 56h62v7H10z" fill="#fff" /><rect x="122" y="52" width="28" height="13" rx="4" fill="var(--accent)" /><path d="M10 74h24v14H10zM39 74h24v14H39zM68 74h24v14H68zM97 74h24v14H97zM126 74h24v14h-24z" fill="#8d6f86" /><path d="M10 7h16v5H10zM34 8h12v3H34zM52 8h12v3H52zM70 8h12v3H70z" fill="#fff" /></>,
   atelier: <><rect width="160" height="96" fill="#fff" /><path d="M0 0h12v96H0z" fill="#1733c9" /><path d="M112 0h48v96h-48z" fill="#edf0fb" /><path d="M20 9h32v6H20z" fill="#10152e" /><path d="M20 24h84v12H20z" fill="#dfe5ff" /><path d="M20 41h84v1H20zM20 54h84v1H20zM20 67h84v1H20zM20 80h84v1H20z" fill="#d7dcef" /><path d="M24 28h26v4H24zM24 46h22v4H24zM24 59h30v4H24zM24 72h18v4H24z" fill="#475071" /><path d="M118 9h36v26h-36z" fill="#e39a7c" /><rect x="118" y="46" width="36" height="11" rx="3" fill="var(--accent)" /><path d="M118 64h28v4h-28zM118 74h22v4h-22z" fill="#475071" /></>,
   orgues: <><rect width="160" height="96" fill="#0c414a" /><path d={[[60, -4], [89, 12], [118, -4], [147, 12], [118, 60], [147, 44], [147, 76]].map(([x, y]) => hex(x, y)).join('')} fill="#175762" /><path d={hex(60, 28)} fill="#7cc3cf" /><path d={hex(89, 44)} fill="#e39a7c" stroke="var(--accent)" strokeWidth="3" /><path d={hex(118, 28)} fill="#2f4a78" /><path d={hex(60, 60)} fill="#d6f2ee" /><path d={hex(89, 76)} fill="#d9512c" /><path d="M8 30h40v7H8zM8 41h22v7H8z" fill="#fff" /><rect x="8" y="55" width="28" height="12" rx="6" fill="var(--accent)" /></>,
-  classique: <><rect width="160" height="96" fill="#14171b" /><path d="M36 8h124v88H36z" fill="#1b1f24" /><path d="M36 8h124v36H36z" fill="#46506e" /><path d="M36 30h20l8-9h24l9 8h30l10-10h23v25H36z" fill="#6c7aa6" /><path d="M5 14h26v7H5z" fill="#272c34" /><path d="M8 27h18v3H8zM8 36h20v3H8zM8 45h15v3H8z" fill="#a3acb7" /><path d="M42 54h34v30H42zM81 54h34v30H81zM120 54h34v30h-34z" fill="#2c323a" /><rect x="132" y="34" width="22" height="8" rx="2" fill="var(--accent)" /></>,
 }
 /** Chaque interface arrive avec le thème et la couleur pour lesquels elle est dessinée. */
 const LOOKS: [Look, string, string, Partial<Settings>][] = [
   ['panorama', 'Panorama', fr`Le décor en grand`, { theme: 'dark', accent: 'soufre' }], ['atelier', 'Atelier', fr`Tout en un tableau`, { theme: 'light', accent: 'braise' }],
-  ['orgues', 'Orgues', fr`Des colonnes de basalte`, { theme: 'dark', accent: 'braise' }], ['classique', fr`Classique`, fr`Celle d'avant`, { theme: 'dark', accent: 'soufre' }],
+  ['orgues', 'Orgues', fr`Des colonnes de basalte`, { theme: 'dark', accent: 'braise' }],
 ]
 export const LookPicker = ({ value, save }: { value: Look; save: (p: Partial<Settings>) => void }) => <fieldset><legend>{fr`Interface`}</legend>
   <div className="looks">{LOOKS.map(([k, name, note, extra]) => <label key={k}><input type="radio" name="look" checked={value === k} onChange={() => save({ look: k, ...extra })} />

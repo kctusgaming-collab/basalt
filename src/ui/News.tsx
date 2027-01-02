@@ -1,4 +1,4 @@
-import { FilePlus, Upload, FlaskConical, CircleStop, PackageOpen, FolderGit2, AppWindow, Gauge, Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
+import { PanelLeftClose, FilePlus, Upload, FlaskConical, CircleStop, PackageOpen, FolderGit2, AppWindow, Gauge, Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.34.0', items: [
+    { icon: <PanelLeftClose />, title: fr`Atelier et Classique ne font plus qu'un`, text: fr`Le tableau d'Atelier, avec la barre à gauche et les modpacks populaires de Classique. En bas de la barre, un bouton choisit : les noms, ou juste les logos.`, open: [{ page: 'settings' }, fr`Choisir mon interface`] },
+  ] },
   { version: '0.33.0', items: [
     { icon: <FilePlus />, title: fr`Crée la page de ton mod`, text: fr`Ton mod n'est pas encore sur Modrinth ? Clique sur Publier dans Mods perso : Basalt crée sa page avec son icône, puis y envoie ta version.`, open: [{ page: 'projects' }, fr`Voir mes mods perso`] },
   ] },

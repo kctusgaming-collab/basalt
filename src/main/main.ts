@@ -127,7 +127,7 @@ const modrinthFile = join(root, 'modrinth.bin')
 const accountFile = join(root, 'account.bin')
 
 const totalMemoryMb = Math.floor(totalmem() / 1048576)
-let settings: Settings = { look: 'panorama', theme: 'dark', accent: 'soufre', hideOnLaunch: false, rest: true, openLogs: false, rust: false, copyOptions: 'new', discord: true, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, guided: false, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
+let settings: Settings = { look: 'panorama', icons: false, theme: 'dark', accent: 'soufre', hideOnLaunch: false, rest: true, openLogs: false, rust: false, copyOptions: 'new', discord: true, backupOnUpdate: true, language: 'system', zoom: 1, animations: true, guided: false, backups: 'off', defaultMemoryMb: Math.min(4096, Math.max(1024, Math.floor(totalMemoryMb / 2 / 512) * 512)) }
 let account: auth.Account | null = null
 let win: BrowserWindow | null = null
 let quitting = false
@@ -216,7 +216,10 @@ const size = (n: unknown) => Math.min(7680, Math.max(320, Math.round(Number(n)))
 const cleanSettings = (s: Partial<Settings>): Settings => ({
   defaultMemoryMb: memory(s.defaultMemoryMb),
   theme: s.theme === 'system' || s.theme === 'light' ? s.theme : 'dark',
-  look: (['panorama', 'atelier', 'orgues', 'classique'] as const).find(l => l === s.look) ?? 'panorama',
+  // Classique a rejoint Atelier, qui a gardé sa barre avec les noms.
+  look: (s.look as string) === 'classique' ? 'atelier' : (['panorama', 'atelier', 'orgues'] as const).find(l => l === s.look) ?? 'panorama',
+  // Avant ce choix, Atelier n'avait que des logos : il les garde.
+  icons: typeof s.icons === 'boolean' ? s.icons : s.look === 'atelier',
   accent: (['soufre', 'lichen', 'lagon', 'braise', 'lilas'] as const).find(a => a === s.accent) ?? 'soufre',
   hideOnLaunch: s.hideOnLaunch === true,
   rest: s.rest !== false,
@@ -240,7 +243,7 @@ const colors = () => settings.look === 'panorama' ? { color: '#14171b', symbolCo
 /** Barre de fenêtre de Windows : transparente, le décor passe derrière les boutons. Aussi haute que le menu, pour être sur la même ligne. */
 const overlay = () => ({ color: '#00000000', symbolColor: asleep ? '#ffffff' : colors().symbolColor, height: Math.round((settings.look === 'panorama' ? 68 : 40) * settings.zoom) })
 /** Place des boutons de la fenêtre sur Mac. */
-const lights = () => settings.look === 'panorama' ? { x: 18, y: Math.round(34 * settings.zoom) - 7 } : settings.look === 'atelier' ? { x: Math.round(39 * settings.zoom) - 28, y: 14 } : { x: 16, y: 14 }
+const lights = () => settings.look === 'panorama' ? { x: 18, y: Math.round(34 * settings.zoom) - 7 } : settings.look === 'atelier' && settings.icons ? { x: Math.round(39 * settings.zoom) - 28, y: 14 } : { x: 16, y: 14 }
 function applyTheme() {
   nativeTheme.themeSource = settings.theme
   if (!win || win.isDestroyed()) return

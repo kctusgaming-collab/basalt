@@ -230,7 +230,9 @@ export interface Task {
 export interface Settings {
   defaultMemoryMb: number
   theme: 'system' | 'dark' | 'light'
-  look: 'panorama' | 'atelier' | 'orgues' | 'classique'
+  look: 'panorama' | 'atelier' | 'orgues'
+  /** Atelier : la barre de gauche ne montre que des logos. */
+  icons: boolean
   accent: 'soufre' | 'lichen' | 'lagon' | 'braise' | 'lilas'
   hideOnLaunch: boolean
   /** Libère la mémoire de la fenêtre quand un jeu tourne et qu'elle ne sert pas. */

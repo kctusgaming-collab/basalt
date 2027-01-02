@@ -27,7 +27,7 @@ Tes instances sont dans le dossier Basalt de ton dossier personnel. Désinstalle
 - Sauvegarde des mondes
 - Explication des plantages et recherche du mod fautif
 - Serveur sur ton ordinateur, géré sans ligne de commande
-- Quatre interfaces, en clair ou en sombre
+- Trois interfaces, en clair ou en sombre
 - Sans publicité, code source ouvert
 
 **Termes de recherche** : launcher ; mods ; modpack ; instances ; serveur de jeu ; shaders ; gestionnaire de mods
@@ -38,7 +38,7 @@ Tes instances sont dans le dossier Basalt de ton dossier personnel. Désinstalle
 2. Ton serveur, avec les actions utiles à portée de main.
 3. Les règles du monde changent tout de suite, sans commande.
 4. Les mods d'une instance, à activer ou à couper.
-5. Une autre des quatre interfaces.
+5. Une autre des trois interfaces.
 
 ## English
 
@@ -65,7 +65,7 @@ Your instances are in the Basalt folder of your personal folder. Uninstalling th
 - World backups
 - Crash explanations and faulty mod search
 - A server on your computer, managed without commands
-- Four interfaces, light or dark
+- Three interfaces, light or dark
 - No ads, open source
 
 **Search terms**: launcher; mods; modpack; instances; game server; shaders; mod manager
@@ -76,7 +76,7 @@ Your instances are in the Basalt folder of your personal folder. Uninstalling th
 2. Your server, with useful actions at hand.
 3. World rules change right away, without commands.
 4. The mods of an instance, to turn on or off.
-5. Another of the four interfaces.
+5. Another of the three interfaces.
 
 ## Réponses pour Microsoft (en anglais)
 

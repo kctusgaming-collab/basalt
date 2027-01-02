@@ -42,8 +42,6 @@ nav, .side-list { display: grid; gap: 2px; align-content: start }
 .nav { justify-content: flex-start; width: 100%; padding: 0 10px; background: none; color: var(--soft); min-width: 0 }
 .nav[aria-current] { background: var(--raised); color: var(--text) }
 .live { width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-left: auto; flex: none }
-.account { display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 10px; min-height: 40px; border-radius: 7px; background: var(--panel) }
-.account .link { margin-left: auto }
 .update { display: grid; gap: 8px; padding: 12px 10px 6px; border-radius: 7px; background: var(--raised) } .update .link { justify-content: center; min-height: 28px; color: var(--soft) }
 .tasks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; max-height: 40%; overflow-y: auto }
 .task { padding: 9px 10px; border-radius: 7px; background: var(--panel); font-size: 13px }
@@ -160,7 +158,6 @@ dialog:has(.report) { width: 620px }
 .versions { max-height: 380px; overflow-y: auto; margin: 0 -8px; padding: 0 8px } dialog:has(.versions) { width: 540px }
 .hero button.version { display: inline-flex; align-items: center; gap: 4px; height: auto; min-height: 0; padding: 3px 7px; margin-left: -7px; border-radius: 6px; background: none; color: inherit; font-weight: 400 } .hero button.version:hover:not(:disabled) { background: #0c0f13a8; color: #fff } .version svg { width: 14px; height: 14px }
 .warn { color: var(--warn) } .off-list { margin: 0 0 16px; padding-left: 20px; max-height: 240px; overflow-y: auto }
-.side > .new { justify-content: flex-start; padding: 0 10px; min-height: 40px }
 .head select { width: auto; max-width: 260px } .gallery small .link { max-width: 100% }
 .gallery li { min-width: 0; grid-template-columns: minmax(0, 1fr) } .gallery small:has(.link) { display: flex; gap: 4px; min-width: 0 } .gallery small .link { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .skins { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px }
@@ -209,7 +206,7 @@ main > .figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)
 @media (max-width: 1080px) { main > .figures { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
 
 /* Recherche et nouvelles pages dans chaque interface */
-[data-look=panorama] .corner kbd, [data-look=atelier] .side kbd, [data-look=orgues] .side kbd { display: none }
+[data-look=panorama] .corner kbd, [data-look=orgues] .side kbd { display: none }
 [data-look=orgues] .side .search-open { grid-column: 1 / -1 }
 
 /* Serveurs du joueur */

@@ -1,12 +1,12 @@
-import { Earth, Archive, ChartColumn, Puzzle, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Search, Server, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen, Earth, Archive, ChartColumn, Puzzle, House, Image, LayoutGrid, LifeBuoy, Package, Plus, Search, Server, Settings as Gear, Shirt, UserRound, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import type { AppState, GameVersion, Instance, Loader, LoaderVersion, RustFile, Settings, Task, TransferCard } from '../shared/types'
-import { Emblem, Landscape, useClassicArt } from './Columns'
+import { Emblem, Landscape } from './Columns'
 import { arrange, useArrange } from './arrange'
 import { Tabs, type SettingsTab, Dialog, loaderName, LOADERS, type Run, type Shared, type View } from './common'
 import { Discover } from './Discover'
-import { Home, Library } from './Home'
+import { Library } from './Home'
 import { HexEditor } from './HexEditor'
 import { HostPage } from './Host'
 import { ImportDialog, ImportForm } from './Import'
@@ -154,32 +154,29 @@ export function App() {
   const current = state.instances.find(i => i.id === instanceId), dropInto = [...state.instances, ...state.hosts].find(i => i.id === dropId), hostId = view.page === 'host' ? view.id : undefined, host = state.hosts.find(h => h.id === hostId)
   const onCreate = () => setCreating(true), onGuide = () => setGuiding(true)
   const styled = state.instances.find(i => i.id === styling), invited = state.instances.find(i => i.id === inviting?.id)
-  const { look } = state.settings, classic = look === 'classique', { account } = state
-  useClassicArt(classic)
+  const { look } = state.settings, workshop = look === 'atelier', small = workshop && state.settings.icons, { account } = state
   // Sans choix du joueur, l'instance jouée en dernier.
   const picked = state.instances.find(i => i.id === pickedId) ?? state.instances[0]
   const home = { ...shared, onCreate, onGuide, onImport: () => setImporting(true), picked, pick }
-  const onHome = !classic && (view.page === 'home' || (look === 'atelier' && view.page === 'library') || (view.page === 'instance' && !current))
+  const onHome = view.page === 'home' || (workshop && view.page === 'library') || (view.page === 'instance' && !current)
   const nav = (page: 'home' | 'library' | 'discover' | 'projects' | 'shots' | 'skins' | 'servers' | 'stats' | 'settings', label: string, icon: ReactNode) =>
-    <button className="nav" aria-current={view.page === page || (page === 'servers' && view.page === 'host') || (page === 'home' && look === 'atelier' && (view.page === 'library' || view.page === 'instance')) ? 'page' : undefined} title={classic ? undefined : label} onClick={() => setView({ page })}>{icon}<span className="clip">{label}</span></button>
+    <button className="nav" aria-current={view.page === page || (page === 'servers' && view.page === 'host') || (page === 'home' && workshop && (view.page === 'library' || (view.page === 'instance' && (small || !current)))) ? 'page' : undefined} title={label} onClick={() => setView({ page })}>{icon}<span className="clip">{label}</span></button>
 
-  const small = look === 'atelier'
   const brand = <strong className="brand" aria-label="Basalt"><Logo size={small ? 34 : 24} />{!small && 'Basalt'}</strong>
   const search = <button className="nav search-open" title={`${fr`Recherche rapide`} (${shortcut(state.platform)})`} onClick={() => setSearching(true)}><Search /><span className="clip">{fr`Rechercher`}</span><kbd>{shortcut(state.platform)}</kbd></button>
   const pages = <nav>
-    {classic && search}
-    {nav('home', small ? fr`Mes instances` : fr`Accueil`, small ? <LayoutGrid /> : <House />)}
-    {!small && nav('library', fr`Mes instances`, <LayoutGrid />)}
+    {nav('home', workshop ? fr`Mes instances` : fr`Accueil`, workshop ? <LayoutGrid /> : <House />)}
+    {!workshop && nav('library', fr`Mes instances`, <LayoutGrid />)}
     {nav('discover', fr`Ajouter des mods`, <Puzzle />)}
     {nav('servers', fr`Serveurs`, <Server />)}
     {nav('projects', fr`Mods perso`, <Package />)}
     <More below={look === 'panorama'} current={view.page} open={page => setView({ page })} pages={[{ page: 'worlds', label: fr`Mes mondes`, icon: <Earth /> }, { page: 'shots', label: fr`Captures`, icon: <Image /> }, { page: 'skins', label: fr`Skins`, icon: <Shirt /> }, { page: 'stats', label: fr`Statistiques`, icon: <ChartColumn /> }]} />
-    {classic && nav('settings', fr`Réglages`, <Gear />)}
   </nav>
   const bottom = <div className="corner">
     {search}
     <button className="nav" title={account?.name ?? fr`Connecter un compte`} onClick={() => account ? setLeaving(true) : setSignIn(true)}><UserRound /><span className="clip">{account?.name ?? fr`Connecter un compte`}</span></button>
     {nav('settings', fr`Réglages`, <Gear />)}
+    {workshop && <button className="nav" aria-expanded={!small} title={small ? fr`Afficher les noms` : fr`Réduire la barre`} onClick={() => run(() => api.saveSettings({ icons: !small }))}>{small ? <PanelLeftOpen /> : <PanelLeftClose />}<span className="clip">{small ? fr`Afficher les noms` : fr`Réduire la barre`}</span></button>}
   </div>
   const cards = <>
     {state.update && !state.tasks.some(t => t.status === 'running' && t.title.startsWith(fr`Mise à jour vers`)) && <div className="update" role="status">
@@ -189,21 +186,17 @@ export function App() {
     <Tasks tasks={state.tasks} stopping={state.stopping} /></>
 
   return (
-    <div className="app" data-look={look} data-page={onHome ? 'home' : 'inner'} data-managing={managing ? true : undefined} data-platform={state.platform} data-fullscreen={state.fullscreen}>
+    <div className="app" data-look={look} data-side={workshop ? small ? 'icons' : 'names' : undefined} data-page={onHome ? 'home' : 'inner'} data-managing={managing ? true : undefined} data-platform={state.platform} data-fullscreen={state.fullscreen}>
       {look === 'panorama' && <div className="scenery" data-dim={!onHome || !!managing || undefined}><Scenery inst={picked} /></div>}
-      <header className="titlebar">{classic ? <span className="brand"><Logo size={20} />Basalt</span> : look === 'panorama' && <>{brand}{pages}{bottom}</>}</header>
+      <header className="titlebar">{look === 'panorama' && <>{brand}{pages}{bottom}</>}</header>
       {look !== 'panorama' && <aside className="side">
-        {classic ? pages : <>{brand}{pages}{bottom}</>}
-        {classic && <><SideList {...shared} current={current?.id} />
-        <button className="new" onClick={onCreate}><Plus />{fr`Nouvelle instance`}</button>
-        {cards}
-        {account
-          ? <div className="account"><UserRound /><span className="clip">{account.name}</span><button className="link" onClick={() => run(api.logout)}>{fr`Déconnecter`}</button></div>
-          : <button className="account" onClick={() => setSignIn(true)}><UserRound />{fr`Connecter un compte`}</button>}</>}
+        {brand}{pages}
+        {/* Sur l'accueil d'Atelier, le tableau montre déjà les instances. */}
+        {workshop && !small && !onHome && <><button className="nav" onClick={onCreate}><Plus /><span className="clip">{fr`Nouvelle instance`}</span></button><SideList {...shared} current={current?.id} /></>}
+        {bottom}
       </aside>}
       <main key={view.page === 'instance' || view.page === 'host' ? view.id : view.page === 'discover' ? `d${view.open ?? ''}${view.kind ?? ''}${view.query ?? ''}${view.lists ?? ''}` : view.page === 'projects' ? `p${view.open ?? ''}` : view.page}>
-        {onHome && (look === 'panorama' ? <Panorama {...home} view={view} manage={manage} /> : look === 'atelier' ? <Atelier {...home} /> : <Orgues {...home} />)}
-        {classic && view.page === 'home' && <Home {...shared} onGuide={onGuide} onCreate={onCreate} onImport={() => setImporting(true)} />}
+        {onHome && (look === 'panorama' ? <Panorama {...home} view={view} manage={manage} /> : workshop ? <Atelier {...home} /> : <Orgues {...home} />)}
         {view.page === 'discover' && <Discover {...shared} target={view.target} kind={view.kind} open={view.open} from={view.from} query={view.query} lists={view.lists} />}
         {view.page === 'projects' && <ProjectsPage {...shared} open={view.open} from={view.from} />}
         {view.page === 'stats' && <StatsPage {...shared} />}
@@ -214,9 +207,9 @@ export function App() {
         {view.page === 'skins' && <SkinsPage {...shared} added={skinsAdded} />}
         {view.page === 'settings' && <SettingsPage key={view.tab} {...shared} first={view.tab} showNews={() => setNews({})} onSignIn={() => setSignIn(true)} onLeave={() => setLeaving(true)} />}
         {view.page === 'instance' && current && <InstancePage {...shared} inst={current} view={view} />}
-        {!onHome && (view.page === 'library' || (view.page === 'instance' && !current)) && <Library {...shared} onGuide={onGuide} onCreate={onCreate} onImport={() => setImporting(true)} />}
+        {!onHome && view.page === 'library' && <Library {...shared} onGuide={onGuide} onCreate={onCreate} onImport={() => setImporting(true)} />}
       </main>
-      {!classic && <div className="news">{cards}</div>}
+      <div className="news">{cards}</div>
       {leaving && account && <Dialog title={account.name} close={() => setLeaving(false)}><p>{fr`Ton compte Minecraft est connecté à Basalt.`}</p><div className="actions end"><button onClick={() => { setLeaving(false); void run(api.logout) }}>{fr`Déconnecter`}</button></div></Dialog>}
       {menu && state.instances.some(i => i.id === menu.inst.id) && <InstanceMenu key={`${menu.x} ${menu.y}`} {...shared} at={{ ...menu, inst: state.instances.find(i => i.id === menu.inst.id)! }} close={closeMenu} customize={look === 'orgues' ? () => setStyling(menu.inst.id) : undefined} />}
       {styled && <HexEditor key={styled.id} inst={styled} state={state} run={run} close={() => setStyling('')} />}
@@ -251,7 +244,7 @@ export function App() {
   )
 }
 
-/** Liste des instances sur le côté de l'interface classique. */
+/** Liste des instances dans la barre d'Atelier. */
 function SideList({ current, ...p }: Shared & { current?: string }) {
   const { state, go } = p, box = useRef<HTMLDivElement>(null)
   const { list, sorting } = useArrange(box, arrange(state.instances, state.settings.order), p, 'y')
