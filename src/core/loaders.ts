@@ -1,3 +1,4 @@
+import { Cancelled, checkStop, stopSignal } from './cancel'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
@@ -196,6 +197,7 @@ async function runProcessors(spec: InstallProfile, o: { side?: 'server'; jar?: {
   const fill = (s: string) => value(s.replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m))
   const progress = o.step(`Installation de ${o.name}`)
   for (const [i, p] of todo.entries()) {
+    checkStop()
     progress(i, todo.length)
     const args = p.args.map(fill)
     // L'outil passe par un ancien serveur de Mojang : on télécharge ce fichier nous-mêmes, et on le vérifie.
@@ -219,11 +221,14 @@ async function runProcessors(spec: InstallProfile, o: { side?: 'server'; jar?: {
 
 function runJava(java: string, args: string[], cwd: string, name: string): Promise<void> {
   return new Promise((ok, ko) => {
-    const p = spawn(java, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
+    const p = spawn(java, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }), stop = stopSignal(), kill = () => { p.kill('SIGKILL') }
+    if (stop?.aborted) kill()
+    stop?.addEventListener('abort', kill, { once: true })
     let out = ''
     for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d: string) => { out = (out + d).slice(-4000) })
     p.once('error', e => ko(new Error("Java n'a pas pu démarrer", { cause: e })))
-    p.once('close', code => code === 0 ? ok() : ko(new Error(`L'installation de ${name} a échoué : ${(out.split('\n').findLast(l => /(Exception|Error)\b/.test(l)) ?? out.trim().split('\n').pop())?.trim().slice(0, 200) || `code ${code}`}`)))
+    p.once('close', () => stop?.removeEventListener('abort', kill))
+    p.once('close', code => stop?.aborted ? ko(new Cancelled()) : code === 0 ? ok() : ko(new Error(`L'installation de ${name} a échoué : ${(out.split('\n').findLast(l => /(Exception|Error)\b/.test(l)) ?? out.trim().split('\n').pop())?.trim().slice(0, 200) || `code ${code}`}`)))
   })
 }
 

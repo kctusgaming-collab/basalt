@@ -1,3 +1,4 @@
+import { checkStop } from './cancel'
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -78,6 +79,7 @@ export class Saves {
     const last = (w: string) => Math.max(0, ...backups.filter(b => b.auto && b.world === w).map(b => b.created))
     const todo = worlds.filter(w => w.modified > last(w.folder) && w.modified < before)
     for (const [i, w] of todo.entries()) {
+      checkStop()
       progress(i, todo.length)
       await this.backup(id, w.folder, true)
       const old = backups.filter(b => b.auto && b.world === w.folder).slice(KEEP - 1)

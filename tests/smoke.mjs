@@ -57,7 +57,7 @@ for (const [loader, mc] of mine) {
     await w.screenshot({ path: 'smoke/' + `${loader}-${mc}.png` })
     console.log((await w.locator('.logs').innerText().catch(() => '')).slice(-3000))
     console.log(await w.locator('.tasks, .toast').allInnerTexts())
-    const stop = w.getByRole('button', { name: 'Arrêter' })
+    const stop = w.getByRole('button', { name: 'Arrêter', exact: true })
     if (await stop.isVisible()) { await stop.click(); await w.waitForTimeout(3000) }
   }
   if (!ok && loader === optional) console.log(`::warning::${loader} ${mc} n'a pas démarré, sans bloquer la sortie`)

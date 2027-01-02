@@ -16,7 +16,7 @@ export function menuAt(e: MouseEvent, inst: Instance): MenuAt {
 /** Menu du clic droit sur une instance, le même dans toutes les interfaces. */
 export function InstanceMenu({ at: { inst, x, y }, close, customize, ...p }: Shared & { at: MenuAt; close: () => void; customize?: () => void }) {
   const { state, run, go, play, invite } = p, box = useRef<HTMLDivElement>(null), back = useRef(document.activeElement as HTMLElement | null)
-  const live = state.running.includes(inst.id)
+  const live = state.running.includes(inst.id) || state.tasks.some(t => t.instanceId === inst.id && t.stop && t.status === 'running')
   useLayoutEffect(() => {
     const el = box.current!, r = el.getBoundingClientRect()
     el.style.left = `${Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8))}px`
@@ -38,7 +38,7 @@ export function InstanceMenu({ at: { inst, x, y }, close, customize, ...p }: Sha
   const item = (icon: ReactNode, label: string, act: () => void, o: { off?: boolean; danger?: boolean } = {}) =>
     <button role="menuitem" className={o.danger ? 'danger' : undefined} disabled={o.off} onClick={() => { close(); act() }}>{icon}{label}</button>
   return <div className="menu" role="menu" aria-label={inst.name} ref={box} onKeyDown={keys} onContextMenu={e => e.preventDefault()}>
-    {live ? item(<Square />, fr`Arrêter`, () => void run(() => api.stop(inst.id))) : item(<Play />, fr`Jouer`, () => play(inst))}
+    {live ? item(<Square />, fr`Arrêter`, () => void run(() => api.stop(inst.id)), { off: state.stopping.includes(inst.id) }) : item(<Play />, fr`Jouer`, () => play(inst))}
     {item(<Settings2 />, fr`Gérer`, () => go({ page: 'instance', id: inst.id }))}
     {customize && item(<Hexagon />, fr`Personnaliser l'hexagone`, customize)}
     {item(inst.favorite ? <StarOff /> : <Star />, inst.favorite ? fr`Retirer des favoris` : fr`Mettre en favori`, () => void run(() => api.updateInstance(inst.id, { favorite: !inst.favorite })))}

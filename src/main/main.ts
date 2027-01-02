@@ -5,7 +5,7 @@ import { copyFile, mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { release, totalmem } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
-import { transferable, exportAll, peekTransfer, importAll, checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
+import { cancellable, Cancelled, checkStop, transferable, exportAll, peekTransfer, importAll, checkToken, checkList, Lists, applyLive, directLink, Discord, DISCORD_ID, fetchLive, liveMark, Options, publishLive, stageLive, leftBehind, takeOver, GAME_BROKEN, GAME_NEEDS, GAME_READY, Searches, type Outcome, Hosting, isHost, addToOfficial, applyPack, auth, clean, CLIENT_ID, crashReport, CURSEFORGE_KEY, CurseForge, curseManifest, diagnose, isCurse, isOwn, Community, acceptInvite, addGameServer, readInvite, Sessions, watch, writeInvite, type Watch, mergeArt, pingServer, Servers, Projects, readSkin, officialRuns, packFiles, redact, refused, storage, findUpdate, FOLDERS, importForeign, Instances, latestLoader, loaderVersions, launch, lock, Modrinth, parseServer, Mojang, Saves, scanFolder, scanLaunchers, setFetch, skinHeight, Skins, wearSkin, writeJson, type AppUpdate, type Foreign, type Progress } from '../core'
 import { fr, lang, setLang, tr } from '../shared/i18n'
 import { openOfficial } from './official'
 import { finishUpdate, prepareUpdate } from './update'
@@ -141,7 +141,7 @@ const tasks = new Map<string, Task>()
 
 const send = <K extends keyof Events>(name: K, data: Events[K]) => { if (win && !win.isDestroyed()) win.webContents.send(name, data) }
 const state = async (): Promise<AppState> => ({
-  instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), lists: await lists.list(), incoming, running: [...running.keys()], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes), searches: searches.list(),
+  instances: await instances.list(), hosts: await hosting.list(), projects: await projects.list(), lists: await lists.list(), incoming, running: [...running.keys()], stopping: [...stopping], settings, tasks: [...tasks.values()], update: update && { version: update.version, page: update.page }, crashes: Object.fromEntries(crashes), searches: searches.list(),
   account: account && { name: account.name, uuid: account.uuid }, canLogin: !!CLIENT_ID, canDiscord: !!DISCORD_ID, curseforge: curseKey ? 'player' : CURSEFORGE_KEY ? 'basalt' : null, github: !!githubKey, totalMemoryMb, store, former: former ? await leftBehind(former, root) : 0, dataDir: root, version: app.getVersion(), platform: process.platform, fullscreen: !!win && !win.isDestroyed() && win.isFullScreen(),
 })
 let pending: NodeJS.Timeout | null = null
@@ -177,9 +177,30 @@ async function task<T>(title: string, instanceId: string | undefined, fn: (step:
     setTimeout(() => { tasks.delete(t.id); push() }, 2000)
     return result
   } catch (e) {
-    Object.assign(t, { status: 'error', error: (e as Error).message })
+    if (e instanceof Cancelled) tasks.delete(t.id)
+    else Object.assign(t, { status: 'error', error: (e as Error).message })
     throw e
   } finally { push() }
+}
+
+/** Lancements en cours de préparation, que le joueur peut arrêter. */
+const launching = new Map<string, AbortController>()
+/** Instances dont l'arrêt est demandé, mais pas encore fini. */
+const stopping = new Set<string>()
+/** Tâche que le bouton « Arrêter » interrompt. Renvoie null si le joueur s'en est servi. */
+async function launchTask<T>(title: string, id: string, fn: (step: (label: string) => Progress, signal: AbortSignal) => Promise<T>): Promise<T | null> {
+  const ctl = new AbortController()
+  launching.set(id, ctl)
+  try {
+    return await task(title, id, step => {
+      for (const t of tasks.values()) if (t.instanceId === id && t.title === title && t.status === 'running') t.stop = true
+      push()
+      return fn(step, ctl.signal)
+    })
+  } catch (e) {
+    if (e instanceof Cancelled) return null
+    throw e
+  } finally { launching.delete(id); stopping.delete(id) }
 }
 
 /** Les essais accélèrent les tâches de fond. */
@@ -1017,24 +1038,32 @@ const api: Api = {
     try {
       const inst = await instances.get(id)
       logs.set(id, [])
-      const child = await task(`Lancement de ${inst.name}`, id, async step => {
+      const child = await launchTask(`Lancement de ${inst.name}`, id, async (step, signal) => {
         let session = null
         if (!demo) {
           await saveAccount(await auth.refresh(CLIENT_ID, account!))
           session = account
         }
-        if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
-        if (settings.copyOptions === 'all') await options.give(id).catch(e => note(`réglages non repris : ${(e as Error).message}`))
-        return launch({
-          inst: server ? { ...inst, server } : inst, root, gameDir: instances.gameDir(id), mojang, session, world, step, onLog: l => addLog(id, l),
-          onLoader: v => instances.update(id, i => { i.loaderVersion = v }),
+        // La connexion va toujours au bout : coupée au mauvais moment, elle obligerait à se reconnecter.
+        return cancellable(signal, async () => {
+          checkStop()
+          if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
+          if (settings.copyOptions === 'all') await options.give(id).catch(e => note(`réglages non repris : ${(e as Error).message}`))
+          const child = await launch({
+            inst: server ? { ...inst, server } : inst, root, gameDir: instances.gameDir(id), mojang, session, world, step, onLog: l => addLog(id, l),
+            onLoader: v => instances.update(id, i => { i.loaderVersion = v }),
+          })
+          if (signal.aborted) { child.kill('SIGKILL'); throw new Cancelled() }
+          return child
         })
       })
+      if (!child) { running.delete(id); return }
       const start = Date.now()
       running.set(id, child)
       since.set(id, start)
       child.once('close', async code => {
         running.delete(id)
+        stopping.delete(id)
         since.delete(id)
         if (settings.copyOptions === 'all') await options.remember(id).catch(() => {})
         addLog(id, [fr`Jeu fermé (code ${code ?? fr`arrêt forcé`})`])
@@ -1052,9 +1081,9 @@ const api: Api = {
   },
   async playOfficial(id, server) {
     if (searches.busy(id, true)) throw new Error(SEARCHING)
-    if (running.has(id)) throw new Error("Ferme d'abord le jeu")
+    if (running.has(id) || launching.has(id)) throw new Error("Ferme d'abord le jeu")
     const inst = await instances.get(id)
-    await task(`Préparation de ${inst.name}`, id, step => lock(`official:${root}`, async () => {
+    const ready = await launchTask(`Préparation de ${inst.name}`, id, (step, signal) => cancellable(signal, () => lock(`official:${root}`, async () => {
       if (inst.autoBackup) await saves.autoBackup(id, step('Sauvegarde des mondes'))
       if (settings.copyOptions === 'all') await options.give(id).catch(e => note(`réglages non repris : ${(e as Error).message}`))
       if (server) await listServer(id, server)
@@ -1062,11 +1091,32 @@ const api: Api = {
       await instances.update(id, i => { i.loaderVersion = version; i.lastPlayed = Date.now(); i.official ??= { since: Date.now(), seen: {} } })
       crashes.delete(id)
       await skipRuns(id)
-    }))
+      return true
+    })))
     push()
+    if (!ready) return false
     await openOfficial()
+    return true
   },
-  async stop(id) { stopped.add(id); running.get(id)?.kill() },
+  async stop(id) {
+    // Pendant la recherche d'un mod en cause, c'est elle qui ouvre et ferme le jeu.
+    if (searches.busy(id)) throw new Error(SEARCHING)
+    const child = running.get(id), prep = launching.get(id)
+    if (!child && !prep) return
+    stopped.add(id)
+    stopping.add(id)
+    push()
+    prep?.abort()
+    if (!child) return
+    child.kill()
+    setTimeout(() => {
+      if (running.get(id) !== child) return
+      // Bloqué avant le menu : aucun monde n'est ouvert, on peut forcer. Sinon, le jeu enregistre peut-être encore.
+      if (!(logs.get(id) ?? []).some(l => GAME_READY.test(l))) return void child.kill('SIGKILL')
+      stopping.delete(id)
+      push()
+    }, 8000)
+  },
   async logs(id) { return logs.get(id) ?? [] },
   search: q => q.source === 'curseforge' ? curse.search(q) : modrinth.search(q),
   async installProject(instanceId, projectId, kind, versionId) {

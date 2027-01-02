@@ -1,3 +1,4 @@
+import { checkStop, stopSignal } from './cancel'
 import { createWriteStream } from 'node:fs'
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -72,7 +73,7 @@ export async function writeZip(out: string, entries: ZipEntry[], progress?: (byt
   try {
     const failed = new Promise<never>((_, ko) => zip.on('error', ko))
     zip.end()
-    await Promise.race([pipeline(zip.outputStream as NodeJS.ReadableStream, new Transform({ transform(c, _e, next) { progress?.(bytes += c.length); next(null, c) } }), createWriteStream(tmp)), failed])
+    await Promise.race([pipeline(zip.outputStream as NodeJS.ReadableStream, new Transform({ transform(c, _e, next) { progress?.(bytes += c.length); next(null, c) } }), createWriteStream(tmp), { signal: stopSignal() }), failed])
     await rename(tmp, out)
-  } catch (e) { await rm(tmp, { force: true }); throw e }
+  } catch (e) { await rm(tmp, { force: true }); checkStop(); throw e }
 }

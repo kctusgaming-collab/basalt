@@ -1,3 +1,4 @@
+import { Cancelled, checkStop, stopSignal } from './cancel'
 import { createHash, randomBytes } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
@@ -21,13 +22,16 @@ export class HttpError extends Error {
 }
 
 export async function request(url: string, init: RequestInit = {}): Promise<Response> {
+  checkStop()
+  const stop = stopSignal(), limit = init.signal ?? AbortSignal.timeout(30_000)
   try {
     return await fetcher(url, {
-      signal: AbortSignal.timeout(30_000),
       ...init,
+      signal: stop ? AbortSignal.any([limit, stop]) : limit,
       headers: { 'User-Agent': USER_AGENT, ...(init.headers as Record<string, string>) },
     })
   } catch (e) {
+    checkStop()
     throw new Error(`Impossible de joindre ${new URL(url).host}. Vérifie ta connexion internet.`, { cause: e })
   }
 }
@@ -46,6 +50,7 @@ async function get<T>(url: string, read: (r: Response) => Promise<T>, init?: Req
       if (!res.ok) throw new HttpError(res.status, url, await res.text())
       return await read(res)
     } catch (e) {
+      checkStop()
       if (!again(e, url, attempt, 2)) throw e
       await sleep(500 * 2 ** attempt)
     }
@@ -82,7 +87,7 @@ export async function download(d: Download): Promise<void> {
       const hash = createHash(algo)
       let received = 0
       const tap = new Transform({ transform(c, _e, cb) { hash.update(c); d.onBytes?.(received += c.length); cb(null, c) } })
-      await pipeline(Readable.fromWeb(res.body as any), tap, createWriteStream(tmp, { mode: d.executable ? 0o755 : 0o644 }))
+      await pipeline(Readable.fromWeb(res.body as any), tap, createWriteStream(tmp, { mode: d.executable ? 0o755 : 0o644 }), { signal: stopSignal() })
       const expected = d.sha512 ?? d.sha256 ?? d.sha1
       if (expected && hash.digest('hex') !== expected.toLowerCase()) {
         throw new Error(`Fichier corrompu pendant le téléchargement : ${d.url.split('/').pop()}`)
@@ -91,6 +96,7 @@ export async function download(d: Download): Promise<void> {
       return
     } catch (e) {
       await rm(tmp, { force: true })
+      checkStop()
       if (!again(e, d.url, attempt, 3)) throw e
       await sleep(500 * 2 ** attempt)
     }
@@ -105,7 +111,7 @@ export async function downloadAll(list: Download[], progress?: Progress, paralle
   progress?.(0, unique.length)
   await Promise.all(Array.from({ length: Math.min(parallel, unique.length) }, async () => {
     while (next < unique.length && !failed) {
-      try { await download(unique[next++]) } catch (e) { failed = true; throw e }
+      try { checkStop(); await download(unique[next++]) } catch (e) { failed = true; throw e }
       progress?.(++done, unique.length)
     }
   }))
@@ -120,6 +126,7 @@ export async function cached<T>(path: string, immutable: boolean, load: () => Pr
     await writeJson(path, data)
     return data
   } catch (e) {
+    if (e instanceof Cancelled) throw e
     try { return await read() } catch { throw e }
   }
 }
@@ -135,9 +142,18 @@ export async function writeJson(path: string, data: unknown): Promise<void> {
 const locks = new Map<string, Promise<unknown>>()
 /** Exécute les opérations portant la même clé l'une après l'autre. */
 export function lock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const run = (locks.get(key) ?? Promise.resolve()).then(fn, fn)
+  const stop = stopSignal()
+  let begun = false
+  const go = () => { checkStop(); begun = true; return fn() }
+  const run = (locks.get(key) ?? Promise.resolve()).then(go, go)
   const tail = run.catch(() => {})
   locks.set(key, tail)
   void tail.then(() => { if (locks.get(key) === tail) locks.delete(key) })
-  return run
+  if (!stop) return run
+  // Encore dans la file : inutile d'attendre son tour pour s'arrêter.
+  return new Promise<T>((ok, ko) => {
+    const leave = () => { if (!begun) ko(new Cancelled()) }
+    stop.addEventListener('abort', leave, { once: true })
+    run.then(ok, ko).finally(() => stop.removeEventListener('abort', leave))
+  })
 }

@@ -1,4 +1,4 @@
-import { PackageOpen, FolderGit2, AppWindow, Gauge, Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
+import { CircleStop, PackageOpen, FolderGit2, AppWindow, Gauge, Earth, ListPlus, CircleHelp, FolderInput, LayoutGrid, Archive, Plug, RotateCw, ScrollText, SearchCheck, Globe, Server as Rack, SlidersHorizontal, Terminal, UsersRound, Bell, ChartColumn, ChevronsDown, MousePointerClick, Search, UserPlus, Expand, Grab, Hexagon, Image, Mountain, Package, Rotate3d, Server, Share2, Shirt, Sparkles, Users, Ellipsis, Puzzle } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { fr } from '../shared/i18n'
 import { compareNumbers } from '../shared/ranges'
@@ -10,6 +10,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.29.0', items: [
+    { icon: <CircleStop />, title: fr`Arrête le jeu pendant qu'il se lance`, text: fr`Tu as cliqué trop vite ? « Arrêter » marche dès le début, même pendant les téléchargements. Ce qui est déjà téléchargé est gardé.` },
+  ] },
   { version: '0.28.0', items: [
     { icon: <PackageOpen />, title: fr`Emporte tout ton Basalt`, text: fr`Instances, mondes, mods perso et réglages tiennent dans un seul fichier. Importe-le sur un autre ordinateur, Mac ou Windows, et retrouve tout.`, open: [{ page: 'settings', tab: 'advanced' }, fr`Ouvrir les réglages`] },
   ] },

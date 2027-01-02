@@ -144,7 +144,7 @@ export function App() {
   }
   const play = (i: Instance, world?: string, server?: string) => state.account ? start(i, false, world, server) : setDemoFor({ inst: i, server })
   const shared: Shared = { state, go: setView, run, play, say, report: id => setReporting({ id }), menu: (e, i) => setMenu(menuAt(e, i)), invite: (i, server) => setInviting({ id: i.id, server }) }
-  const official = ({ inst: i, server }: { inst: Instance; server?: string }) => void run(async () => { await api.playOfficial(i.id, server); say(server ? fr`Choisis « ${i.name} (Basalt) », puis Jouer. Le serveur t'attend en haut du menu Multijoueur.` : fr`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
+  const official = ({ inst: i, server }: { inst: Instance; server?: string }) => void run(async () => { if (await api.playOfficial(i.id, server)) say(server ? fr`Choisis « ${i.name} (Basalt) », puis Jouer. Le serveur t'attend en haut du menu Multijoueur.` : fr`Dans le launcher officiel, choisis « ${i.name} (Basalt) », puis Jouer`) })
   const current = state.instances.find(i => i.id === instanceId), dropInto = [...state.instances, ...state.hosts].find(i => i.id === dropId), hostId = view.page === 'host' ? view.id : undefined, host = state.hosts.find(h => h.id === hostId)
   const onCreate = () => setCreating(true), onGuide = () => setGuiding(true)
   const styled = state.instances.find(i => i.id === styling), invited = state.instances.find(i => i.id === inviting?.id)
@@ -180,7 +180,7 @@ export function App() {
       <strong>Basalt {state.update.version}{' '}{fr`est disponible`}</strong>
       <button className="primary" onClick={() => run(api.updateApp)}>{fr`Mettre à jour`}</button>
       <button className="link" onClick={() => { const { page } = state.update!; void run(() => api.openExternal(page)) }}>{fr`Voir les nouveautés`}</button></div>}
-    <Tasks tasks={state.tasks} /></>
+    <Tasks tasks={state.tasks} stopping={state.stopping} /></>
 
   return (
     <div className="app" data-look={look} data-page={onHome ? 'home' : 'inner'} data-managing={managing ? true : undefined} data-platform={state.platform} data-fullscreen={state.fullscreen}>
@@ -262,13 +262,14 @@ function Scenery({ inst }: { inst?: Instance }) {
     <span className="motes">{Array.from({ length: 14 }, (_, n) => <i key={n} style={{ left: `${(n * 37 + 5) % 100}%`, animationDelay: `${-n * 1.9}s`, animationDuration: `${17 + n * 5 % 13}s`, scale: String(.6 + n % 4 * .3) }} />)}</span></>
 }
 
-function Tasks({ tasks }: { tasks: Task[] }) {
+function Tasks({ tasks, stopping }: { tasks: Task[]; stopping: string[] }) {
   if (!tasks.length) return null
   return <div className="tasks" aria-live="polite">{tasks.map(t =>
     <div key={t.id} className="task" data-status={t.status}>
       <div className="task-head"><span className="clip">{t.title}</span>
-        {t.status === 'error' && <button className="icon" aria-label={fr`Fermer`} onClick={() => api.dismissTask(t.id)}><X /></button>}</div>
-      <small>{t.status === 'error' ? t.error : t.status === 'done' ? fr`Terminé` : `${t.step}${t.total > 1 ? ` ${t.done}/${t.total}` : ''}`}</small>
+        {t.status === 'error' && <button className="icon" aria-label={fr`Fermer`} onClick={() => api.dismissTask(t.id)}><X /></button>}
+        {t.stop && t.status === 'running' && !stopping.includes(t.instanceId!) && <button className="icon" title={fr`Arrêter le lancement`} aria-label={fr`Arrêter le lancement`} onClick={() => api.stop(t.instanceId!)}><X /></button>}</div>
+      <small>{t.status === 'error' ? t.error : t.status === 'done' ? fr`Terminé` : t.stop && stopping.includes(t.instanceId!) ? fr`Arrêt en cours…` : `${t.step}${t.total > 1 ? ` ${t.done}/${t.total}` : ''}`}</small>
       {t.status === 'running' && <progress value={t.total ? t.done / t.total : undefined} />}
     </div>)}</div>
 }

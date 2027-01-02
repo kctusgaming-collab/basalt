@@ -51,9 +51,9 @@ export function Dialog({ title, close, children, steady }: { title: string; clos
 }
 
 export function PlayButton({ inst, state, play, run, small }: { inst: Instance; small?: boolean } & Shared) {
-  const live = state.running.includes(inst.id)
-  const preparing = live && state.tasks.some(t => t.instanceId === inst.id && t.status === 'running')
-  const [label, icon, act] = preparing ? [fr`Préparation…`, <LoaderCircle className="spin" />, undefined] as const
+  const task = state.tasks.find(t => t.instanceId === inst.id && t.status === 'running'), live = state.running.includes(inst.id) || !!task?.stop
+  const [label, icon, act] = state.stopping.includes(inst.id) ? [fr`Arrêt en cours…`, <LoaderCircle className="spin" />, undefined] as const
+    : live && task && !task.stop ? [fr`Préparation…`, <LoaderCircle className="spin" />, undefined] as const
     : live ? [fr`Arrêter`, <Square />, () => run(() => api.stop(inst.id))] as const
     : [fr`Jouer`, <Play />, () => play(inst)] as const
   return <button className={`play${live ? ' stop' : ''}${small ? ' small' : ''}`} disabled={!act} onClick={act}

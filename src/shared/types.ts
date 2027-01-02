@@ -207,6 +207,8 @@ export interface Task {
   status: 'running' | 'done' | 'error'
   error?: string
   instanceId?: string
+  /** Le joueur peut l'arrêter : lancement du jeu en cours. */
+  stop?: boolean
 }
 
 export interface Settings {
@@ -258,6 +260,8 @@ export interface AppState {
   instances: Instance[]
   hosts: Host[]
   running: string[]
+  /** Le joueur a demandé l'arrêt, et il n'est pas encore fini. */
+  stopping: string[]
   settings: Settings
   account: AccountInfo | null
   /** Faux tant que Basalt n'a pas son identifiant Azure. */
@@ -430,8 +434,9 @@ export interface Api {
   projectVersions(projectId: string, kind: ProjectKind, mcVersion?: string, loader?: Loader): Promise<ProjectVersion[]>
   dismissCrash(id: string): Promise<void>
   play(id: string, demo: boolean, world?: string, server?: string): Promise<void>
-  /** Prépare l'instance dans le launcher officiel de Minecraft, puis l'ouvre. */
-  playOfficial(id: string, server?: string): Promise<void>
+  /** Prépare l'instance dans le launcher officiel de Minecraft, puis l'ouvre. Faux si le joueur l'arrête avant. */
+  playOfficial(id: string, server?: string): Promise<boolean>
+  /** Ferme le jeu, ou arrête son lancement. */
   stop(id: string): Promise<void>
   logs(id: string): Promise<string[]>
   search(q: SearchQuery): Promise<SearchResult>

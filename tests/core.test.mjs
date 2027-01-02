@@ -551,6 +551,27 @@ test('mes mods : versions de Minecraft demandées', () => {
   assert.deepEqual(['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'].sort((a, b) => core.compareNumbers(b, a)), ['1.10.0', '1.9.0', '1.9.0-beta.10+x', '1.9.0-beta.2'])
 })
 
+test('arrêter un lancement : téléchargements, file d’attente et sauvegarde', { timeout: 20_000 }, async () => {
+  const dir = await temp(), web = createHttp((q, r) => { if (q.url === '/vite') return r.end('ok'); r.writeHead(200); r.write('début') })
+  await new Promise(ok => web.listen(0, '127.0.0.1', ok))
+  const at = `http://127.0.0.1:${web.address().port}`, soon = (fn, ms = 200) => { const c = new AbortController(); setTimeout(() => c.abort(), ms); const t = Date.now(); return assert.rejects(core.cancellable(c.signal, fn), core.Cancelled).then(() => assert.ok(Date.now() - t < 3000)) }
+  try {
+    await soon(() => core.downloadAll([{ url: `${at}/vite`, path: join(dir, 'fini') }, ...Array.from({ length: 30 }, (_, n) => ({ url: `${at}/${n}`, path: join(dir, 'f', String(n)) }))]))
+    await new Promise(ok => setTimeout(ok, 200))
+    // Ce qui est fini reste, et aucun morceau ne traîne.
+    assert.equal(await readFile(join(dir, 'fini'), 'utf8'), 'ok'); assert.deepEqual(await readdir(join(dir, 'f')), [])
+    await soon(() => core.getJson(`${at}/x`))
+    // Une copie locale ne sert pas à continuer malgré l'arrêt.
+    await writeFile(join(dir, 'c.json'), '1'); await soon(() => core.cachedJson(`${at}/x`, join(dir, 'c.json')))
+    // Dans la file, on n'attend pas son tour, et celui qui est devant n'est pas dérangé.
+    let free, ran = false; const first = core.lock('k', () => new Promise(ok => { free = ok }))
+    await soon(() => core.lock('k', async () => { ran = true })); free('bien'); assert.equal(await first, 'bien')
+    assert.equal(await core.lock('k', async () => 'suite'), 'suite'); assert.equal(ran, false)
+    // Hors du lancement arrêté, rien n'est touché.
+    assert.equal(await core.getText(`${at}/vite`), 'ok')
+  } finally { web.closeAllConnections(); web.close() }
+})
+
 test('changer d’ordinateur : tout exporter puis tout importer', async () => {
   const from = await temp(), to = await temp(), A = new core.Instances(from), B = new core.Instances(to), out = join(await temp(), 'clé', 'Basalt.zip')
   const put = async (root, rel, data) => { const p = join(root, rel); await mkdir(dirname(p), { recursive: true }); await writeFile(p, data) }, read = (root, rel) => readFile(join(root, rel), 'utf8').catch(() => null)

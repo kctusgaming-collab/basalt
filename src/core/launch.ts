@@ -1,3 +1,4 @@
+import { checkStop } from './cancel'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdir } from 'node:fs/promises'
 import { delimiter } from 'node:path'
@@ -157,6 +158,7 @@ export async function launch(o: {
     loader = await loaderProfile(o.root, o.mojang, o.inst.loader, o.inst.mcVersion, v, o.step)
   }
   const files = await o.mojang.install(o.inst.mcVersion, loader?.libraries ?? [], o.gameDir, o.step)
+  checkStop()
   const child = spawn(files.java, buildArgs(o.inst, files, loader, o.gameDir, o.session, o.world), { cwd: o.gameDir, stdio: ['ignore', 'pipe', 'pipe'] })
   for (const s of [child.stdout!, child.stderr!]) { s.setEncoding('utf8'); s.on('data', logParser(o.onLog)) }
   await new Promise<void>((ok, ko) => {
