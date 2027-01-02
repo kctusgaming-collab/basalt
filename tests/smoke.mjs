@@ -59,6 +59,8 @@ for (const [loader, mc] of mine) {
     console.log(await w.locator('.tasks, .toast').allInnerTexts())
     const stop = w.getByRole('button', { name: 'Arrêter', exact: true })
     if (await stop.isVisible()) { await stop.click(); await w.waitForTimeout(3000) }
+    // Une fenêtre restée ouverte ferait rater aussi les jeux suivants.
+    if (await w.locator('dialog[open]').count()) await w.keyboard.press('Escape')
   }
   if (!ok && loader === optional) console.log(`::warning::${loader} ${mc} n'a pas démarré, sans bloquer la sortie`)
   else if (!ok) failed.push(`${loader} ${mc}`)
