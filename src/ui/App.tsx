@@ -220,7 +220,7 @@ export function App() {
       {searching && <Palette {...shared} target={current?.id ?? picked?.id} onCreate={onCreate} onImport={() => setImporting(true)} close={() => setSearching(false)} />}
       {reporting && <ReportDialog {...shared} id={reporting.id} close={() => setReporting(null)} />}
       {importing && <ImportDialog {...shared} close={() => setImporting(false)} />}
-      {rusting && <RustDialog inst={rusting} run={run} close={() => setRusting(null)} />}
+      {rusting && <RustDialog inst={rusting} run={run} state={state} close={() => setRusting(null)} />}
       {transfer && <RestoreDialog {...{ run, say, card: transfer }} close={() => setTransfer(null)} />}
       {guiding && <Guide {...shared} onTransfer={() => run(async () => { const c = await api.openTransfer(); if (c) { setGuiding(false); if (!state.settings.guided) void api.saveSettings({ guided: true }); setTransfer(c) } })} close={() => { setGuiding(false); if (!state.settings.guided) void api.saveSettings({ guided: true }) }} onImport={() => setImporting(true)} onCreate={onCreate} />}
       {creating && <CreateDialog {...shared} close={() => setCreating(false)} done={i => { setCreating(false); setView({ page: 'instance', id: i.id }) }} />}

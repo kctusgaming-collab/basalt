@@ -581,6 +581,33 @@ test('jouer en Rust : commander Horizon sans toucher aux mondes', { skip: proces
   await assert.rejects(rust.choose(join(game, 'virus')), /pas l'application/)
 })
 
+test('installer Horizon : seulement ce que ses auteurs ont signé', { skip: process.platform !== 'linux' && 'les essais sur Mac et Windows prennent le vrai' }, async () => {
+  const { generateKeyPairSync, sign, createHash } = await import('node:crypto'), { execFileSync } = await import('node:child_process')
+  const pair = () => { const k = generateKeyPairSync('ed25519'); return { pub: k.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64'), sign: b => sign(null, b, k.privateKey).toString('base64') } }, sha = b => createHash('sha256').update(b).digest('hex')
+  const root = pair(), root2 = pair(), rel = pair(), lau = pair(), thief = pair(), dir = await temp(), name = 'horizon-launcher-linux-x86_64.tar.gz'
+  await writeFile(join(dir, 'horizon-launcher'), '#!/bin/sh\necho vrai'); execFileSync('tar', ['-czf', join(dir, 'a.tgz'), '-C', dir, 'horizon-launcher']); const archive = await readFile(join(dir, 'a.tgz'))
+  const pack = (kind, body, ...by) => { const p = Buffer.from(JSON.stringify({ format: 2, role: kind, ...body })); return Buffer.from(JSON.stringify({ payload: p.toString('base64'), signatures: by.map(k => k.sign(Buffer.concat([Buffer.from(`horizon dist v2 ${kind}\n`), p]))) })) }
+  const roles = (epoch, r, o = {}) => ({ epoch, seq: epoch, root: { keys: [r.pub], threshold: 1 }, releases: [rel.pub], launcher: [lau.pub], floors: { releases: 10 }, ...o })
+  const site = (o = {}) => {
+    const sums = Buffer.from(`${sha(archive)}  ${name}\n`), tag = t => ({ tag: t, title: t, sums: sha(sums), files: [{ name, sha256: sha(archive), size: archive.length }] })
+    return { 'dist/roles-1.json': pack('roles', roles(1, root), root), 'dist/roles-2.json': pack('roles', roles(2, root2), root, root2), 'dist/releases.json': pack('releases', { epoch: 2, seq: 11, tags: [tag('launcher@0.2.9'), tag('launcher@0.2.10'), { ...tag('launcher@0.3.0'), files: [] }, tag('v9.0.0')] }, rel), 'launcher@0.2.10/SHA256SUMS': sums, 'launcher@0.2.10/SHA256SUMS.sig': Buffer.from(lau.sign(Buffer.concat([Buffer.from('horizon release launcher@0.2.10\n'), sums])) + '\n'), [`launcher@0.2.10/${name}`]: archive, ...o }
+  }
+  let files = site(); const asked = []
+  core.setFetch(async url => { const f = url.replace('https://dl.playhorizon.dev/', ''); asked.push(f); return files[f] ? new Response(files[f]) : new Response('', { status: 404 }) })
+  const by = { keys: [root.pub], threshold: 1 }, install = home => core.installHorizon(() => () => {}, by, home), home = await temp()
+  try {
+    await install(home); assert.equal(execFileSync(join(home, '.local', 'bin', 'horizon-launcher')).toString(), 'vrai\n'); assert.equal(asked.at(-1), `launcher@0.2.10/${name}`)
+    await assert.rejects(install(home), /déjà un élément/)
+    const list = (epoch, seq, k) => pack('releases', { epoch, seq, tags: JSON.parse(Buffer.from(JSON.parse(site()['dist/releases.json']).payload, 'base64')).tags }, k), bad = {
+      'liste volée': { 'dist/releases.json': list(2, 11, thief) }, 'liste trop vieille': { 'dist/releases.json': list(2, 9, rel) }, 'ancienne époque': { 'dist/releases.json': list(1, 11, rel) },
+      'clés volées': { 'dist/roles-2.json': pack('roles', roles(2, thief), thief) }, 'nouvelle racine absente': { 'dist/roles-2.json': pack('roles', roles(2, root2), root) }, 'sans rôles': { 'dist/roles-1.json': undefined },
+      'sommes signées par un autre': { 'launcher@0.2.10/SHA256SUMS.sig': Buffer.from(thief.sign(Buffer.from('x'))) }, 'sommes changées': { 'launcher@0.2.10/SHA256SUMS': Buffer.from(`${'0'.repeat(64)}  ${name}\n`) },
+    }
+    for (const [why, o] of Object.entries(bad)) { files = site(o); const h = await temp(); asked.length = 0; await assert.rejects(install(h), /signature/, why); assert.ok(!asked.some(f => f.endsWith('.gz')), why); assert.deepEqual(await readdir(h), [], why) }
+    files = site({ [`launcher@0.2.10/${name}`]: Buffer.from('virus') }); const h = await temp(); await assert.rejects(install(h), /corrompu/); assert.deepEqual(await readdir(h), [])
+  } finally { core.setFetch(fetch) }
+})
+
 test('arrêter un lancement : téléchargements, file d’attente et sauvegarde', { timeout: 20_000 }, async () => {
   const dir = await temp(), web = createHttp((q, r) => { if (q.url === '/vite') return r.end('ok'); r.writeHead(200); r.write('début') })
   await new Promise(ok => web.listen(0, '127.0.0.1', ok))

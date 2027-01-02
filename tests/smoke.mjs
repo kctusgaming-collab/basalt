@@ -66,5 +66,10 @@ for (const [loader, mc] of mine) {
   else if (!ok) failed.push(`${loader} ${mc}`)
   console.log(`${loader} ${mc} : ${ok ? shown ? 'Minecraft affiché' : 'Minecraft démarré, sans affichage' : 'échec'}`)
 }
+// Horizon : installation réelle, puis première question. Son serveur ne dépend pas de nous : une panne n'empêche pas la sortie.
+if (process.env.SMOKE_RUST) {
+  const said = await w.evaluate(async () => { try { await window.basalt.installRust(); const [i] = (await window.basalt.state()).instances; return JSON.stringify(await window.basalt.rustInfo(i.id)) } catch (e) { return `échec, ${e.message}` } })
+  console.log(`${said.startsWith('échec') || !said.includes('"found":true') ? '::warning::' : ''}Horizon : ${said}`)
+}
 await app.close()
 if (failed.length) { console.log(`Échec : ${failed.join(', ')}`); process.exitCode = 1 }

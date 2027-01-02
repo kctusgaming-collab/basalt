@@ -441,6 +441,8 @@ export interface Api {
   /** Prépare l'instance dans le launcher officiel de Minecraft, puis l'ouvre. Faux si le joueur l'arrête avant. */
   playOfficial(id: string, server?: string): Promise<boolean>
   rustInfo(id: string): Promise<RustInfo>
+  /** Télécharge Horizon chez ses auteurs, le vérifie et l'installe. */
+  installRust(): Promise<void>
   /** Demande où est rangé Horizon. Faux si le joueur annule. */
   chooseRust(): Promise<boolean>
   /** Ouvre la fenêtre d'Horizon, pour s'y connecter. */

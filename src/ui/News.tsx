@@ -10,6 +10,9 @@ import { LookPicker } from './Looks'
 interface Item { icon: ReactNode; title: string; text: string; open?: [View, string] }
 /** Ce que chaque version apporte, la plus récente d'abord. Un test refuse une version sans nouveautés. */
 const NEWS: { version: string; looks?: boolean; items: Item[] }[] = [
+  { version: '0.31.0', items: [
+    { icon: <FlaskConical />, title: fr`Horizon s'installe tout seul`, text: fr`Pour jouer en Rust, plus besoin de passer par un site : Basalt télécharge la version officielle, vérifie sa signature et l'installe.`, open: [{ page: 'settings', tab: 'advanced' }, fr`Ouvrir les réglages`] },
+  ] },
   { version: '0.30.0', items: [
     { icon: <FlaskConical />, title: fr`Essaie Minecraft en Rust`, text: fr`Expérimental : Basalt peut ouvrir une copie de tes mondes dans Horizon, un Minecraft refait en Rust. À activer dans les réglages avancés.`, open: [{ page: 'settings', tab: 'advanced' }, fr`Ouvrir les réglages`] },
   ] },
